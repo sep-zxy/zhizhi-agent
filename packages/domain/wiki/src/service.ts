@@ -10,6 +10,8 @@ import {
   RollbackWikiCardInputSchema,
   UpdateWikiCardInputSchema,
   WikiLogSchema,
+  type ConfirmSplitCardInput,
+  type ConfirmSplitCardResult,
   type CreateWikiCardInput,
   type CreateWikiTopicInput,
   type DeleteCardImpact,
@@ -21,6 +23,8 @@ import {
   type MergeWikiCardsResult,
   type RollbackWikiCardInput,
   type SetCardTopicsInput,
+  type SplitPreviewInput,
+  type SplitPreviewResult,
   type TenantContext,
   type UpdateWikiCardInput,
   type UpdateWikiTopicInput,
@@ -39,6 +43,7 @@ import { ZhizhiError } from '@zhizhi/errors'
 import type { DbJobQueue } from '@zhizhi/jobs'
 import { generateMergeDraft, mergeSourceRefs } from './merge-draft.ts'
 import { migrateCardRelations } from './merge-relations.ts'
+import { confirmSplitInTransaction, generateSplitPreview } from './split-draft.ts'
 import { extractFallbackSummary } from './summary-utils.ts'
 import { refreshCardEmbedding, refreshTopicEmbedding, type CardEmbeddingSnapshot } from './wiki-embedding.ts'
 import { syncInlineWikiLinks } from './wiki-links.ts'
@@ -249,6 +254,18 @@ export class WikiService {
     })
     void this.scheduleCardEmbedding(tenant, next)
     if (autoSummary) this.scheduleSummaryJob(tenant, next, result.card.updatedAt)
+    return result
+  }
+
+  previewSplit(tenant: TenantContext, cardId: CardId, input: SplitPreviewInput): Promise<SplitPreviewResult & { revision: string }> {
+    return generateSplitPreview(this.deps.dbHandle, tenant, cardId, input, this.runSubLoop)
+  }
+
+  async splitCard(
+    tenant: TenantContext, cardId: CardId, input: ConfirmSplitCardInput, expectedRevision: string,
+  ): Promise<ConfirmSplitCardResult> {
+    const result = await this.write(tenant, tx => confirmSplitInTransaction(tx, tenant, cardId, input, expectedRevision))
+    for (const card of result.createdCards) this.afterNewCardCommit(tenant, card)
     return result
   }
 
