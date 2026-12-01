@@ -1,0 +1,3573 @@
+<!doctype html>
+<html lang="zh-CN">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+    <meta name="color-scheme" content="light" />
+    <title>知枝 Zhizhi · 会议修订版绿色玻璃交互原型</title>
+    <style>
+      /*
+ * AUTO-GENERATED FILE — DO NOT EDIT DIRECTLY.
+ * Source: Design/zhizhi.tokens.json
+ * Figma:  https://www.figma.com/design/rD3fYZVSpzQV52atQPNhky/
+ * Command: node scripts/build-tokens.mjs
+ */
+
+      :root {
+        color-scheme: light;
+
+        /* 1. Primitives（基础色阶与数值，仅供 Semantic 引用，业务组件禁止直接消费） */
+        --zz-white: #ffffff;
+        --zz-white-76: rgba(255, 255, 255, 0.76);
+        --zz-white-72: rgba(255, 255, 255, 0.72);
+        --zz-white-42: rgba(255, 255, 255, 0.42);
+        --zz-neutral-25: #f7f9f3;
+        --zz-neutral-50: #f0f2ec;
+        --zz-neutral-100: #e9ede6;
+        --zz-neutral-200: #dde3d9;
+        --zz-neutral-300: #ccd2c7;
+        --zz-neutral-400: #a7adb5;
+        --zz-neutral-500: #7d887f;
+        --zz-neutral-600: #59645b;
+        --zz-neutral-700: #464b43;
+        --zz-neutral-800: #3b3f3a;
+        --zz-neutral-850: #2b2e2a;
+        --zz-neutral-900: #262b27;
+        --zz-green-100: #e2f1d4;
+        --zz-green-200: #d4edb8;
+        --zz-green-300: #c5ee8e;
+        --zz-green-400: #b5e875;
+        --zz-green-500: #9ed95a;
+        --zz-green-700: #2d6e49;
+        --zz-green-800: #276342;
+        --zz-red-100: #f9e7e5;
+        --zz-red-700: #a23d3d;
+        --zz-amber-100: #fbf1dc;
+        --zz-amber-700: #8a5a14;
+        --zz-slate-100: #e6f1f3;
+        --zz-slate-700: #2e5963;
+
+        --zz-size-1: 4px;
+        --zz-size-2: 8px;
+        --zz-size-3: 12px;
+        --zz-size-4: 16px;
+        --zz-size-5: 20px;
+        --zz-size-6: 24px;
+        --zz-size-8: 32px;
+        --zz-size-9: 36px;
+        --zz-size-10: 40px;
+        --zz-size-11: 44px;
+        --zz-size-12: 48px;
+        --zz-size-full: 999px;
+
+        /* 2. Semantic（业务与组件唯一消费层） */
+        --zz-bg-color-showcase: var(--zz-neutral-400);
+        --zz-bg-color-page: var(--zz-neutral-50);
+        --zz-bg-color-container: var(--zz-white);
+        --zz-bg-color-container-hover: var(--zz-neutral-100);
+        --zz-bg-color-glass: var(--zz-white-76);
+        --zz-bg-color-emphasis: var(--zz-neutral-850);
+        --zz-bg-color-emphasis-hover: var(--zz-neutral-800);
+        --zz-bg-color-emphasis-inactive: var(--zz-neutral-700);
+        --zz-bg-color-disabled: var(--zz-neutral-100);
+
+        --zz-text-color-primary: var(--zz-neutral-900);
+        --zz-text-color-secondary: var(--zz-neutral-600);
+        --zz-text-color-disabled: var(--zz-neutral-500);
+        --zz-text-color-anti: var(--zz-neutral-25);
+        --zz-text-color-anti-secondary: var(--zz-neutral-300);
+
+        --zz-brand-color: var(--zz-green-800);
+        --zz-brand-color-focus: var(--zz-green-800);
+        --zz-brand-color-accent: var(--zz-green-400);
+        --zz-brand-color-accent-hover: var(--zz-green-300);
+        --zz-brand-color-accent-active: var(--zz-green-500);
+        --zz-brand-color-light: var(--zz-green-100);
+        --zz-brand-color-glow: var(--zz-green-200);
+
+        --zz-border-color-default: var(--zz-neutral-200);
+        --zz-border-color-glass: var(--zz-white-42);
+        --zz-border-color-nav-glass: var(--zz-white-72);
+
+        --zz-success-color: var(--zz-green-700);
+        --zz-success-color-light: var(--zz-green-100);
+
+        --zz-warning-color: var(--zz-amber-700);
+        --zz-warning-color-light: var(--zz-amber-100);
+
+        --zz-info-color: var(--zz-slate-700);
+        --zz-info-color-light: var(--zz-slate-100);
+
+        --zz-error-color: var(--zz-red-700);
+        --zz-error-color-light: var(--zz-red-100);
+
+        --zz-spacing-xxs: var(--zz-size-1);
+        --zz-spacing-xs: var(--zz-size-2);
+        --zz-spacing-sm: var(--zz-size-3);
+        --zz-spacing-md: var(--zz-size-4);
+        --zz-spacing-lg: var(--zz-size-5);
+        --zz-spacing-xl: var(--zz-size-6);
+        --zz-spacing-2xl: var(--zz-size-8);
+
+        --zz-radius-sm: var(--zz-size-4);
+        --zz-radius-compose: var(--zz-size-6);
+        --zz-radius-md: var(--zz-size-8);
+        --zz-radius-lg: var(--zz-size-12);
+        --zz-radius-round: var(--zz-size-full);
+
+        --zz-comp-size-s: var(--zz-size-8);
+        --zz-comp-size-stepper: var(--zz-size-9);
+        --zz-comp-size-m: var(--zz-size-10);
+        --zz-comp-size-l: var(--zz-size-11);
+        --zz-comp-size-xl: var(--zz-size-12);
+
+        /* 3. Layout, Typography & Surface Effects */
+        --zz-layout-max: 1280px;
+        --zz-layout-inset: var(--zz-spacing-xl);
+        --zz-layout-gutter: var(--zz-spacing-sm);
+        --zz-layout-rail: 288px;
+        --zz-layout-schedule: 300px;
+        --zz-layout-nav-height: var(--zz-comp-size-xl);
+
+        --zz-font-ui: 'Inter', 'Noto Sans SC', 'Microsoft YaHei', sans-serif;
+        --zz-font-mono: 'JetBrains Mono', Consolas, monospace;
+
+        --zz-bg-app-gradient: linear-gradient(
+          168.29deg,
+          #e8ede8 14.29%,
+          #f5f7eb 52.14%,
+          #cfebab 85.71%
+        );
+        --zz-bg-nav-glass: linear-gradient(
+          180deg,
+          rgba(255, 255, 255, 0.02) 0%,
+          rgba(255, 255, 255, 0.12) 38%,
+          rgba(255, 255, 255, 0.4) 72%,
+          rgba(255, 255, 255, 0.82) 100%
+        );
+        --zz-shadow-panel: 0 36px 56px -20px rgba(20, 28, 20, 0.22);
+        --zz-shadow-nav-glass:
+          0 6px 20px -6px rgba(38, 43, 39, 0.14), inset 0 1px 0 rgba(255, 255, 255, 0.5);
+        --zz-shadow-card-glass:
+          inset 0 1px 0 rgba(255, 255, 255, 0.88), inset 0 0 0 1px rgba(255, 255, 255, 0.42);
+        --zz-blur-glass: blur(20px);
+      }
+
+      /* 降级回退：不支持 backdrop-filter 时提高白底不透明度，保持墨色正文可读性 */
+      @supports not ((backdrop-filter: blur(20px)) or (-webkit-backdrop-filter: blur(20px))) {
+        .zz-card-glass {
+          background: rgba(255, 255, 255, 0.94);
+        }
+        .zz-nav-glass {
+          background: linear-gradient(180deg, rgba(255, 255, 255, 0.64), rgba(255, 255, 255, 0.94));
+        }
+      }
+
+      /* Figma references: 16:59, 66:134, 68:80, 66:439.
+ * Figma dot assets are embedded verbatim; source copies: Design/assets/prototype/.
+ * Meeting decisions replace the older screens' permanent AI rail and top-level
+ * QA/search/wrong-question pages. Tokens come from the repository generator.
+ */
+      * {
+        box-sizing: border-box;
+      }
+      body {
+        margin: 0;
+        padding: 40px 32px;
+        background: var(--zz-bg-color-showcase);
+        color: var(--zz-text-color-primary);
+        font: 15px/24px var(--zz-font-ui);
+      }
+      button,
+      input,
+      textarea,
+      select {
+        font: inherit;
+        color: inherit;
+      }
+      button {
+        cursor: pointer;
+        border: 0;
+        background: none;
+        padding: 0;
+      }
+      button:focus-visible,
+      input:focus-visible,
+      textarea:focus-visible {
+        outline: 2px solid var(--zz-brand-color-focus);
+        outline-offset: 3px;
+      }
+      button:disabled {
+        cursor: not-allowed;
+        background: var(--zz-bg-color-disabled);
+        color: var(--zz-text-color-disabled);
+      }
+      [hidden] {
+        display: none !important;
+      }
+      h1,
+      h2,
+      h3,
+      p {
+        margin: 0;
+        font-weight: 400;
+      }
+      h2 {
+        font-size: 20px;
+        line-height: 30px;
+      }
+      h3 {
+        font-size: 15px;
+        line-height: 24px;
+      }
+      .showcase {
+        max-width: var(--zz-layout-max);
+        margin: 0 auto 12px;
+        display: flex;
+        justify-content: space-between;
+        gap: 12px;
+        font-size: 11px;
+        line-height: 16px;
+      }
+      .app-shell {
+        width: calc(100% - 88px);
+        max-width: var(--zz-layout-max);
+        height: 900px;
+        min-height: 680px;
+        margin: auto;
+        display: flex;
+        flex-direction: column;
+        gap: var(--zz-spacing-md);
+        padding: var(--zz-layout-inset);
+        border-radius: var(--zz-radius-lg);
+        background: var(--zz-bg-app-gradient);
+        box-shadow: var(--zz-shadow-panel);
+        overflow: hidden;
+      }
+      .topbar {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        gap: 16px;
+        min-height: 48px;
+        flex-shrink: 0;
+      }
+      .brand {
+        display: flex;
+        align-items: center;
+        gap: 8px;
+        text-align: left;
+        border-radius: var(--zz-radius-round);
+      }
+      .logo,
+      .avatar {
+        flex-shrink: 0;
+        display: grid;
+        place-items: center;
+        border-radius: var(--zz-radius-round);
+      }
+      .logo {
+        width: 32px;
+        height: 32px;
+        background: var(--zz-bg-color-emphasis);
+        color: var(--zz-brand-color-accent);
+        font-size: 13px;
+      }
+      .brand-name {
+        display: block;
+        line-height: 24px;
+      }
+      .brand-sub {
+        display: block;
+        color: var(--zz-text-color-secondary);
+        font-size: 11px;
+        line-height: 16px;
+        letter-spacing: 0.08em;
+      }
+      .main-nav,
+      .bottom-nav {
+        display: flex;
+        align-items: center;
+        gap: 4px;
+        padding: 4px;
+        border: 1px solid var(--zz-border-color-nav-glass);
+        border-radius: var(--zz-radius-round);
+        background: var(--zz-bg-nav-glass);
+        box-shadow: var(--zz-shadow-nav-glass);
+        backdrop-filter: var(--zz-blur-glass);
+        -webkit-backdrop-filter: var(--zz-blur-glass);
+      }
+      .nav-pill {
+        height: 40px;
+        padding: 0 16px;
+        border-radius: var(--zz-radius-round);
+        white-space: nowrap;
+        font-size: 13px;
+        line-height: 20px;
+      }
+      .nav-pill:hover {
+        background: var(--zz-bg-color-container-hover);
+      }
+      .nav-pill[aria-current='page'] {
+        background: var(--zz-bg-color-emphasis);
+        color: var(--zz-text-color-anti);
+      }
+      .top-actions,
+      .row,
+      .row-between,
+      .wrap {
+        display: flex;
+        align-items: center;
+        gap: 8px;
+        min-width: 0;
+      }
+      .top-actions {
+        flex-shrink: 0;
+      }
+      .row-between {
+        justify-content: space-between;
+        gap: 12px;
+      }
+      .wrap {
+        flex-wrap: wrap;
+      }
+      .stack {
+        display: flex;
+        flex-direction: column;
+        gap: 12px;
+        min-height: 0;
+        min-width: 0;
+      }
+      .grow {
+        flex: 1;
+        min-height: 0;
+        min-width: 0;
+      }
+      .scroll {
+        overflow: auto;
+        scrollbar-width: thin;
+        scrollbar-color: var(--zz-border-color-default) transparent;
+        overscroll-behavior: contain;
+      }
+      .muted {
+        color: var(--zz-text-color-secondary);
+      }
+      .small {
+        font-size: 13px;
+        line-height: 20px;
+      }
+      .caption {
+        font-size: 11px;
+        line-height: 16px;
+      }
+      .eyebrow {
+        font-size: 11px;
+        line-height: 16px;
+        letter-spacing: 0.12em;
+        text-transform: uppercase;
+        color: var(--zz-brand-color);
+      }
+      .btn {
+        min-height: 44px;
+        display: inline-flex;
+        align-items: center;
+        justify-content: center;
+        gap: 8px;
+        padding: 10px 20px;
+        font-size: 13px;
+        line-height: 20px;
+        border-radius: var(--zz-radius-round);
+        background: var(--zz-bg-color-container);
+        white-space: nowrap;
+        transition: background 0.16s;
+      }
+      .btn:hover {
+        background: var(--zz-bg-color-container-hover);
+      }
+      .btn.dark {
+        background: var(--zz-bg-color-emphasis);
+        color: var(--zz-text-color-anti);
+      }
+      .btn.dark:hover {
+        background: var(--zz-bg-color-emphasis-hover);
+      }
+      .btn.green {
+        background: var(--zz-brand-color-accent);
+        color: var(--zz-text-color-primary);
+      }
+      .btn.green:hover {
+        background: var(--zz-brand-color-accent-hover);
+      }
+      .btn.green:active {
+        background: var(--zz-brand-color-accent-active);
+      }
+      .btn.compact {
+        min-height: 32px;
+        padding: 6px 12px;
+      }
+      .text-btn {
+        display: inline-flex;
+        align-items: center;
+        justify-content: center;
+        min-height: 32px;
+        padding: 4px 0;
+        color: var(--zz-brand-color);
+        font-size: 13px;
+        line-height: 20px;
+      }
+      .text-btn:hover {
+        text-decoration: underline;
+        text-underline-offset: 4px;
+      }
+      .danger {
+        color: var(--zz-error-color);
+      }
+      .icon-btn {
+        display: inline-grid;
+        place-items: center;
+        flex-shrink: 0;
+        width: 40px;
+        height: 40px;
+        border-radius: var(--zz-radius-round);
+        background: var(--zz-bg-color-glass);
+        border: 1px solid var(--zz-border-color-glass);
+        font-size: 20px;
+      }
+      .icon-btn:hover {
+        background: var(--zz-bg-color-container);
+      }
+      .jobs-btn {
+        min-height: 40px;
+        padding: 8px 12px;
+        background: var(--zz-bg-color-glass);
+        border: 1px solid var(--zz-border-color-glass);
+      }
+      .asset-dot {
+        display: inline-block;
+        flex: 0 0 auto;
+        vertical-align: middle;
+      }
+      .avatar {
+        width: 26px;
+        height: 26px;
+        font-size: 11px;
+        background: var(--zz-brand-color);
+        color: var(--zz-text-color-anti);
+      }
+      .account-btn {
+        min-height: 40px;
+        padding: 6px 12px 6px 6px;
+      }
+      .hero {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        gap: 24px;
+        padding: 4px 0;
+        flex-shrink: 0;
+      }
+      .hero h1 {
+        margin-top: 8px;
+        font-size: 38px;
+        line-height: 52px;
+        font-weight: 300;
+        letter-spacing: -0.025em;
+      }
+      .metrics {
+        display: flex;
+        gap: 24px;
+        flex-shrink: 0;
+      }
+      .metric {
+        width: 100px;
+        text-align: left;
+        border-radius: 8px;
+      }
+      .metric-value {
+        display: block;
+        font-size: 48px;
+        line-height: 56px;
+        font-weight: 300;
+        font-variant-numeric: tabular-nums;
+      }
+      .metric-label {
+        display: block;
+        font-size: 11px;
+        line-height: 16px;
+        color: var(--zz-text-color-secondary);
+        margin-top: 4px;
+      }
+      main {
+        flex: 1;
+        min-height: 0;
+        display: flex;
+        flex-direction: column;
+        gap: 12px;
+      }
+      .glass {
+        padding: 20px;
+        border: 1px solid var(--zz-border-color-glass);
+        border-radius: var(--zz-radius-md);
+        background: var(--zz-bg-color-glass);
+        box-shadow: var(--zz-shadow-card-glass);
+        backdrop-filter: var(--zz-blur-glass);
+        -webkit-backdrop-filter: var(--zz-blur-glass);
+      }
+      .unit {
+        display: flex;
+        flex-direction: column;
+        gap: 8px;
+        padding: 14px;
+        border: 1px solid var(--zz-border-color-default);
+        border-radius: var(--zz-radius-sm);
+        background: var(--zz-bg-color-container);
+        min-width: 0;
+      }
+      .unit.soft,
+      .answer-note {
+        background: var(--zz-bg-color-page);
+      }
+      .unit.warning {
+        background: var(--zz-warning-color-light);
+        border-color: var(--zz-warning-color);
+      }
+      .unit.success {
+        background: var(--zz-success-color-light);
+        border-color: var(--zz-success-color);
+      }
+      .unit.error {
+        background: var(--zz-error-color-light);
+        border-color: var(--zz-error-color);
+      }
+      .list-button {
+        display: flex;
+        flex-direction: column;
+        gap: 8px;
+        padding: 14px;
+        border: 1px solid var(--zz-border-color-default);
+        border-radius: var(--zz-radius-sm);
+        background: var(--zz-bg-color-container);
+        text-align: left;
+        width: 100%;
+        flex-shrink: 0;
+      }
+      .list-button:hover {
+        border-color: var(--zz-brand-color);
+      }
+      .list-button.selected {
+        border-color: var(--zz-bg-color-emphasis);
+        background: var(--zz-bg-color-emphasis);
+        color: var(--zz-text-color-anti);
+      }
+      .list-button.selected .muted {
+        color: var(--zz-text-color-anti-secondary);
+      }
+      .list-button.selected .tag {
+        background: var(--zz-bg-color-emphasis-inactive);
+        color: var(--zz-brand-color-accent);
+      }
+      .tag {
+        display: inline-flex;
+        align-items: center;
+        justify-content: center;
+        flex: 0 0 auto;
+        padding: 4px 10px;
+        min-height: 24px;
+        border-radius: var(--zz-radius-round);
+        background: var(--zz-brand-color-light);
+        color: var(--zz-brand-color);
+        font-size: 11px;
+        line-height: 16px;
+        white-space: nowrap;
+      }
+      .tag.dark {
+        background: var(--zz-bg-color-emphasis);
+        color: var(--zz-text-color-anti);
+      }
+      .tag.green {
+        background: var(--zz-brand-color-accent);
+        color: var(--zz-text-color-primary);
+      }
+      .tag.warning {
+        background: var(--zz-warning-color-light);
+        color: var(--zz-warning-color);
+      }
+      .tag.error {
+        background: var(--zz-error-color-light);
+        color: var(--zz-error-color);
+      }
+      .tag.neutral {
+        background: var(--zz-bg-color-page);
+        color: var(--zz-text-color-secondary);
+      }
+      .badge-count {
+        display: inline-grid;
+        place-items: center;
+        min-width: 20px;
+        height: 20px;
+        padding: 0 5px;
+        border-radius: var(--zz-radius-round);
+        background: var(--zz-brand-color-light);
+        color: var(--zz-brand-color);
+        font-size: 11px;
+        line-height: 16px;
+      }
+      .tabs {
+        display: flex;
+        align-items: center;
+        gap: 6px;
+        overflow: auto;
+        scrollbar-width: none;
+        padding: 2px;
+        flex-shrink: 0;
+      }
+      .tab {
+        display: inline-flex;
+        align-items: center;
+        justify-content: center;
+        gap: 6px;
+        height: 40px;
+        padding: 0 16px;
+        border-radius: var(--zz-radius-round);
+        color: var(--zz-text-color-secondary);
+        font-size: 13px;
+        line-height: 20px;
+        white-space: nowrap;
+        flex-shrink: 0;
+      }
+      .tab:hover {
+        background: var(--zz-bg-color-container-hover);
+      }
+      .tab.active {
+        background: var(--zz-bg-color-container);
+        color: var(--zz-text-color-primary);
+      }
+      .filter {
+        border: 1px solid var(--zz-border-color-default);
+        border-radius: var(--zz-radius-round);
+        padding: 4px 10px;
+        min-height: 28px;
+        background: var(--zz-bg-color-container);
+        font-size: 11px;
+        line-height: 16px;
+        white-space: nowrap;
+      }
+      .filter.active {
+        color: var(--zz-text-color-anti);
+        border-color: var(--zz-bg-color-emphasis);
+        background: var(--zz-bg-color-emphasis);
+      }
+      .input {
+        width: 100%;
+        min-width: 0;
+        min-height: 44px;
+        border: 1px solid var(--zz-border-color-default);
+        border-radius: var(--zz-radius-round);
+        padding: 11px 16px;
+        font-size: 13px;
+        line-height: 20px;
+        background: var(--zz-bg-color-container);
+      }
+      .input::placeholder,
+      textarea::placeholder {
+        color: var(--zz-text-color-secondary);
+      }
+      textarea.input {
+        min-height: 160px;
+        border-radius: var(--zz-radius-sm);
+        resize: vertical;
+      }
+      .home-grid {
+        display: grid;
+        grid-template-columns: 316px minmax(0, 1fr);
+        gap: 12px;
+        flex: 1;
+        min-height: 0;
+      }
+      .home-main {
+        display: grid;
+        grid-template-rows: minmax(0, 1fr) auto;
+        gap: 12px;
+        min-height: 0;
+      }
+      .knowledge-row {
+        display: flex;
+        align-items: center;
+        gap: 12px;
+        padding: 12px 14px;
+        border-radius: var(--zz-radius-sm);
+        border: 1px solid var(--zz-border-color-default);
+        background: var(--zz-bg-color-container);
+        flex-shrink: 0;
+      }
+      .row-title {
+        flex: 1;
+        min-width: 0;
+        text-align: left;
+      }
+      .row-title:hover {
+        color: var(--zz-brand-color);
+      }
+      .row-title .muted {
+        display: block;
+        margin-top: 2px;
+      }
+      .pending-strip {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        gap: 12px;
+        padding: 14px 18px;
+        flex-shrink: 0;
+      }
+      .pending-strip button {
+        display: flex;
+        align-items: center;
+        gap: 6px;
+        font-size: 13px;
+        line-height: 20px;
+        min-height: 28px;
+      }
+      .pending-num {
+        color: var(--zz-brand-color);
+        font-variant-numeric: tabular-nums;
+      }
+      .workspace-grid {
+        display: grid;
+        grid-template-columns: minmax(260px, 0.75fr) minmax(0, 1.65fr);
+        gap: 12px;
+        flex: 1;
+        min-height: 0;
+      }
+      .detail {
+        position: relative;
+      }
+      .card-title {
+        font-size: 28px;
+        line-height: 40px;
+      }
+      .card-copy {
+        font-size: 15px;
+        line-height: 26px;
+        white-space: pre-wrap;
+        overflow-wrap: anywhere;
+      }
+      .rule {
+        height: 1px;
+        background: var(--zz-border-color-default);
+        flex-shrink: 0;
+        margin: 4px 0;
+      }
+      .card-footer {
+        margin-top: auto;
+        padding-top: 12px;
+      }
+      .face-toggle {
+        display: inline-flex;
+        gap: 4px;
+        padding: 4px;
+        border-radius: var(--zz-radius-round);
+        background: var(--zz-bg-color-page);
+      }
+      .face-toggle button {
+        padding: 6px 14px;
+        min-height: 32px;
+        border-radius: var(--zz-radius-round);
+        font-size: 13px;
+        line-height: 20px;
+      }
+      .face-toggle button[aria-pressed='true'] {
+        background: var(--zz-bg-color-emphasis);
+        color: var(--zz-text-color-anti);
+      }
+      .face-content.turning {
+        animation: turn-in 0.24s ease-out;
+        transform-origin: center;
+      }
+      @keyframes turn-in {
+        from {
+          opacity: 0.35;
+          transform: perspective(1000px) rotateY(12deg);
+        }
+        to {
+          opacity: 1;
+          transform: perspective(1000px) rotateY(0deg);
+        }
+      }
+      .question-option {
+        display: flex;
+        align-items: flex-start;
+        gap: 12px;
+        width: 100%;
+        padding: 12px;
+        border: 1px solid var(--zz-border-color-default);
+        border-radius: var(--zz-radius-sm);
+        background: var(--zz-bg-color-container);
+        font-size: 13px;
+        line-height: 20px;
+        text-align: left;
+      }
+      .question-option:hover {
+        border-color: var(--zz-brand-color);
+      }
+      .question-option.picked {
+        border-color: var(--zz-brand-color);
+        background: var(--zz-brand-color-light);
+      }
+      .question-option.correct {
+        border-color: var(--zz-success-color);
+        background: var(--zz-success-color-light);
+      }
+      .question-option.incorrect {
+        border-color: var(--zz-error-color);
+        background: var(--zz-error-color-light);
+      }
+      .option-letter {
+        display: grid;
+        place-items: center;
+        width: 24px;
+        height: 24px;
+        flex: 0 0 24px;
+        border-radius: var(--zz-radius-round);
+        background: var(--zz-bg-color-page);
+      }
+      .correct .option-letter {
+        background: var(--zz-success-color);
+        color: var(--zz-text-color-anti);
+      }
+      .incorrect .option-letter {
+        background: var(--zz-error-color);
+        color: var(--zz-text-color-anti);
+      }
+      .question-option[aria-disabled='true'] {
+        cursor: default;
+      }
+      .answer-note {
+        padding: 12px 14px;
+        border-radius: var(--zz-radius-sm);
+      }
+      .empty {
+        display: flex;
+        flex-direction: column;
+        align-items: center;
+        justify-content: center;
+        gap: 12px;
+        padding: 32px 16px;
+        text-align: center;
+        color: var(--zz-text-color-secondary);
+      }
+      .empty-symbol {
+        display: grid;
+        place-items: center;
+        width: 44px;
+        height: 44px;
+        border-radius: var(--zz-radius-round);
+        background: var(--zz-brand-color-light);
+        color: var(--zz-brand-color);
+        font-size: 24px;
+      }
+      .history-item {
+        padding: 14px 0;
+        border-bottom: 1px solid var(--zz-border-color-default);
+      }
+      .history-item:last-child {
+        border-bottom: 0;
+      }
+      .settings-grid {
+        display: grid;
+        grid-template-columns: 1fr 1fr;
+        gap: 12px;
+        flex: 1;
+        min-height: 0;
+      }
+      .field {
+        display: flex;
+        flex-direction: column;
+        gap: 8px;
+        font-size: 13px;
+        line-height: 20px;
+      }
+      .switch {
+        position: relative;
+        flex: 0 0 40px;
+        width: 40px;
+        height: 24px;
+        border-radius: var(--zz-radius-round);
+        background: var(--zz-bg-color-disabled);
+      }
+      .switch::after {
+        content: '';
+        position: absolute;
+        top: 3px;
+        left: 3px;
+        width: 18px;
+        height: 18px;
+        border-radius: 50%;
+        background: var(--zz-bg-color-container);
+        transition: transform 0.16s;
+      }
+      .switch[aria-checked='true'] {
+        background: var(--zz-bg-color-emphasis);
+      }
+      .switch[aria-checked='true']::after {
+        transform: translateX(16px);
+        background: var(--zz-brand-color-accent);
+      }
+      .progress {
+        width: 100%;
+        height: 6px;
+        border-radius: var(--zz-radius-round);
+        overflow: hidden;
+        background: var(--zz-bg-color-container-hover);
+      }
+      .progress > span {
+        display: block;
+        height: 100%;
+        background: var(--zz-brand-color-accent);
+        border-radius: inherit;
+      }
+      .bottom-nav {
+        display: none;
+      }
+      .directory-toggle {
+        display: none;
+      }
+      .btn:disabled,
+      .btn.dark:disabled,
+      .btn.green:disabled {
+        background: var(--zz-bg-color-disabled);
+        color: var(--zz-text-color-disabled);
+      }
+      .chat-launcher {
+        position: fixed;
+        z-index: 20;
+        right: 16px;
+        bottom: 24px;
+        display: flex;
+        align-items: center;
+        gap: 10px;
+        padding: 12px 18px 12px 12px;
+        width: auto;
+        height: 56px;
+        min-height: 56px;
+        border-radius: var(--zz-radius-round);
+        background: var(--zz-bg-color-emphasis);
+        color: var(--zz-text-color-anti);
+        box-shadow: var(--zz-shadow-panel);
+        font-size: 13px;
+        line-height: 20px;
+      }
+      .chat-launcher:hover {
+        background: var(--zz-bg-color-emphasis-hover);
+      }
+      .launcher-label {
+        display: inline;
+      }
+      .chat-launcher .logo {
+        background: var(--zz-bg-color-emphasis-inactive);
+      }
+      .chat-top-btn {
+        min-height: 40px;
+        padding: 8px 14px;
+        background: var(--zz-bg-color-emphasis);
+        color: var(--zz-text-color-anti);
+      }
+      .chat-top-btn:hover {
+        background: var(--zz-bg-color-emphasis-hover);
+      }
+      dialog {
+        width: min(640px, calc(100vw - 48px));
+        max-width: none;
+        max-height: calc(100dvh - 64px);
+        padding: 24px;
+        border: 1px solid var(--zz-border-color-glass);
+        border-radius: var(--zz-radius-md);
+        background: var(--zz-bg-color-glass);
+        color: var(--zz-text-color-primary);
+        box-shadow: var(--zz-shadow-panel), var(--zz-shadow-card-glass);
+        backdrop-filter: var(--zz-blur-glass);
+        -webkit-backdrop-filter: var(--zz-blur-glass);
+        overflow: auto;
+      }
+      dialog::backdrop {
+        background: rgba(38, 43, 39, 0.2);
+        backdrop-filter: blur(3px);
+      }
+      dialog[open] {
+        display: flex;
+        flex-direction: column;
+        gap: 16px;
+      }
+      .dialog-head {
+        display: flex;
+        justify-content: space-between;
+        align-items: center;
+        gap: 12px;
+        flex-shrink: 0;
+      }
+      .dialog-body {
+        display: flex;
+        flex-direction: column;
+        gap: 16px;
+        min-height: 0;
+        overflow: auto;
+      }
+      .dialog-foot {
+        display: flex;
+        justify-content: flex-end;
+        align-items: center;
+        flex-wrap: wrap;
+        gap: 8px;
+        padding-top: 4px;
+      }
+      .search-dialog {
+        width: min(900px, calc(100vw - 48px));
+        height: min(680px, calc(100dvh - 64px));
+      }
+      .search-grid {
+        display: grid;
+        grid-template-columns: 1fr 1fr;
+        gap: 12px;
+        flex: 1;
+        min-height: 0;
+      }
+      .chat-dialog {
+        z-index: 60;
+        margin: 0;
+        position: fixed;
+        top: auto;
+        left: auto;
+        right: max(32px, calc((100vw - 1280px) / 2 + 24px));
+        bottom: 24px;
+        width: 440px;
+        height: min(760px, calc(100dvh - 48px));
+        max-height: none;
+        padding: 20px;
+        background: var(--zz-bg-app-gradient);
+      }
+      .chat-dialog::backdrop {
+        background: rgba(38, 43, 39, 0.06);
+        backdrop-filter: none;
+      }
+      .chat-context {
+        padding: 12px 14px;
+        border-radius: var(--zz-radius-sm);
+        background: var(--zz-bg-color-emphasis);
+        color: var(--zz-text-color-anti);
+      }
+      .chat-context .caption {
+        color: var(--zz-text-color-anti-secondary);
+      }
+      .chat-messages {
+        display: flex;
+        flex-direction: column;
+        gap: 12px;
+        flex: 1;
+        min-height: 0;
+        overflow: auto;
+      }
+      .message {
+        display: flex;
+        flex-direction: column;
+        gap: 6px;
+        padding: 12px 14px;
+        border-radius: var(--zz-radius-sm);
+        background: var(--zz-bg-color-container);
+        font-size: 13px;
+        line-height: 22px;
+      }
+      .message.user {
+        margin-left: 24px;
+        background: var(--zz-brand-color-light);
+      }
+      .message.ai {
+        margin-right: 12px;
+      }
+      .message-text {
+        white-space: pre-wrap;
+        overflow-wrap: anywhere;
+      }
+      .compose {
+        background: var(--zz-bg-color-container);
+        border: 1px solid var(--zz-border-color-default);
+        border-radius: var(--zz-radius-compose);
+        padding: 12px 12px 10px 14px;
+        flex-shrink: 0;
+      }
+      .compose textarea {
+        width: 100%;
+        min-height: 48px;
+        border: 0;
+        background: none;
+        resize: none;
+        outline: none;
+        font-size: 13px;
+        line-height: 20px;
+      }
+      .compose:focus-within {
+        outline: 2px solid var(--zz-brand-color-focus);
+        outline-offset: 2px;
+      }
+      .send-btn {
+        width: 32px;
+        height: 32px;
+        border-radius: var(--zz-radius-round);
+        background: var(--zz-bg-color-emphasis);
+        color: var(--zz-text-color-anti);
+      }
+      .toast {
+        position: fixed;
+        z-index: 100;
+        bottom: 96px;
+        left: 50%;
+        transform: translate(-50%, 12px);
+        opacity: 0;
+        pointer-events: none;
+        width: max-content;
+        max-width: calc(100vw - 32px);
+        border-radius: var(--zz-radius-sm);
+        padding: 12px 20px;
+        background: var(--zz-bg-color-emphasis);
+        color: var(--zz-text-color-anti);
+        font-size: 13px;
+        line-height: 20px;
+        box-shadow: var(--zz-shadow-panel);
+        transition:
+          opacity 0.2s,
+          transform 0.2s;
+      }
+      .toast.show {
+        opacity: 1;
+        transform: translate(-50%, 0);
+      }
+      .map-layout {
+        display: grid;
+        grid-template-columns: minmax(0, 1fr) 288px;
+        gap: 12px;
+        flex: 1;
+        min-height: 0;
+      }
+      .map-canvas {
+        position: relative;
+        overflow: hidden;
+        min-height: 420px;
+        touch-action: none;
+        cursor: grab;
+        border-radius: var(--zz-radius-sm);
+        background: radial-gradient(var(--zz-border-color-default) 1px, transparent 1px);
+        background-size: 20px 20px;
+      }
+      .map-canvas:active {
+        cursor: grabbing;
+      }
+      .map-stage {
+        position: absolute;
+        width: 1000px;
+        height: 540px;
+        transform-origin: 0 0;
+      }
+      .map-stage svg {
+        position: absolute;
+        inset: 0;
+        pointer-events: none;
+      }
+      .map-line {
+        stroke: var(--zz-border-color-default);
+        stroke-width: 2;
+      }
+      .map-line.gap {
+        stroke: var(--zz-brand-color);
+        stroke-dasharray: 6 6;
+        opacity: 0.55;
+      }
+      .map-node {
+        position: absolute;
+        transform: translate(-50%, -50%);
+        width: 158px;
+        min-height: 62px;
+        padding: 10px 12px;
+        border-radius: var(--zz-radius-sm);
+        border: 1px solid var(--zz-border-color-default);
+        background: var(--zz-bg-color-container);
+        font-size: 13px;
+        line-height: 20px;
+        text-align: left;
+        box-shadow: var(--zz-shadow-card-glass);
+      }
+      .map-node .caption {
+        display: block;
+        margin-top: 4px;
+      }
+      .map-node.active {
+        background: var(--zz-bg-color-emphasis);
+        border-color: var(--zz-bg-color-emphasis);
+        color: var(--zz-text-color-anti);
+      }
+      .map-node.active .muted {
+        color: var(--zz-text-color-anti-secondary);
+      }
+      .map-node.gap {
+        border: 1px dashed var(--zz-brand-color);
+        background: var(--zz-brand-color-light);
+        opacity: 0.8;
+      }
+      .map-controls {
+        position: absolute;
+        left: 12px;
+        bottom: 12px;
+        display: flex;
+        gap: 6px;
+      }
+      .map-help {
+        position: absolute;
+        right: 12px;
+        bottom: 20px;
+        max-width: 45%;
+        text-align: right;
+      }
+      @supports not ((backdrop-filter: blur(20px)) or (-webkit-backdrop-filter: blur(20px))) {
+        .glass,
+        dialog,
+        .main-nav,
+        .bottom-nav {
+          background: var(--zz-bg-color-container);
+        }
+      }
+      @media (min-width: 900px) and (max-height: 980px) {
+        body {
+          padding-top: 20px;
+          padding-bottom: 20px;
+        }
+        .app-shell {
+          height: 900px;
+          min-height: 900px;
+        }
+      }
+      @media (max-width: 1100px) {
+        .topbar {
+          flex-wrap: wrap;
+        }
+        .main-nav {
+          order: 3;
+          width: 100%;
+          justify-content: center;
+        }
+        .hero h1 {
+          font-size: 28px;
+          line-height: 40px;
+        }
+        .metrics {
+          gap: 12px;
+        }
+        .metric {
+          width: 80px;
+        }
+        .metric-value {
+          font-size: 38px;
+          line-height: 48px;
+        }
+      }
+      @media (max-width: 899px) {
+        .directory-toggle {
+          display: inline-flex;
+        }
+        #wiki-directory:not(.expanded) > :not(:first-child) {
+          display: none;
+        }
+        body {
+          padding: 20px 20px 88px;
+          background: var(--zz-bg-color-page);
+        }
+        .showcase {
+          font-size: 10px;
+        }
+        .app-shell {
+          width: 100%;
+          height: auto;
+          min-height: calc(100dvh - 68px);
+          border-radius: 32px;
+          padding: 20px;
+          overflow: visible;
+        }
+        .home-grid,
+        .workspace-grid,
+        .settings-grid,
+        .map-layout {
+          grid-template-columns: 1fr;
+        }
+        .home-main {
+          display: flex;
+          flex-direction: column;
+        }
+        main,
+        .home-grid,
+        .home-main,
+        .workspace-grid,
+        .settings-grid {
+          min-height: auto;
+        }
+        .hero {
+          align-items: flex-start;
+          flex-direction: column;
+        }
+        .metrics {
+          gap: 24px;
+        }
+        .metric-value {
+          font-size: 30px;
+          line-height: 38px;
+        }
+        .scroll {
+          overflow: visible;
+        }
+        .directory-list {
+          max-height: 280px;
+          overflow: auto;
+        }
+        .detail {
+          min-height: 480px;
+        }
+        .pending-strip {
+          flex-wrap: wrap;
+        }
+        .pending-strip > .small {
+          width: 100%;
+        }
+        .chat-launcher {
+          right: 32px;
+        }
+        .chat-dialog {
+          right: 24px;
+        }
+        .map-canvas {
+          height: 440px;
+        }
+        .map-help {
+          display: none;
+        }
+      }
+      @media (max-width: 599px) {
+        body {
+          padding: 0;
+        }
+        .showcase {
+          display: none;
+        }
+        .app-shell {
+          min-height: 100dvh;
+          padding: 16px 16px calc(160px + env(safe-area-inset-bottom));
+          border-radius: 0;
+          box-shadow: none;
+          gap: 20px;
+        }
+        .topbar {
+          gap: 8px;
+          min-height: 40px;
+        }
+        .brand-sub {
+          font-size: 9px;
+          letter-spacing: 0.02em;
+        }
+        .top-actions {
+          gap: 6px;
+          flex-wrap: wrap;
+          width: 100%;
+          justify-content: space-between;
+        }
+        .top-actions .settings-label,
+        .account-name {
+          display: none;
+        }
+        .top-actions .jobs-btn {
+          padding: 8px 10px;
+          font-size: 11px;
+        }
+        .account-btn {
+          width: 40px;
+          padding: 6px;
+          justify-content: center;
+        }
+        .main-nav {
+          display: none;
+        }
+        .hero {
+          gap: 20px;
+          padding: 4px 0 0;
+        }
+        .hero h1 {
+          font-size: 26px;
+          line-height: 38px;
+        }
+        .metrics {
+          width: 100%;
+          justify-content: space-between;
+          gap: 12px;
+        }
+        .metric {
+          width: auto;
+          flex: 1;
+        }
+        .glass {
+          padding: 20px;
+          border-radius: var(--zz-radius-compose);
+        }
+        .knowledge-row {
+          flex-wrap: wrap;
+          gap: 8px;
+        }
+        .row-title {
+          min-width: 160px;
+        }
+        .row-title .muted {
+          font-size: 11px;
+          line-height: 16px;
+        }
+        .toolbar {
+          align-items: flex-start;
+          flex-direction: column;
+        }
+        .tabs {
+          width: 100%;
+        }
+        .tab {
+          padding: 0 12px;
+        }
+        .card-title {
+          font-size: 24px;
+          line-height: 34px;
+        }
+        .detail {
+          min-height: 540px;
+        }
+        .card-footer,
+        .card-header,
+        .recommend-footer {
+          align-items: flex-start;
+          flex-wrap: wrap;
+        }
+        .pending-strip {
+          display: grid;
+          grid-template-columns: 1fr 1fr;
+        }
+        .pending-strip > .small {
+          grid-column: 1 / -1;
+        }
+        .pending-strip button {
+          font-size: 11px;
+          line-height: 16px;
+        }
+        .bottom-nav {
+          position: fixed;
+          z-index: 15;
+          left: 12px;
+          right: 12px;
+          bottom: calc(12px + env(safe-area-inset-bottom));
+          display: flex;
+          justify-content: space-around;
+          padding: 6px;
+          background: var(--zz-bg-color-glass);
+        }
+        .bottom-nav .nav-pill {
+          padding: 0 14px;
+          min-height: 44px;
+        }
+        .chat-launcher {
+          right: 16px;
+          bottom: calc(88px + env(safe-area-inset-bottom));
+          width: auto;
+          height: 56px;
+          padding: 12px 16px 12px 12px;
+        }
+        .chat-launcher > .launcher-label {
+          display: inline;
+        }
+        dialog {
+          width: calc(100vw - 24px);
+          max-height: calc(100dvh - 24px);
+          padding: 20px;
+          border-radius: var(--zz-radius-compose);
+        }
+        .chat-dialog {
+          top: 0;
+          bottom: 0;
+          left: 0;
+          right: 0;
+          width: 100%;
+          height: 100dvh;
+          max-height: 100dvh;
+          padding: 16px 16px calc(16px + env(safe-area-inset-bottom));
+          border-radius: 0;
+        }
+        .search-dialog {
+          height: calc(100dvh - 24px);
+        }
+        .search-grid {
+          display: flex;
+          flex-direction: column;
+          overflow: auto;
+        }
+        .search-grid > .scroll {
+          overflow: visible;
+        }
+        .search-preview {
+          flex: 0 0 auto;
+        }
+        .map-canvas {
+          min-height: 360px;
+          height: 400px;
+        }
+        .message.user {
+          margin-left: 12px;
+        }
+      }
+      @media (prefers-reduced-motion: reduce) {
+        *,
+        *::before,
+        *::after {
+          animation: none !important;
+          transition: none !important;
+          scroll-behavior: auto !important;
+        }
+      }
+    </style>
+  </head>
+  <body>
+    <div class="showcase">
+      <span>ZHIZHI / GREEN GLASS · 会议修订版</span><span>交互原型 · 示例数据 · 刷新可重置</span>
+    </div>
+    <div class="app-shell" id="app">
+      <header class="topbar">
+        <button class="brand" data-action="navigate" data-value="home" aria-label="知枝，返回首页">
+          <span class="logo">枝</span
+          ><span
+            ><span class="brand-name">知枝</span
+            ><span class="brand-sub">ZHIZHI · PROTOTYPE</span></span
+          >
+        </button>
+        <nav class="main-nav" aria-label="主导航">
+          <button class="nav-pill" data-action="navigate" data-value="home" aria-current="page">
+            首页
+          </button>
+          <button class="nav-pill" data-action="navigate" data-value="sources">知识来源</button>
+          <button class="nav-pill" data-action="navigate" data-value="wiki">知识库</button>
+          <button class="nav-pill" data-action="navigate" data-value="map">知识地图</button>
+        </nav>
+        <div class="top-actions">
+          <button
+            type="button"
+            class="btn chat-top-btn chat-trigger"
+            data-action="chat"
+            aria-label="AI 助手"
+            aria-controls="chat-dialog"
+            aria-expanded="false"
+          >
+            AI 助手
+          </button>
+          <button
+            class="icon-btn"
+            data-action="search"
+            aria-label="全局搜索"
+            title="搜索（Ctrl / ⌘ K）"
+          >
+            <svg width="18" height="18" viewBox="0 0 24 24" fill="none" aria-hidden="true">
+              <circle cx="10.8" cy="10.8" r="6.8" stroke="currentColor" stroke-width="1.6" />
+              <path
+                d="m16 16 4.5 4.5"
+                stroke="currentColor"
+                stroke-width="1.6"
+                stroke-linecap="round"
+              />
+            </svg>
+          </button>
+          <button class="btn jobs-btn" data-action="jobs" aria-label="后台任务">
+            <img
+              class="asset-dot"
+              src="data:image/svg+xml;base64,PHN2ZyBwcmVzZXJ2ZUFzcGVjdFJhdGlvPSJub25lIiBvdmVyZmxvdz0idmlzaWJsZSIgc3R5bGU9ImRpc3BsYXk6IGJsb2NrOyIgd2lkdGg9IjgiIGhlaWdodD0iOCIgdmlld0JveD0iMCAwIDggOCIgZmlsbD0ibm9uZSIgeG1sbnM9Imh0dHA6Ly93d3cudzMub3JnLzIwMDAvc3ZnIj4KPGNpcmNsZSBpZD0iRWxsaXBzZSIgY3g9IjQiIGN5PSI0IiByPSI0IiBmaWxsPSIjQjVFODc1Ii8+Cjwvc3ZnPgo="
+              width="8"
+              height="8"
+              alt=""
+            /><span id="job-count">任务 2</span>
+          </button>
+          <button class="btn compact settings-label" data-action="navigate" data-value="settings">
+            设置
+          </button>
+          <button
+            class="btn account-btn"
+            data-action="navigate"
+            data-value="settings"
+            aria-label="个人账号与设置"
+          >
+            <span class="avatar">林</span><span class="account-name">林青</span>
+          </button>
+        </div>
+      </header>
+      <section class="hero" id="home-hero" aria-label="今日概览">
+        <div>
+          <div class="eyebrow">TODAY / 每日生长</div>
+          <h1>让今天的实践，长出新知。</h1>
+        </div>
+        <div class="metrics">
+          <button class="metric" data-action="navigate" data-value="wiki">
+            <span class="metric-value" id="metric-cards">04</span
+            ><span class="metric-label">知识卡片</span>
+          </button>
+          <button class="metric" data-action="open-todos">
+            <span class="metric-value" id="metric-todos">02</span
+            ><span class="metric-label">待学知识卡</span>
+          </button>
+          <button class="metric" data-action="open-wrongs">
+            <span class="metric-value" id="metric-wrongs">03</span
+            ><span class="metric-label">尚未做对</span>
+          </button>
+        </div>
+      </section>
+      <main id="main-pane" aria-label="工作区"></main>
+    </div>
+    <nav class="bottom-nav" aria-label="移动端主导航">
+      <button class="nav-pill" data-action="navigate" data-value="home" aria-current="page">
+        首页
+      </button>
+      <button class="nav-pill" data-action="navigate" data-value="sources">来源</button>
+      <button class="nav-pill" data-action="navigate" data-value="wiki">知识库</button>
+      <button class="nav-pill" data-action="navigate" data-value="map">地图</button>
+    </nav>
+    <button
+      class="chat-launcher chat-trigger"
+      data-action="chat"
+      aria-label="打开全局 AI 对话"
+      aria-haspopup="dialog"
+      aria-controls="chat-dialog"
+      aria-expanded="false"
+    >
+      <span class="logo">知</span><span class="launcher-label">AI 助手</span>
+    </button>
+    <dialog id="global-dialog" aria-labelledby="dialog-title"></dialog>
+    <dialog id="chat-dialog" class="chat-dialog" aria-labelledby="chat-title"></dialog>
+    <div class="toast" id="toast" role="status" aria-live="polite"></div>
+    <script>
+      // Fixture-only prototype: no real AI calls, network requests or persistent writes.
+      const DATA = {
+        cards: [
+          {
+            id: 'c1',
+            title: '异步任务的错误边界',
+            version: 'v3',
+            themes: ['工程实践', '系统设计'],
+            quizCount: 4,
+            status: '未练过',
+            origin: 'Git 架构抽象 MD（3 提交归并）+ 附图 oss://u_lin/err-flow.png',
+            body: '错误边界决定了失败在哪里被隔离处理，以及其他并发任务是否还能继续执行。将可恢复的瞬态错误留在单任务最小边界内消化并记账，将不可恢复的系统级故障向上冒泡触发熔断，是兼顾吞吐与可观测性的核心原则。',
+            relations: [
+              '前置 · Promise 错误传播机制',
+              '对比 · AbortSignal 主动取消边界',
+              '补充 · HTTP 幂等与重试防重',
+            ],
+            notes: ['把瞬态错误留在任务内，把系统级异常抛给调用方。'],
+            sourceLabel: 'Git 架构总结 · 3 次提交归并',
+            sourceId: 's1',
+            sections: [
+              {
+                title: '如何划定边界',
+                body: '先判断故障是否只影响当前任务。网络超时等瞬态异常可以在任务内重试和记录；凭证失效、存储不可用等系统故障应立即向上报告。',
+              },
+              {
+                title: '一个实际场景',
+                body: '并发同步一批文档时，一份文档拉取失败不应清空其余成功结果。保留每个任务的结果态，让调用方决定补偿或重试。',
+              },
+            ],
+          },
+          {
+            id: 'c2',
+            title: 'HTTP 幂等与重试防重策略',
+            version: 'v2',
+            themes: ['系统设计'],
+            quizCount: 2,
+            status: '出题中',
+            origin: '分布式事务幂等设计白皮书.pdf（AI 子循环解析表/图）',
+            body: '网络超时并不代表服务端未执行。所有写接口在引入自动重试前，必须配合客户端幂等键（Idempotency-Key）与服务端去重记录，确保同一业务意图多次到达只产生一次状态变更。',
+            relations: ['前置 · 异步任务的错误边界', '补充 · 缓存击穿与一致性失效边界'],
+            notes: [],
+            sourceLabel: '分布式事务幂等设计白皮书.pdf',
+            sourceId: 's3',
+          },
+          {
+            id: 'c3',
+            title: 'React 状态更新与渲染快照',
+            version: 'v3',
+            themes: ['前端开发'],
+            quizCount: 3,
+            status: '未练过',
+            origin: 'B站视频字幕时间轴 + 4 张 OSS 关键帧',
+            body: 'React 每次渲染拥有独立的 props、state 与事件闭包快照；同一轮事件中的多次 setState 会批处理合并，若依赖前值需使用函数式更新以避免读到过期快照。',
+            relations: ['前置 · 微任务队列执行时机'],
+            notes: [],
+            sourceLabel: '深入理解 React 并发渲染与快照',
+            sourceId: 's2',
+          },
+          {
+            id: 'c4',
+            title: '缓存击穿与一致性失效边界',
+            version: 'v1',
+            themes: ['系统设计'],
+            quizCount: 2,
+            status: '有错题',
+            origin: '网页抓取 + 统一对话框选沉淀',
+            body: '热点 Key 失效瞬间的高并发回源可通过互斥锁或逻辑过期缓解；针对恶意不存在 Key 的缓存穿透，应结合布隆过滤器与短 TTL 空值缓存，避免内存膨胀与数据长期读空。',
+            relations: ['补充 · HTTP 幂等与重试防重策略'],
+            notes: [],
+            sourceLabel: '网页资料与对话整理',
+            sourceId: 's4',
+          },
+        ],
+        quizzes: [
+          {
+            id: 'q1',
+            cardId: 'c1',
+            cardVersion: 'v3',
+            dim: '情境应用',
+            type: '单选',
+            stem: '场景预测：某批处理队列需并发同步 50 份外部文档，若第 12 份文档因上游 504 超时抛错，以下哪种错误边界设计能保证其余 49 份结果完整落库，同时不掩盖系统级凭证失效？',
+            options: [
+              {
+                k: 'A',
+                t: '在批处理最外层包一个 try/catch，捕获后统一吞错并返回空列表',
+              },
+              {
+                k: 'B',
+                t: '在单任务边界捕获可恢复超时并记录失败清单，凭证失效等致命错向上冒泡熔断',
+              },
+              {
+                k: 'C',
+                t: '全部使用 Promise.all 并发，任何单点超时直接中断并丢弃所有已完成结果',
+              },
+              {
+                k: 'D',
+                t: '关闭所有异常捕获，等待进程崩溃后由容器自动重启整个批处理任务',
+              },
+            ],
+            answer: 'B',
+            chosen: 'B',
+            analysis:
+              '单任务边界隔离保护成功结果（避免 B→C 的级联丢失）；同时区分可恢复异常与凭证失效类不可恢复异常，防止无效重试或静默吞错。若本题答错，将自动客观记入「独立错题本」且不影响知识卡正文。',
+            lastAnswer: 'B',
+          },
+          {
+            id: 'q2',
+            cardId: 'c1',
+            cardVersion: 'v3',
+            dim: '认知理解',
+            type: '单选',
+            stem: '关于「错误边界最小化隔离」的核心目的，以下哪项表述最准确？',
+            options: [
+              {
+                k: 'A',
+                t: '把所有报错信息隐藏起来，让监控系统保持零告警',
+              },
+              {
+                k: 'B',
+                t: '将可恢复故障限制在单个独立工作单元内处理并记录，避免波及无关任务',
+              },
+              {
+                k: 'C',
+                t: '用全局进程兜底替代所有业务层异常处理',
+              },
+              {
+                k: 'D',
+                t: '仅在前端 UI 层生效，服务端批处理不需要错误边界',
+              },
+            ],
+            answer: 'B',
+            chosen: null,
+            analysis:
+              '最小错误边界不是为了吞错，而是为了将局部可恢复故障控制在最小影响面，同时保留清晰的失败记录供观测与重试。',
+            lastAnswer: null,
+          },
+          {
+            id: 'q_wrong_1',
+            cardId: 'c4',
+            cardVersion: 'v1',
+            dim: '情境应用预测',
+            type: '单选',
+            stem: '面对恶意高频查询不存在的商品 ID 导致的缓存穿透，若仅采用“缓存空对象”方案且不设置短 TTL，上线后最可能引发以下哪项副作用？',
+            options: [
+              {
+                k: 'A',
+                t: '数据库 CPU 瞬间打满并触发主从复制延迟',
+              },
+              {
+                k: 'B',
+                t: '仅调整等待时间，无需区分任务的失败原因',
+              },
+              {
+                k: 'C',
+                t: '大量随机不存在 Key 撑爆缓存内存，并导致后续真实新增数据长期读空',
+              },
+              {
+                k: 'D',
+                t: '忽略适用条件，让程序不断重试直到成功',
+              },
+            ],
+            answer: 'C',
+            lastAnswer: 'A',
+            analysis:
+              '缓存空对象已经挡住了 DB 查询；真正风险在于海量随机不存在 Key 占据 Redis 内存，且若后续该 ID 被合法创建，无短 TTL 会造成长时间数据不一致。通常需“布隆过滤器 + 短 TTL 空值缓存”组合。',
+          },
+          {
+            id: 'q_wrong_2',
+            cardId: 'c1',
+            cardVersion: 'v2',
+            dim: '认知理解',
+            type: '单选',
+            stem: '并发执行 20 个独立拉取任务时，若希望部分失败不影响其余成功项返回，应如何处理 Promise 组合？',
+            options: [
+              {
+                k: 'A',
+                t: '直接使用 Promise.all 并依赖外层 catch 恢复成功项',
+              },
+              {
+                k: 'B',
+                t: '使用 Promise.allSettled 或单任务内部 try/catch 封装结果态',
+              },
+              {
+                k: 'C',
+                t: '仅调整等待时间，无需区分任务的失败原因',
+              },
+              {
+                k: 'D',
+                t: '忽略适用条件，让程序不断重试直到成功',
+              },
+            ],
+            answer: 'B',
+            lastAnswer: 'A',
+            analysis:
+              'Promise.all 一旦有任意一项 reject 就会立刻短路拒绝，调用方无法直接拿到其余已完成任务的结果。',
+          },
+          {
+            id: 'q_wrong_3',
+            cardId: 'c2',
+            cardVersion: 'v1',
+            dim: '情境应用预测',
+            type: '单选',
+            stem: '支付网关在客户端超时 3s 后自动发起第 2 次重试，避免重复扣款的最小必要机制是？',
+            options: [
+              {
+                k: 'A',
+                t: '仅调整等待时间，无需区分任务的失败原因',
+              },
+              {
+                k: 'B',
+                t: '请求携带唯一 Idempotency-Key，服务端按租户 + 键唯一锁去重并返回原结果',
+              },
+              {
+                k: 'C',
+                t: '仅调整等待时间，无需区分任务的失败原因',
+              },
+              {
+                k: 'D',
+                t: '将客户端超时时间延长到 60 秒即可彻底消除重复扣款',
+              },
+            ],
+            answer: 'B',
+            lastAnswer: 'D',
+            analysis: '单纯拉长超时无法避免弱网断连重发；必须在服务端通过幂等键实现确定性去重。',
+          },
+          {
+            id: 'q_wrong_4',
+            cardId: 'c3',
+            cardVersion: 'v2',
+            dim: '认知理解',
+            type: '单选',
+            stem: '在空依赖数组 useEffect 中启动 setInterval，为何每次回调打印的 count 始终为初始值 0？',
+            options: [
+              {
+                k: 'A',
+                t: '定时器优先级低于微任务导致状态未刷新',
+              },
+              {
+                k: 'B',
+                t: '仅调整等待时间，无需区分任务的失败原因',
+              },
+              {
+                k: 'C',
+                t: '回调闭包捕获了首次渲染时的 count=0 快照，未随重渲染更新引用',
+              },
+              {
+                k: 'D',
+                t: '忽略适用条件，让程序不断重试直到成功',
+              },
+            ],
+            answer: 'C',
+            lastAnswer: 'C',
+            analysis: '通过函数式更新 setCount(c => c + 1) 或 ref 可规避旧快照问题。',
+          },
+          {
+            id: 'q_react_new',
+            cardId: 'c3',
+            cardVersion: 'v3',
+            dim: '认知理解',
+            type: '单选',
+            stem: '同一事件中连续调用三次 setCount(count + 1)，为何通常只增加一次？',
+            options: [
+              {
+                k: 'A',
+                t: 'React 永远只允许一次状态更新',
+              },
+              {
+                k: 'B',
+                t: '三次调用读取同一个渲染快照，都把状态替换为相同的值',
+              },
+              {
+                k: 'C',
+                t: '浏览器忽略了重复执行的函数',
+              },
+              {
+                k: 'D',
+                t: 'setCount 会自动去重所有参数',
+              },
+            ],
+            answer: 'B',
+            lastAnswer: null,
+            analysis:
+              '每次渲染中的 count 是固定快照。依赖前值连续更新时，应使用 setCount(c => c + 1)，让更新函数依次处理前一结果。',
+          },
+        ],
+        wrongs: [
+          {
+            id: 'w1',
+            questionId: 'q_wrong_1',
+            cardId: 'c4',
+            result: 'wrong',
+            count: 2,
+            dim: '情境应用预测',
+            title: '缓存穿透与空值缓存 TTL 选型判断',
+            wrongChoice: 'A. 数据库 CPU 瞬间打满并触发主从复制延迟（2026-11-26 误选）',
+          },
+          {
+            id: 'w2',
+            questionId: 'q_wrong_2',
+            cardId: 'c1',
+            result: 'wrong',
+            count: 1,
+            dim: '认知理解',
+            title: 'Promise.all 与单任务错误隔离区别',
+            wrongChoice: 'A. 直接使用 Promise.all 并依赖外层 catch 恢复成功项',
+          },
+          {
+            id: 'w3',
+            questionId: 'q_wrong_3',
+            cardId: 'c2',
+            result: 'wrong',
+            count: 1,
+            dim: '情境应用预测',
+            title: '非幂等 POST 重试导致重复扣款排查',
+            wrongChoice: 'D. 将客户端超时时间延长到 60 秒即可彻底消除重复扣款',
+          },
+          {
+            id: 'w4',
+            questionId: 'q_wrong_4',
+            cardId: 'c3',
+            result: 'correct',
+            count: 1,
+            dim: '认知理解',
+            title: 'useEffect 定时回调读到过期闭包状态',
+            wrongChoice: 'A. 定时器优先级低于微任务导致状态未刷新',
+          },
+        ],
+        drafts: [
+          {
+            id: 'd1',
+            state: 'pending',
+            title: '主动取消与故障隔离的区别',
+            origin: 'Git 归并建议 · 近期提交',
+            sourceId: 's1',
+            body: '主动取消表示调用方已不再需要结果，应沿取消信号传播并释放资源。运行故障表示无法按预期完成任务，应先区分可恢复故障和系统级故障，再决定重试、隔离或熔断。\n\n批处理中，两类事件应分别记录；不能把主动取消误记为故障并自动重试。',
+          },
+          {
+            id: 'd2',
+            state: 'pending',
+            updateCardId: 'c1',
+            title: '异步任务的错误边界',
+            origin: '对话整理 · 补充已有知识卡',
+            sourceId: 's1',
+            body: '错误边界决定了失败在哪里被隔离处理，以及其他并发任务是否还能继续执行。将可恢复的瞬态错误留在单任务最小边界内消化并记账，将不可恢复的系统级故障向上冒泡触发熔断，是兼顾吞吐与可观测性的核心原则。\n\n主动取消（AbortSignal）属于受控终止，应沿调用链释放资源，并停止尚未开始的任务。',
+          },
+        ],
+        sources: [
+          {
+            id: 's1',
+            slot: 'Git 架构总结',
+            status: 'Schema 通过',
+            tone: 'b-brand',
+            title: '批量任务失败隔离的架构演进',
+            meta: '3 次提交去噪归并 · 已剥离原代码 · 今天 09:12',
+            pipe: ['① Git 采集(3提交)', '② AI 子循环去噪(剥离代码)', '③ Schema 通过 · OSS 就绪'],
+            frontmatter:
+              'source: git-collector | schema: standard-md/v1 | assets: oss://u_lin/arch-01.png',
+            body: '### 核心架构决策\n将批量任务的异常捕获从调度器外层下移至单任务执行边界：单个任务失败时仅记录隔离失败原因，保障其余成功任务的结果完整返回，避免局部故障级联中断整批作业。\n\n### 关键边界与权衡（独立于具体仓库）\n• 可恢复异常（网络超时/瞬态冲突）在任务内重试并局部记账；\n• 不可恢复异常（权限失效/存储不可用）向上冒泡熔断整批执行。\n• 后续出题如需代码情境，由 AI 现编独立伪代码，不依赖原仓库上下文。',
+            collected: false,
+          },
+          {
+            id: 's2',
+            slot: 'B站视频截帧',
+            status: 'Schema 通过',
+            tone: 'b-info',
+            title: '深入理解 React 并发渲染与快照',
+            meta: '字幕时间轴 + 4 张 OSS 关键帧 · 昨天 21:30',
+            pipe: ['① 视频字幕提取', '② 按 AI 秒数自动截帧传 OSS', '③ Schema 通过 · 图文可删改'],
+            frontmatter: 'source: video-bilibili | schema: standard-md/v1 | frames: 4 oss images',
+            body: '### 渲染快照核心原理\n每次状态更新触发重新渲染时，组件函数体内的 state 与事件处理器闭包都会捕获当次渲染的快照值。\n\n### 图文关键帧摘要（已存 OSS）\n• [03:18] 状态更新批处理队列时序图 (oss://u_lin/react-f1.png)\n• [07:42] 异步回调读取旧闭包变量对比 (oss://u_lin/react-f2.png)',
+            collected: true,
+          },
+          {
+            id: 's3',
+            slot: 'PDF 子循环',
+            status: 'AI 解析中',
+            tone: 'b-warn',
+            title: '分布式事务幂等设计白皮书.pdf',
+            meta: 'AI 子循环重排 3 张表格 · 图传 OSS · 处理中',
+            pipe: ['① 本地 PDF 上传', '② AI 子循环重排复杂表格', '③ 等待 Schema 校验'],
+            frontmatter: 'source: file-pdf | schema: standard-md/v1 | tables: 3 | pages: 18',
+            body: '### 幂等键（Idempotency-Key）状态机\n通过「客户端唯一请求键 + 服务端状态锁表」防止超时重试造成的重复扣款与脏写入。\n\n• 表格 1（已由 AI 子循环重构为标准 Markdown 表格）：Token 机制 vs 唯一索引 vs 乐观锁适用边界对比。',
+            collected: false,
+          },
+          {
+            id: 's4',
+            slot: '网页抓取',
+            status: '反爬兜底',
+            tone: 'b-error',
+            title: 'Browser Event Loop 机制剖析',
+            meta: '站点需登录 · 已切换手贴正文兜底 · 2天前',
+            pipe: ['① 网页插件反爬提示', '② 用户手贴正文兜底', '③ Schema 通过 · 原件留底'],
+            frontmatter: 'source: web-manual-paste | schema: standard-md/v1',
+            body: '### 宏任务与微任务调度顺序\n单次宏任务执行完毕后，事件循环会清空整个微任务队列（Promise.then / queueMicrotask），再视帧预算决定是否进入渲染管线。',
+            collected: true,
+          },
+        ],
+        settings: {
+          autoTwoQuizOnSave: true,
+          dedupOnCardEdit: true,
+          dailyFsrsV2: false,
+          baseUrl: 'https://api.deepseek.com/v1',
+          apiKey: 'sk-••••••••••••••••••••9f2a',
+          mainModel: 'deepseek-chat (高推理)',
+          subloopModel: 'deepseek-chat (批处理)',
+          quizModel: 'deepseek-chat (轻量化)',
+        },
+        radars: [
+          {
+            id: 'r1',
+            status: 'rec',
+            tag: '缺口 01 · 工程实践',
+            chain: '已掌握「异步任务的错误边界」 ──▶ 缺失相邻节点「任务取消与错误传播」',
+            title: '任务取消（AbortSignal）与错误传播，边界有什么不同？',
+            reason:
+              '知识地图显示你已掌握单任务错误隔离，补齐主动取消传播分支即可完整闭合并发控制子图。',
+          },
+          {
+            id: 'r2',
+            status: 'rec',
+            tag: '缺口 02 · 前端开发',
+            chain: 'React 状态更新队列 → 闭包与渲染快照',
+            title: '为什么定时器或异步回调里总会读到旧的状态？',
+            reason: '渲染快照与异步回调密切相关，补充闭包概念有助于理解旧状态读取。',
+          },
+          {
+            id: 'r3',
+            status: 'rec',
+            tag: '缺口 03 · 系统设计',
+            chain: '已掌握「HTTP 幂等」+「缓存一致性」 ──▶ 缺失桥接节点「分布式重试防重写入」',
+            title: '网络超时重试时，如何保证跨服务写入不产生脏数据？',
+            reason: '在知识地图中该节点可把你现有的两片孤立子图桥接连通。',
+          },
+          {
+            id: 'r4',
+            status: 'deferred',
+            tag: '已延后 · 系统设计',
+            chain: '已掌握「缓存一致性」 ──▶ 扩展节点「布隆过滤器误判率计算」',
+            title: '布隆过滤器位图大小与哈希函数数量如何权衡？',
+            reason: '你于昨天选择了延后，可随时重新采纳加入待学清单。',
+          },
+        ],
+        mapNodes: [
+          {
+            id: 'n1',
+            x: 40,
+            y: 50,
+            title: '异步任务的错误边界',
+            sub: '已掌握 · 绑定 4 题',
+            status: 'normal',
+            theme: 'theme-eng',
+            cardId: 'c1',
+            desc: '错误边界将局部失败与其他并发任务隔离。沿关联查看 Promise 传播、主动取消与幂等重试。',
+          },
+          {
+            id: 'n2',
+            x: 20,
+            y: 24,
+            title: 'Promise 错误传播机制',
+            sub: '前置 · 已掌握',
+            status: 'normal',
+            theme: 'theme-eng',
+            cardId: 'c1',
+            desc: 'Promise 链中未处理的 rejection 会沿链向下传递，直到遇到最近的 catch 处理器。',
+          },
+          {
+            id: 'n3',
+            x: 52,
+            y: 15,
+            title: '微任务队列执行时机',
+            sub: '前置 · 已掌握',
+            status: 'normal',
+            theme: 'theme-fe',
+            cardId: 'c3',
+            desc: '每次宏任务完成后清空全部微任务队列，再进入下一轮渲染或宏任务。',
+          },
+          {
+            id: 'n4',
+            x: 76,
+            y: 24,
+            title: '◌ 缺口：AbortSignal 主动取消',
+            sub: '雷达识别缺口 · 点击采纳',
+            status: 'gap',
+            theme: 'theme-eng',
+            isGap: true,
+            desc: '识别依据：你已在地图中掌握「异步任务的错误边界」与「Promise 错误传播」，补齐该相邻缺口节点即可闭合并发控制分支。',
+          },
+          {
+            id: 'n5',
+            x: 20,
+            y: 78,
+            title: 'HTTP 幂等与重试防重',
+            sub: '补充 · 已掌握 · 2 题',
+            status: 'normal',
+            theme: 'theme-sys',
+            cardId: 'c2',
+            desc: '所有写操作重试必须绑定客户端幂等键，防止网络超时造成重复扣款。',
+          },
+          {
+            id: 'n6',
+            x: 74,
+            y: 78,
+            title: '缓存击穿与一致性失效',
+            sub: '有 1 道活跃错题 · 需巩固',
+            status: 'normal',
+            theme: 'theme-sys',
+            cardId: 'c4',
+            desc: '关联缓存失效时的并发回源，以及缓存穿透的处理边界。',
+          },
+          {
+            id: 'n7',
+            x: 78,
+            y: 51,
+            title: 'React 状态更新与快照',
+            sub: '前端主题 · 未练过',
+            status: 'normal',
+            theme: 'theme-fe',
+            cardId: 'c3',
+            desc: '已从 B站视频截帧入库，尚未完成该卡题池中的默认 2 道选择题。',
+          },
+        ],
+        jobs: [
+          {
+            id: 'j1',
+            cardId: 'c2',
+            type: '准备关联练习',
+            title: '《HTTP 幂等与重试防重策略》的新练习',
+            detail: '认知理解与情境应用 · 正在准备',
+            status: 'running',
+            progress: 65,
+          },
+          {
+            id: 'j2',
+            sourceId: 's3',
+            type: '资料整理',
+            title: '分布式事务幂等设计白皮书.pdf',
+            detail: '整理表格与图文内容',
+            status: 'running',
+            progress: 35,
+          },
+        ],
+        chatMessages: [],
+        history: [
+          {
+            id: 'h_0',
+            questionId: 'q1',
+            cardId: 'c1',
+            correct: true,
+            choice: 'B',
+            title:
+              '场景预测：某批处理队列需并发同步 50 份外部文档，若第 12 份文档因上游 504 超时抛错，以下哪种错误边界设计能保证其余 49 份结果完整落库，同时不掩盖系统级凭证失效？',
+            time: '昨天 20:15',
+            version: 'v3',
+          },
+          {
+            id: 'h_1',
+            questionId: 'q_wrong_1',
+            cardId: 'c4',
+            correct: false,
+            choice: 'A',
+            title:
+              '面对恶意高频查询不存在的商品 ID 导致的缓存穿透，若仅采用“缓存空对象”方案且不设置短 TTL，上线后最可能引发以下哪项副作用？',
+            time: '昨天 20:15',
+            version: 'v1',
+          },
+          {
+            id: 'h_2',
+            questionId: 'q_wrong_2',
+            cardId: 'c1',
+            correct: false,
+            choice: 'A',
+            title:
+              '并发执行 20 个独立拉取任务时，若希望部分失败不影响其余成功项返回，应如何处理 Promise 组合？',
+            time: '昨天 20:15',
+            version: 'v2',
+          },
+          {
+            id: 'h_3',
+            questionId: 'q_wrong_3',
+            cardId: 'c2',
+            correct: false,
+            choice: 'D',
+            title: '支付网关在客户端超时 3s 后自动发起第 2 次重试，避免重复扣款的最小必要机制是？',
+            time: '昨天 20:15',
+            version: 'v1',
+          },
+          {
+            id: 'h_4',
+            questionId: 'q_wrong_4',
+            cardId: 'c3',
+            correct: true,
+            choice: 'C',
+            title:
+              '在空依赖数组 useEffect 中启动 setInterval，为何每次回调打印的 count 始终为初始值 0？',
+            time: '昨天 20:15',
+            version: 'v2',
+          },
+        ],
+      }
+
+      const UI = {
+        view: 'home',
+        wikiTab: 'cards',
+        directoryOpen: false,
+        theme: '全部',
+        cardQuery: '',
+        selectedCardId: 'c1',
+        face: 'front',
+        questionId: 'q2',
+        questionTab: 'questions',
+        picked: null,
+        submitted: false,
+        replay: false,
+        homeFilter: '全部',
+        sourceId: 's1',
+        sourceTab: 'all',
+        wrongFilter: 'wrong',
+        wrongId: 'w1',
+        wrongRetry: false,
+        searchQuery: '',
+        searchType: '全部',
+        searchKey: null,
+        radarTab: 'rec',
+        mapNodeId: 'n1',
+        mapZoom: 1,
+        mapX: 0,
+        mapY: 0,
+        preview: null,
+        chatContext: null,
+        chatGenerate: false,
+        chatDrafts: {},
+      }
+      let serial = 0
+      let toastTimer
+      let dialogReturnFocus
+      let chatReturnFocus
+      const id = (prefix) => `${prefix}_${Date.now()}_${++serial}`
+      const byId = (name) => document.getElementById(name)
+      const esc = (value) =>
+        String(value ?? '').replace(
+          /[&<>"']/g,
+          (char) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[char],
+        )
+      const cardById = (cardId) => DATA.cards.find((card) => card.id === cardId)
+      const fullCardBody = (card) =>
+        [
+          card?.body ?? '',
+          ...(card?.sections ?? []).flatMap((section) => [section.title, section.body]),
+        ]
+          .filter(Boolean)
+          .join('\n\n')
+      const questionsFor = (cardId) => DATA.quizzes.filter((question) => question.cardId === cardId)
+      const readyCards = () => DATA.cards.filter((card) => card.status === '未练过')
+      const activeWrongs = () => DATA.wrongs.filter((wrong) => wrong.result === 'wrong')
+      const runningJobs = () =>
+        DATA.jobs.filter((job) => ['running', 'queued'].includes(job.status))
+      const tag = (label, tone = '') => `<span class="tag ${tone}">${esc(label)}</span>`
+      const action = (label, name, value = '', style = 'text-btn') =>
+        `<button type="button" class="${style}" data-action="${name}" data-value="${esc(value)}">${label}</button>`
+      const empty = (title, description = '') =>
+        `<div class="empty grow"><span class="empty-symbol" aria-hidden="true">◌</span><p>${esc(title)}</p><p class="small">${esc(description)}</p></div>`
+      const countText = (count) => String(count).padStart(2, '0')
+      const statusTag = (card) =>
+        tag(
+          card.status,
+          card.status === '已掌握' ? 'dark' : card.status === '出题中' ? 'green' : '',
+        )
+      const timeNow = () =>
+        new Intl.DateTimeFormat('zh-CN', {
+          hour: '2-digit',
+          minute: '2-digit',
+          timeZone: 'Asia/Shanghai',
+        }).format(new Date())
+
+      function showToast(message) {
+        byId('toast').textContent = message
+        byId('toast').classList.add('show')
+        clearTimeout(toastTimer)
+        toastTimer = setTimeout(() => byId('toast').classList.remove('show'), 3200)
+      }
+
+      function renderApp() {
+        const focused = document.activeElement
+        const focusId = focused?.id
+        const selection = focused instanceof HTMLInputElement ? focused.selectionStart : null
+        byId('home-hero').hidden = UI.view !== 'home'
+        byId('metric-cards').textContent = countText(DATA.cards.length)
+        byId('metric-todos').textContent = countText(readyCards().length)
+        byId('metric-wrongs').textContent = countText(activeWrongs().length)
+        byId('job-count').textContent = `任务 ${runningJobs().length}`
+        document.querySelectorAll('.nav-pill').forEach((button) => {
+          if (button.dataset.value === UI.view) button.setAttribute('aria-current', 'page')
+          else button.removeAttribute('aria-current')
+        })
+        document.querySelector('.settings-label').classList.toggle('dark', UI.view === 'settings')
+        const renderers = {
+          home: renderHome,
+          sources: renderSources,
+          wiki: renderWiki,
+          map: renderMap,
+          radar: renderRadar,
+          settings: renderSettings,
+        }
+        byId('main-pane').innerHTML = (renderers[UI.view] ?? renderHome)()
+        if (focusId && byId(focusId) && byId('main-pane').contains(byId(focusId))) {
+          byId(focusId).focus({ preventScroll: true })
+          if (selection !== null) byId(focusId).setSelectionRange(selection, selection)
+        }
+        if (UI.view === 'map') fitMap()
+        if (byId('chat-dialog').open) {
+          UI.chatContext = currentContext()
+          renderChat()
+        }
+      }
+
+      function navigate(view) {
+        UI.view = view
+        renderApp()
+        if (window.innerWidth < 900) window.scrollTo({ top: 0 })
+      }
+
+      function resetAnswer() {
+        UI.picked = null
+        UI.submitted = false
+        UI.replay = false
+      }
+
+      function openCard(cardId, face = 'front') {
+        if (!cardById(cardId)) return
+        UI.selectedCardId = cardId
+        UI.wikiTab = 'cards'
+        UI.theme = '全部'
+        UI.cardQuery = ''
+        UI.face = face
+        UI.questionTab = 'questions'
+        UI.questionId =
+          questionsFor(cardId).find((question) => !question.lastAnswer)?.id ??
+          questionsFor(cardId)[0]?.id ??
+          null
+        resetAnswer()
+        navigate('wiki')
+        if (face === 'back' && window.innerWidth < 900)
+          byId('card-detail')?.scrollIntoView({ block: 'start' })
+      }
+
+      function renderHome() {
+        const pending = DATA.drafts.filter((draft) => draft.state === 'pending')
+        const cards = DATA.cards.filter((card) =>
+          ['出题中', '未练过', '未出题'].includes(card.status),
+        )
+        const visibleDrafts = ['全部', '待确认'].includes(UI.homeFilter) ? pending : []
+        const visibleCards = cards.filter(
+          (card) => UI.homeFilter === '全部' || card.status === UI.homeFilter,
+        )
+        const recommendation = DATA.radars.find((radar) => radar.status === 'rec')
+        return `<div class="home-grid">
+    <section class="glass stack"><div class="row-between"><h2>待学清单</h2>${action('+ 对话添加', 'add-via-chat', '', 'btn compact')}</div><p class="small muted">题目已准备好，选一张知识卡开始学习。</p><div class="stack grow scroll">${
+      readyCards()
+        .map(
+          (card, index) =>
+            `<button class="list-button ${index === 0 ? 'selected' : ''}" data-action="practice-card" data-value="${card.id}"><div class="row-between">${tag(card.themes[0])}<span class="caption">待练 ${questionsFor(card.id).filter((question) => !question.lastAnswer).length} 题 ↗</span></div><h3>${esc(card.title)}</h3><p class="small muted">${esc(card.version)} · 认知理解与情境应用</p></button>`,
+        )
+        .join('') || empty('今天的待学已完成', '可以从知识库复习，或采纳一个新知识点。')
+    }</div>${action('查看全部待学 →', 'open-todos', '', 'btn dark')}</section>
+    <div class="home-main"><section class="glass stack"><div class="row-between"><h2>最近知识卡</h2>${action('打开知识库 →', 'navigate', 'wiki')}</div><div class="wrap" role="group" aria-label="知识卡状态筛选">${['全部', '待确认', '出题中', '未练过'].map((filter) => `<button class="filter ${UI.homeFilter === filter ? 'active' : ''}" aria-pressed="${UI.homeFilter === filter}" data-action="home-filter" data-value="${filter}">${filter}${filter === '待确认' ? ` ${pending.length}` : ''}</button>`).join('')}</div><div class="stack grow scroll">${visibleDrafts.map((draft) => `<div class="knowledge-row"><button class="row-title" data-action="preview-draft" data-value="${draft.id}"><span>${esc(draft.title)}</span><span class="small muted">${esc(draft.origin)} · 草稿待你确认</span></button>${tag('待确认', 'warning')}${action('预览', 'preview-draft', draft.id, 'btn compact')}</div>`).join('')}${visibleCards.map((card) => `<div class="knowledge-row"><button class="row-title" data-action="open-card" data-value="${card.id}"><span>${esc(card.title)}</span><span class="small muted">${esc(card.sourceLabel)} · ${card.status === '出题中' ? '题目准备中，可先阅读正文' : `${questionsFor(card.id).length} 道练习`}</span></button>${statusTag(card)}</div>`).join('')}${!visibleDrafts.length && !visibleCards.length ? empty('当前状态暂无知识卡', '试试切换其他筛选项。') : ''}</div><p class="caption muted">已掌握的知识卡可在知识库中继续查阅。</p></section>
+    <section class="glass stack"><div class="row-between"><div class="wrap"><h2>下一步值得学</h2>${tag('知识雷达')}</div>${action('更多推荐 ↗', 'navigate', 'radar')}</div>${recommendation ? `<h3>${esc(recommendation.title)}</h3><p class="small muted">${esc(recommendation.reason)}</p><div class="row-between recommend-footer"><span class="caption muted">从关联知识出发，补齐一个具体知识点</span>${action('采纳并预览', 'adopt', recommendation.id, 'btn green')}</div>` : '<p class="small muted">本轮推荐已处理，可以在知识地图中继续探索。</p>'}</section></div>
+    </div><section class="glass pending-strip" aria-label="工作台动态"><span class="small muted">工作台动态</span><button data-action="filter-pending"><img class="asset-dot" src="data:image/svg+xml;base64,PHN2ZyBwcmVzZXJ2ZUFzcGVjdFJhdGlvPSJub25lIiBvdmVyZmxvdz0idmlzaWJsZSIgc3R5bGU9ImRpc3BsYXk6IGJsb2NrOyIgd2lkdGg9IjYiIGhlaWdodD0iNiIgdmlld0JveD0iMCAwIDYgNiIgZmlsbD0ibm9uZSIgeG1sbnM9Imh0dHA6Ly93d3cudzMub3JnLzIwMDAvc3ZnIj4KPGNpcmNsZSBpZD0iRWxsaXBzZSIgY3g9IjMiIGN5PSIzIiByPSIzIiBmaWxsPSIjMjc2MzQyIi8+Cjwvc3ZnPgo=" width="6" height="6" alt="">待确认草稿 <span class="pending-num">${countText(pending.length)}</span></button><button data-action="jobs"><img class="asset-dot" src="data:image/svg+xml;base64,PHN2ZyBwcmVzZXJ2ZUFzcGVjdFJhdGlvPSJub25lIiBvdmVyZmxvdz0idmlzaWJsZSIgc3R5bGU9ImRpc3BsYXk6IGJsb2NrOyIgd2lkdGg9IjYiIGhlaWdodD0iNiIgdmlld0JveD0iMCAwIDYgNiIgZmlsbD0ibm9uZSIgeG1sbnM9Imh0dHA6Ly93d3cudzMub3JnLzIwMDAvc3ZnIj4KPGNpcmNsZSBpZD0iRWxsaXBzZSIgY3g9IjMiIGN5PSIzIiByPSIzIiBmaWxsPSIjMjc2MzQyIi8+Cjwvc3ZnPgo=" width="6" height="6" alt="">后台任务 <span class="pending-num">${countText(runningJobs().length)}</span></button><button data-action="open-wrongs"><img class="asset-dot" src="data:image/svg+xml;base64,PHN2ZyBwcmVzZXJ2ZUFzcGVjdFJhdGlvPSJub25lIiBvdmVyZmxvdz0idmlzaWJsZSIgc3R5bGU9ImRpc3BsYXk6IGJsb2NrOyIgd2lkdGg9IjYiIGhlaWdodD0iNiIgdmlld0JveD0iMCAwIDYgNiIgZmlsbD0ibm9uZSIgeG1sbnM9Imh0dHA6Ly93d3cudzMub3JnLzIwMDAvc3ZnIj4KPGNpcmNsZSBpZD0iRWxsaXBzZSIgY3g9IjMiIGN5PSIzIiByPSIzIiBmaWxsPSIjMjc2MzQyIi8+Cjwvc3ZnPgo=" width="6" height="6" alt="">尚未做对 <span class="pending-num">${countText(activeWrongs().length)}</span></button></section>`
+      }
+
+      function wikiTabs() {
+        return `<div class="row-between toolbar"><div class="tabs" role="group" aria-label="知识库子页面">${[
+          ['cards', '全部知识卡'],
+          ['todos', '待学'],
+          ['history', '练习历史'],
+          ['wrongs', `错题本 <span class="badge-count">${activeWrongs().length}</span>`],
+        ]
+          .map(
+            ([value, label]) =>
+              `<button class="tab ${UI.wikiTab === value ? 'active' : ''}" aria-pressed="${UI.wikiTab === value}" data-action="wiki-tab" data-value="${value}">${label}</button>`,
+          )
+          .join('')}</div>${action('+ 新建草稿', 'new-draft', '', 'btn dark')}</div>`
+      }
+
+      function renderWiki() {
+        const tabs = wikiTabs()
+        if (UI.wikiTab === 'wrongs') return tabs + renderWrongs()
+        if (UI.wikiTab === 'history') return tabs + renderHistory()
+        const themes = ['全部', ...new Set(DATA.cards.flatMap((card) => card.themes))]
+        const cards = (UI.wikiTab === 'todos' ? readyCards() : DATA.cards).filter(
+          (card) =>
+            (UI.theme === '全部' || card.themes.includes(UI.theme)) &&
+            `${card.title} ${card.body}`.toLowerCase().includes(UI.cardQuery.toLowerCase()),
+        )
+        const selected = cards.find((card) => card.id === UI.selectedCardId) ?? cards[0]
+        if (selected && selected.id !== UI.selectedCardId) {
+          UI.selectedCardId = selected.id
+          UI.face = 'front'
+          UI.questionId = questionsFor(selected.id)[0]?.id ?? null
+          resetAnswer()
+        }
+        return `${tabs}<div class="workspace-grid"><section class="glass stack ${UI.directoryOpen ? 'expanded' : ''}" id="wiki-directory"><div class="row-between"><h3>${UI.wikiTab === 'todos' ? '等待开始的知识' : '知识目录'}</h3><div class="row"><span class="caption muted">${cards.length} 张卡片</span><button type="button" class="text-btn directory-toggle" data-action="toggle-directory" aria-expanded="${UI.directoryOpen}">${UI.directoryOpen ? '收起' : '展开'}</button></div></div><label class="field"><span class="caption muted">在知识库中查找</span><input class="input" id="card-search" data-input="card-search" placeholder="搜索标题或正文…" value="${esc(UI.cardQuery)}"></label><div class="wrap" role="group" aria-label="知识主题">${themes.map((theme) => `<button class="filter ${theme === UI.theme ? 'active' : ''}" aria-pressed="${theme === UI.theme}" data-action="theme" data-value="${theme}">${theme}</button>`).join('')}</div><div class="stack grow scroll directory-list">${cards.map((card) => `<button class="list-button ${selected?.id === card.id ? 'selected' : ''}" data-action="select-card" data-value="${card.id}" aria-pressed="${selected?.id === card.id}"><h3>${esc(card.title)}</h3><div class="row-between"><span class="caption muted">${esc(card.themes.join(' · '))} · ${esc(card.version)}</span>${statusTag(card)}</div></button>`).join('') || empty('没有匹配的知识卡', '试试其他关键词或主题。')}</div>${action('在知识地图中探索 ↗', 'navigate', 'map')}</section><section class="glass stack detail" id="card-detail">${selected ? renderCard(selected) : empty('选择一个知识点开始', '保存知识卡后，它会出现在这里。')}</section></div>`
+      }
+
+      function renderCard(card) {
+        const questions = questionsFor(card.id)
+        return `<div class="row-between card-header"><div class="wrap">${card.themes.map((theme) => tag(theme)).join('')}${tag(card.version, 'neutral')}${action('编辑', 'edit-card', card.id)}</div><div class="face-toggle" role="group" aria-label="知识卡正反面"><button data-action="card-face" data-value="front" aria-pressed="${UI.face === 'front'}">知识正文</button><button data-action="card-face" data-value="back" aria-pressed="${UI.face === 'back'}">关联练习 ${questions.length}</button></div></div><div class="stack grow face-content" id="card-face-content" data-face="${UI.face}">${UI.face === 'back' ? renderQuestions(card) : `<div class="stack grow scroll"><div class="eyebrow">KNOWLEDGE / 知识正文</div><h1 class="card-title">${esc(card.title)}</h1><p class="card-copy">${esc(card.body)}</p>${card.sections?.map((section) => `<h3>${esc(section.title)}</h3><p class="card-copy small muted">${esc(section.body)}</p>`).join('') ?? ''}<div class="unit soft"><span class="caption muted">知识来源</span><p class="small">${esc(card.sourceLabel)}</p>${action('查看原资料 ↗', 'card-source', card.id)}</div><div class="rule"></div><h3>相关概念</h3><div class="wrap">${card.relations.map((relation, index) => action(esc(relation), 'related-card', `${card.id}:${index}`, 'filter')).join('')}</div>${card.notes.length ? `<h3>我的笔记</h3>${card.notes.map((note) => `<p class="small muted">${esc(note)}</p>`).join('')}` : ''}</div><div class="row-between card-footer"><div class="stack" style="gap:4px">${statusTag(card)}<span class="caption muted">正文与练习共用一张知识卡</span></div>${action(card.status === '出题中' ? '查看出题进度' : '翻面开始练习 ↻', card.status === '出题中' ? 'jobs' : 'card-face', 'back', 'btn green')}</div>`}</div>`
+      }
+
+      function renderQuestions(card) {
+        const questions = questionsFor(card.id)
+        const question = questions.find((item) => item.id === UI.questionId) ?? questions[0]
+        if (!question || card.status === '出题中')
+          return `<div class="stack grow"><div class="eyebrow">PRACTICE / 关联练习</div><h2>${esc(card.title)}</h2>${empty(card.status === '未出题' ? '尚未生成练习' : '题目正在准备', '知识卡已保存，可以先翻回正面阅读。')}<div class="row-between">${action('↻ 返回知识正文', 'card-face', 'front')}${action(card.status === '未出题' ? '准备关联练习' : '查看后台任务', card.status === '未出题' ? 'prepare-quiz' : 'jobs', card.id, 'btn dark')}</div></div>`
+        UI.questionId = question.id
+        const answered = UI.submitted || (!UI.replay && Boolean(question.lastAnswer))
+        const choice = answered && !UI.submitted && !UI.replay ? question.lastAnswer : UI.picked
+        const correct = answered && choice === question.answer
+        if (UI.questionTab === 'history')
+          return `<div class="row-between"><h2>本卡练习记录</h2>${action('返回题目', 'question-tab', 'questions')}</div><div class="grow scroll">${historyItems(DATA.history.filter((item) => item.cardId === card.id))}</div>`
+        return `<div class="row-between"><div class="wrap"><span class="eyebrow">PRACTICE / 关联练习</span>${tag(question.dim)}</div>${action('练习记录', 'question-tab', 'history')}</div><h2>${esc(card.title)}</h2><div class="wrap" role="group" aria-label="选择关联题目">${questions.map((item, index) => `<button class="filter ${question.id === item.id ? 'active' : ''}" aria-pressed="${question.id === item.id}" data-action="question" data-value="${item.id}">第 ${index + 1} 题${item.lastAnswer ? (item.lastAnswer === item.answer ? ' · 已做对' : ' · 做错') : ' · 未练'}</button>`).join('')}</div><div class="stack grow scroll"><p>${esc(question.stem)}</p><div class="stack" role="group" aria-label="选择题选项">${question.options.map((option) => `<button class="question-option ${choice === option.k ? 'picked' : ''} ${answered && option.k === question.answer ? 'correct' : ''} ${answered && choice === option.k && !correct ? 'incorrect' : ''}" data-action="pick-answer" data-value="${option.k}" aria-pressed="${choice === option.k}" aria-disabled="${answered}"><span class="option-letter">${option.k}</span><span>${esc(option.t)}</span>${answered && option.k === question.answer ? '<span class="caption">正确答案</span>' : ''}</button>`).join('')}</div>${answered ? `<div class="answer-note stack"><div class="row-between">${tag(correct ? '回答正确' : '还需巩固', correct ? '' : 'error')}<span class="caption muted">出题版本 ${esc(question.cardVersion)}</span></div><p class="small">${esc(question.analysis)}</p></div>` : '<p class="small muted">选择答案后提交；也可以向 AI 追问当前知识点。</p>'}</div><div class="row-between card-footer"><div class="wrap">${action('带着本题问 AI', 'ask-question', question.id, 'btn')}${answered ? action('重做本题', 'replay-question', question.id) : ''}</div>${answered ? action('下一题 →', 'next-question', question.id, 'btn dark') : `<button class="btn dark" data-action="submit-answer" ${!UI.picked ? 'disabled' : ''}>提交答案</button>`}</div>`
+      }
+
+      function historyItems(items) {
+        return items.length
+          ? items
+              .slice()
+              .reverse()
+              .map(
+                (item) =>
+                  `<article class="history-item stack"><div class="row-between">${tag(item.correct ? '已做对' : '做错', item.correct ? '' : 'error')}<span class="caption muted">${esc(item.time)} · ${esc(item.version)}</span></div><p>${esc(item.title)}</p><div class="row-between"><span class="small muted">${esc(cardById(item.cardId)?.title ?? '知识卡')}</span>${action('查看关联练习 ↗', 'history-question', item.questionId)}</div>${DATA.chatMessages.some((message) => message.context?.questionId === item.questionId && message.role === 'user') ? action('查看本题讨论', 'history-chat', item.questionId) : ''}</article>`,
+              )
+              .join('')
+          : empty('还没有练习记录', '完成一道题后，作答结果会保存在这里。')
+      }
+
+      function renderHistory() {
+        return `<section class="glass stack grow"><div class="row-between"><h2>练习历史</h2><span class="small muted">保留作答结果与当时的知识卡版本</span></div><div class="grow scroll">${historyItems(DATA.history)}</div></section>`
+      }
+
+      function renderWrongs() {
+        const list = DATA.wrongs.filter((wrong) => wrong.result === UI.wrongFilter)
+        const selected = list.find((wrong) => wrong.id === UI.wrongId) ?? list[0]
+        if (selected && selected.id !== UI.wrongId) {
+          UI.wrongId = selected.id
+          UI.wrongRetry = false
+          resetAnswer()
+        }
+        const question = selected
+          ? DATA.quizzes.find((item) => item.id === selected.questionId)
+          : null
+        return `<div class="row-between toolbar"><div class="tabs" role="group" aria-label="错题状态">${[
+          ['wrong', '未做对'],
+          ['correct', '已做对'],
+        ]
+          .map(
+            ([value, label]) =>
+              `<button class="tab ${UI.wrongFilter === value ? 'active' : ''}" aria-pressed="${UI.wrongFilter === value}" data-action="wrong-filter" data-value="${value}">${label} (${DATA.wrongs.filter((wrong) => wrong.result === value).length})</button>`,
+          )
+          .join(
+            '',
+          )}</div><span class="small muted">保留曾经做错的题，做对后仍可回看。</span></div><div class="workspace-grid"><section class="glass stack"><h3>错题记录</h3><div class="stack grow scroll directory-list">${list.map((wrong) => `<button class="list-button ${wrong.id === selected?.id ? 'selected' : ''}" data-action="wrong-select" data-value="${wrong.id}"><span class="caption muted">${esc(wrong.dim)} · 曾错 ${wrong.count} 次</span><h3>${esc(wrong.title)}</h3><span class="caption muted">${esc(cardById(wrong.cardId)?.title)}</span></button>`).join('') || empty('当前分类暂无错题', UI.wrongFilter === 'wrong' ? '继续保持，所有曾错题都已做对。' : '重做答对后，记录会出现在这里。')}</div></section><section class="glass stack detail">${selected && question ? `<div class="row-between card-header"><div class="wrap">${tag(selected.result === 'correct' ? '已做对' : '未做对', selected.result === 'correct' ? '' : 'error')}${tag(`曾错 ${selected.count} 次`, 'neutral')}${tag(`出题版本 ${question.cardVersion}`, 'neutral')}</div>${action('查看原知识卡 ↗', 'open-card', selected.cardId)}</div><h2>${esc(selected.title)}</h2><div class="stack grow scroll"><p>${esc(question.stem)}</p>${UI.wrongRetry ? `<div class="stack" role="group" aria-label="重做错题选项">${question.options.map((option) => `<button class="question-option ${UI.picked === option.k ? 'picked' : ''}" aria-pressed="${UI.picked === option.k}" data-action="wrong-pick" data-value="${option.k}"><span class="option-letter">${option.k}</span><span>${esc(option.t)}</span></button>`).join('')}</div>` : `<div class="unit error"><span class="caption danger">曾经的误选</span><p class="small">${esc(selected.wrongChoice)}</p></div><div class="unit success"><span class="caption">正确答案</span><p class="small">${esc(question.answer)}. ${esc(question.options.find((option) => option.k === question.answer)?.t)}</p></div><div class="answer-note"><h3>核心误区辨析</h3><p class="small muted">${esc(question.analysis)}</p></div>`}</div><div class="row-between card-footer"><div class="wrap">${UI.wrongRetry ? action('取消重做', 'wrong-cancel') : action('带着本题问 AI', 'ask-question', question.id, 'btn')}${action('删除记录', 'wrong-delete', selected.id, 'text-btn danger')}</div>${UI.wrongRetry ? `<button class="btn dark" data-action="wrong-submit" data-value="${selected.id}" ${!UI.picked ? 'disabled' : ''}>提交答案</button>` : action('重做原题', 'wrong-retry', selected.id, 'btn dark')}</div>` : empty('暂无选中的错题', '首次答对的题不会进入错题本。')}</section></div>`
+      }
+
+      function renderSources() {
+        const sources = DATA.sources.filter(
+          (source) => UI.sourceTab !== 'collected' || source.collected,
+        )
+        const selected = sources.find((source) => source.id === UI.sourceId) ?? sources[0]
+        if (selected) UI.sourceId = selected.id
+        return `<div class="row-between toolbar"><div class="tabs" role="group" aria-label="知识来源分类">${[
+          ['all', '全部来源'],
+          ['collected', '已收藏'],
+        ]
+          .map(
+            ([value, label]) =>
+              `<button class="tab ${UI.sourceTab === value ? 'active' : ''}" aria-pressed="${UI.sourceTab === value}" data-action="source-tab" data-value="${value}">${label}</button>`,
+          )
+          .join(
+            '',
+          )}</div>${action('+ 导入资料', 'import', '', 'btn dark')}</div><div class="workspace-grid"><section class="glass stack"><div class="row-between"><h2>知识来源</h2><span class="caption muted">${sources.length} 份资料</span></div><div class="stack grow scroll directory-list">${sources.map((source) => `<button class="list-button ${source.id === selected?.id ? 'selected' : ''}" data-action="source-select" data-value="${source.id}"><div class="row-between">${tag(source.slot)}${tag(source.status === 'Schema 通过' ? '已整理' : source.status === 'AI 解析中' ? '整理中' : '待补充', source.status === 'Schema 通过' ? '' : 'warning')}</div><h3>${esc(source.title)}</h3><p class="small muted">${esc(source.meta)}</p></button>`).join('') || empty('还没有收藏资料')}</div></section><section class="glass stack detail">${selected ? `<div class="row-between card-header"><div class="wrap">${tag(selected.slot)}${tag('整理后的原资料', 'neutral')}</div>${action(selected.collected ? '取消收藏' : '收藏资料', 'source-collect', selected.id)}</div><h1 class="card-title">${esc(selected.title)}</h1><div class="stack grow scroll"><p class="card-copy small">${esc(selected.body)}</p><div class="unit soft"><p class="small muted">原资料保留出处。生成的知识卡将先进入草稿预览，由你确认后保存。</p></div></div><div class="row-between card-footer"><span class="caption muted">先阅读，再决定是否沉淀</span><button class="btn green" data-action="source-draft" data-value="${selected.id}" ${selected.status !== 'Schema 通过' ? 'disabled' : ''}>生成知识卡草稿</button></div>` : empty('选择一份资料查看内容')}</section></div>`
+      }
+
+      function renderRadar() {
+        const recommendations = DATA.radars.filter((radar) => radar.status === UI.radarTab)
+        return `<div class="row-between toolbar"><div class="tabs" role="group" aria-label="雷达推荐分类">${[
+          ['rec', '推荐给你'],
+          ['deferred', '已延后'],
+        ]
+          .map(
+            ([value, label]) =>
+              `<button class="tab ${UI.radarTab === value ? 'active' : ''}" aria-pressed="${UI.radarTab === value}" data-action="radar-tab" data-value="${value}">${label}</button>`,
+          )
+          .join(
+            '',
+          )}</div>${action('返回知识地图 ↗', 'navigate', 'map')}</div><section class="glass stack grow"><div class="row-between"><h2>下一步值得学</h2>${tag('每次补齐一个具体知识点')}</div><div class="stack grow scroll">${recommendations.map((radar) => `<article class="unit stack"><span class="eyebrow">${esc(radar.tag)}</span><h2>${esc(radar.title)}</h2><p class="small muted">${esc(radar.reason)}</p><div class="row-between recommend-footer"><span class="caption muted">${esc(radar.chain)}</span><div class="wrap">${radar.status === 'rec' ? action('延后', 'defer', radar.id) : ''}${action('采纳并预览', 'adopt', radar.id, 'btn green')}</div></div></article>`).join('') || empty('这一轮推荐已处理', '已采纳的知识点可以在首页追踪进度。')}</div></section>`
+      }
+
+      function renderMap() {
+        const selected = DATA.mapNodes.find((node) => node.id === UI.mapNodeId) ?? DATA.mapNodes[0]
+        const links = [
+          ['n1', 'n2'],
+          ['n1', 'n3'],
+          ['n1', 'n4'],
+          ['n1', 'n5'],
+          ['n5', 'n6'],
+          ['n3', 'n7'],
+          ['n6', 'n7'],
+        ]
+        return `<div class="row-between toolbar"><div class="wrap"><h2>知识地图</h2>${tag('实线 · 已有知识', 'neutral')}${tag('虚线 · 推荐补齐')}</div>${action('查看知识雷达 ↗', 'navigate', 'radar')}</div><div class="map-layout"><section class="glass stack"><p class="small muted">沿着关联探索知识；拖动平移，使用按钮缩放。</p><div class="map-canvas grow" id="map-canvas" role="region" aria-label="可拖动的知识关系图"><div class="map-stage" id="map-stage"><svg width="1000" height="540" aria-hidden="true">${links
+          .map(([from, to]) => {
+            const start = DATA.mapNodes.find((node) => node.id === from)
+            const end = DATA.mapNodes.find((node) => node.id === to)
+            return `<line class="map-line ${end.isGap ? 'gap' : ''}" x1="${start.x * 10}" y1="${start.y * 5.4}" x2="${end.x * 10}" y2="${end.y * 5.4}"/>`
+          })
+          .join(
+            '',
+          )}</svg>${DATA.mapNodes.map((node) => `<button class="map-node ${node.id === selected.id ? 'active' : ''} ${node.isGap ? 'gap' : ''}" style="left:${node.x}%;top:${node.y}%" data-action="map-select" data-value="${node.id}" aria-pressed="${node.id === selected.id}">${esc(node.title.replace('◌ 缺口：', ''))}<span class="caption muted">${node.isGap ? '推荐补齐' : esc(cardById(node.cardId)?.themes[0] ?? '相关概念')}</span></button>`).join('')}</div><div class="map-controls">${action('−', 'map-zoom', '-0.15', 'icon-btn')}${action('＋', 'map-zoom', '0.15', 'icon-btn')}${action('复位', 'map-reset', '', 'btn compact')}</div><span class="caption muted map-help">选择节点查看关联</span></div></section><aside class="glass stack"><span class="eyebrow">${selected.isGap ? 'DISCOVER / 推荐知识' : 'CONCEPT / 当前概念'}</span><h2>${esc(selected.title.replace('◌ 缺口：', ''))}</h2><p class="small muted">${esc(selected.desc)}</p><div class="rule"></div><h3>相关概念</h3><div class="stack grow">${links
+          .filter((link) => link.includes(selected.id))
+          .map((link) =>
+            DATA.mapNodes.find((node) => node.id === link.find((nodeId) => nodeId !== selected.id)),
+          )
+          .map((node) =>
+            action(
+              esc(node.title.replace('◌ 缺口：', '')),
+              'map-select',
+              node.id,
+              'list-button small',
+            ),
+          )
+          .join(
+            '',
+          )}</div>${selected.isGap ? action('采纳并预览', 'adopt', 'r1', 'btn green') : ['n2', 'n3'].includes(selected.id) ? action('查找相关知识 →', 'map-search', selected.id, 'btn dark') : action('打开知识卡 →', 'open-card', selected.cardId, 'btn dark')}</aside></div>`
+      }
+
+      function fitMap() {
+        const canvas = byId('map-canvas')
+        const stage = byId('map-stage')
+        if (!canvas || !stage) return
+        const compact = window.innerWidth < 900
+        const scale =
+          (compact ? 1 : Math.min(canvas.clientWidth / 1000, canvas.clientHeight / 540)) *
+          UI.mapZoom
+        const selected = DATA.mapNodes.find((node) => node.id === UI.mapNodeId)
+        const anchorX = compact && selected ? selected.x * 10 : 500
+        const anchorY = compact && selected ? selected.y * 5.4 : 270
+        stage.style.transform = `translate(${canvas.clientWidth / 2 - anchorX * scale + UI.mapX}px,${canvas.clientHeight / 2 - anchorY * scale + UI.mapY}px) scale(${scale})`
+      }
+
+      function renderSettings() {
+        return `<div class="row-between"><h2>设置</h2><span class="small muted">当前为交互演示</span></div><div class="settings-grid"><section class="glass stack"><h2>账号与会话</h2><div class="unit"><div class="row"><span class="avatar">林</span><div><h3>林青</h3><p class="small muted">lin@zhizhi.team</p></div></div><p class="small muted">你的知识卡、资料、练习与对话按账号分别保存。</p></div><div class="rule"></div><h3>知识卡与练习</h3><div class="row-between"><div><p class="small">保存后自动准备两道选择题</p><p class="small muted">分别检验理解和实际应用。</p></div><button class="switch" role="switch" aria-label="保存后自动准备选择题" aria-checked="${DATA.settings.autoTwoQuizOnSave}" data-action="setting-switch" data-value="autoTwoQuizOnSave"></button></div><div class="row-between"><div><p class="small">修改后检查题目覆盖</p><p class="small muted">补充新知识对应的练习。</p></div><button class="switch" role="switch" aria-label="修改后检查题目覆盖" aria-checked="${DATA.settings.dedupOnCardEdit}" data-action="setting-switch" data-value="dedupOnCardEdit"></button></div><div class="grow"></div><p class="small muted">此原型使用示例数据。刷新页面会恢复初始状态。</p></section><section class="glass stack"><h2>服务与模型连接</h2><form id="settings-form" class="stack grow"><label class="field">服务地址<input class="input" name="baseUrl" type="url" required value="${esc(DATA.settings.baseUrl)}"></label><label class="field">API Key<input class="input" name="apiKey" type="password" placeholder="仅演示表单，不会发送" value="${esc(DATA.settings.apiKey)}" autocomplete="off"></label><label class="field">主模型<input class="input" name="mainModel" required value="${esc(DATA.settings.mainModel)}"></label><label class="field">资料整理模型<input class="input" name="subloopModel" required value="${esc(DATA.settings.subloopModel)}"></label><div class="grow"></div><div class="unit soft"><p class="small muted">保存仅更新本次演示；这里不会连接外部服务。</p></div><button class="btn dark" type="submit">保存演示配置</button></form></section></div>`
+      }
+
+      function openDialog(content, extraClass = '') {
+        const dialog = byId('global-dialog')
+        if (byId('chat-dialog').open) closeChat(false)
+        if (!dialog.open) dialogReturnFocus = document.activeElement
+        dialog.className = extraClass
+        dialog.innerHTML = content
+        if (!dialog.open) dialog.showModal()
+      }
+
+      function closeDialog() {
+        byId('global-dialog').close()
+        dialogReturnFocus?.focus?.({ preventScroll: true })
+      }
+
+      const dialogHeader = (title) =>
+        `<div class="dialog-head"><h2 id="dialog-title">${title}</h2><button class="icon-btn" data-action="close-dialog" aria-label="关闭对话框">×</button></div>`
+
+      function previewDraft(draft) {
+        UI.preview = { ...draft }
+        openDialog(
+          `${dialogHeader('知识卡草稿预览')}<p class="small muted">${esc(draft.origin)} · 确认保存后进入知识库，再准备关联练习。</p><form id="preview-form" class="stack"><label class="field">标题<input class="input" name="title" required maxlength="120" value="${esc(draft.title)}"></label><label class="field">知识正文<textarea class="input" name="body" required rows="9">${esc(draft.body)}</textarea></label><div class="unit soft"><p class="small muted">${draft.updateCardId ? '将更新已有知识卡，并检查新内容需要补充的练习。' : '当前草稿尚未入库。保存无需先完成学习或做题。'}</p></div><div class="dialog-foot">${action('暂不保存', 'close-dialog', '', 'btn')}<button class="btn dark" type="submit">确认保存入库</button></div></form>`,
+        )
+      }
+
+      function queueQuiz(card, update = false) {
+        if (
+          DATA.jobs.some(
+            (job) => job.cardId === card.id && ['running', 'queued'].includes(job.status),
+          )
+        )
+          return
+        card.status = '出题中'
+        DATA.jobs.unshift({
+          id: id('j'),
+          type: update ? '补充练习' : '准备关联练习',
+          title: `《${card.title}》的练习题`,
+          detail: '认知理解 + 情境应用 · 后台处理中',
+          status: 'running',
+          progress: 25,
+          cardId: card.id,
+        })
+      }
+
+      function saveDraft(form) {
+        const values = new FormData(form)
+        const title = String(values.get('title') ?? '').trim()
+        const body = String(values.get('body') ?? '').trim()
+        if (!title || !body) return showToast('请填写标题和知识正文')
+        const draft = UI.preview
+        if (!draft) return
+        let card = draft.updateCardId ? cardById(draft.updateCardId) : null
+        if (card) {
+          card.version = `v${Number(card.version.slice(1)) + 1}`
+          card.title = title
+          card.body = body
+          card.sections = []
+        } else {
+          card = {
+            id: id('c'),
+            title,
+            body,
+            version: 'v1',
+            themes: [draft.theme ?? '工程实践'],
+            sourceLabel: draft.origin,
+            sourceId: draft.sourceId ?? null,
+            status: '未出题',
+            relations: ['对比 · 异步任务的错误边界'],
+            notes: [],
+          }
+          DATA.cards.unshift(card)
+        }
+        const prepare = draft.updateCardId
+          ? DATA.settings.dedupOnCardEdit
+          : DATA.settings.autoTwoQuizOnSave
+        if (prepare) queueQuiz(card, Boolean(draft.updateCardId))
+        const original = DATA.drafts.find((item) => item.id === draft.id)
+        if (original) original.state = 'saved'
+        const radar = DATA.radars.find((item) => item.id === draft.radarId)
+        if (radar) radar.status = 'adopted'
+        closeDialog()
+        renderApp()
+        showToast(prepare ? '知识卡已保存，可在首页追踪出题进度' : '知识卡已保存')
+      }
+
+      function adoptRadar(radarId) {
+        const radar = DATA.radars.find((item) => item.id === radarId)
+        if (!radar) return
+        if (radar.status === 'adopted') return showToast('已采纳，可以在知识库查看对应知识卡')
+        const existing = DATA.drafts.find(
+          (draft) => draft.radarId === radarId && draft.state === 'pending',
+        )
+        const draft = existing ?? {
+          id: id('d'),
+          radarId,
+          state: 'pending',
+          title: radar.title,
+          origin: '知识雷达 · 关联知识推荐',
+          theme: radar.tag.includes('前端') ? '前端开发' : '工程实践',
+          body:
+            radarId === 'r1'
+              ? '主动取消与运行故障的语义不同。取消表示调用方不再需要结果，应沿 AbortSignal 传播并及时释放资源；故障表示任务无法按预期完成，应按可恢复性决定重试、隔离或向上报告。\n\n在并发批处理中，可恢复故障在单任务边界记录；主动取消应停止后续调度并释放句柄，不能作为普通故障无限重试。'
+              : `${radar.title}\n\n${radar.reason}\n\n先识别当前知识点的适用条件，再与已有概念比较；通过一个具体场景检验边界。此段为可编辑的示例草稿。`,
+        }
+        if (!existing) DATA.drafts.unshift(draft)
+        renderApp()
+        previewDraft(draft)
+      }
+
+      function openJobs() {
+        const labels = {
+          running: '进行中',
+          queued: '排队中',
+          done: '已完成',
+          failed: '失败',
+          cancelled: '已取消',
+        }
+        openDialog(
+          `${dialogHeader('后台任务')}<p class="small muted">保存即时完成，题目准备好后会进入待学清单。</p><div class="dialog-body">${DATA.jobs.map((job) => `<article class="unit stack"><div class="row-between">${tag(job.type)}${tag(labels[job.status], job.status === 'failed' ? 'error' : 'neutral')}</div><h3>${esc(job.title)}</h3><p class="small muted">${esc(job.detail)}</p>${['running', 'queued'].includes(job.status) ? `<div class="progress" role="progressbar" aria-label="任务进度" aria-valuemin="0" aria-valuemax="100" aria-valuenow="${job.progress}"><span style="width:${job.progress}%"></span></div><div class="row-between">${action('取消任务', 'cancel-job', job.id)}${action('演示完成', 'finish-job', job.id, 'btn compact dark')}</div>` : ['failed', 'cancelled'].includes(job.status) ? action('重新排队', 'retry-job', job.id, 'btn compact') : ''}</article>`).join('')}</div><p class="caption muted">原型演示：使用「演示完成」查看任务完成后的状态。</p>`,
+        )
+      }
+
+      function completeJob(jobId) {
+        const job = DATA.jobs.find((item) => item.id === jobId)
+        if (!job || !['running', 'queued'].includes(job.status)) return
+        job.status = 'done'
+        job.progress = 100
+        job.detail = job.sourceId
+          ? '资料已整理完成，可以预览或生成知识卡草稿。'
+          : '题目已准备好，可以开始学习。'
+        const card = cardById(job.cardId)
+        if (card) {
+          for (let index = 0; index < (job.type === '补充练习' ? 1 : 2); index++)
+            DATA.quizzes.push(makeQuestion(card, index))
+          card.status = '未练过'
+        }
+        const source = DATA.sources.find((item) => item.id === job.sourceId)
+        if (source) {
+          source.status = 'Schema 通过'
+          source.meta = '刚刚整理完成 · 图文可查阅'
+        }
+        renderApp()
+        openJobs()
+        showToast(card ? '练习已准备好，知识卡已进入待学清单' : '任务已完成')
+      }
+
+      function makeQuestion(card, index) {
+        const isCancel = /取消|AbortSignal/.test(card.title)
+        const correct = isCancel
+          ? '沿取消信号停止后续调度，释放资源，并与运行故障分别记录'
+          : '先识别适用条件与边界，再结合具体场景判断如何应用'
+        return {
+          id: id('q'),
+          cardId: card.id,
+          cardVersion: card.version,
+          dim: index === 0 ? '认知理解' : '情境应用',
+          type: '单选',
+          stem:
+            index === 0
+              ? `理解「${card.title}」时，以下哪项表述最合理？`
+              : `将「${card.title}」应用到实际任务时，哪种做法更合理？`,
+          options: [
+            { k: 'A', t: '不区分任务状态，对所有情况无限重复执行' },
+            { k: 'B', t: correct },
+            { k: 'C', t: '忽略边界条件，只要偶尔成功即可' },
+            { k: 'D', t: '隐藏所有结果，避免用户看到处理过程' },
+          ],
+          answer: 'B',
+          lastAnswer: null,
+          analysis: isCancel
+            ? '取消是调用方预期的受控终止，应沿信号传播并释放资源，与运行故障分别处理。'
+            : `应结合条件、边界和具体情境作判断。${card.body.slice(0, 120)}`,
+        }
+      }
+
+      function recordAnswer(question, choice) {
+        question.lastAnswer = choice
+        const correct = choice === question.answer
+        const existing = DATA.wrongs.find((wrong) => wrong.questionId === question.id)
+        if (existing) {
+          existing.result = correct ? 'correct' : 'wrong'
+          if (!correct) {
+            existing.count += 1
+            existing.wrongChoice = `${choice}. ${question.options.find((option) => option.k === choice)?.t ?? ''}`
+          }
+        } else if (!correct)
+          DATA.wrongs.unshift({
+            id: id('w'),
+            questionId: question.id,
+            cardId: question.cardId,
+            result: 'wrong',
+            count: 1,
+            dim: question.dim,
+            title: question.stem,
+            wrongChoice: `${choice}. ${question.options.find((option) => option.k === choice)?.t ?? ''}`,
+          })
+        DATA.history.push({
+          id: id('h'),
+          questionId: question.id,
+          cardId: question.cardId,
+          correct,
+          choice,
+          title: question.stem,
+          time: `今天 ${timeNow()}`,
+          version: question.cardVersion,
+        })
+        const card = cardById(question.cardId)
+        if (card && card.status !== '出题中') {
+          const questions = questionsFor(card.id)
+          card.status = questions.some((item) => !item.lastAnswer)
+            ? '未练过'
+            : questions.every((item) => item.lastAnswer === item.answer)
+              ? '已掌握'
+              : '有错题'
+        }
+        showToast(
+          correct
+            ? existing
+              ? '回答正确，已保留在「已做对」分类'
+              : '回答正确，练习记录已保存'
+            : '已记入「未做对」，可以查看解析后重做',
+        )
+      }
+
+      function getSearchResults() {
+        const words = UI.searchQuery.trim().toLowerCase().split(/\s+/).filter(Boolean)
+        const items = [
+          ...DATA.cards.map((card) => ({
+            key: `card:${card.id}`,
+            type: '知识卡',
+            title: card.title,
+            body: card.body,
+            keywords: card.relations.join(' '),
+            id: card.id,
+            meta: card.themes.join(' · '),
+            action: 'search-card',
+          })),
+          ...DATA.sources.map((source) => ({
+            key: `source:${source.id}`,
+            type: '原资料',
+            title: source.title,
+            body: source.body,
+            id: source.id,
+            meta: source.slot,
+            action: 'search-source',
+          })),
+          ...DATA.wrongs.map((wrong) => ({
+            key: `wrong:${wrong.id}`,
+            type: '错题',
+            title: wrong.title,
+            body: DATA.quizzes.find((question) => question.id === wrong.questionId)?.analysis ?? '',
+            id: wrong.id,
+            meta: wrong.result === 'correct' ? '已做对' : '未做对',
+            action: 'search-wrong',
+          })),
+        ]
+        return items.filter(
+          (item) =>
+            (UI.searchType === '全部' || item.type === UI.searchType) &&
+            words.every((word) =>
+              `${item.title} ${item.body} ${item.keywords ?? ''}`.toLowerCase().includes(word),
+            ),
+        )
+      }
+
+      function searchResultsMarkup() {
+        const items = getSearchResults()
+        const selected = items.find((item) => item.key === UI.searchKey) ?? items[0]
+        UI.searchKey = selected?.key ?? null
+        return `<div class="stack grow scroll"><span class="caption muted">${items.length} 条结果</span>${items.map((item) => `<button class="list-button ${item.key === selected?.key ? 'selected' : ''}" data-action="search-preview" data-value="${item.key}" aria-pressed="${item.key === selected?.key}"><div class="row-between">${tag(item.type)}<span class="caption muted">${esc(item.meta)}</span></div><h3>${esc(item.title)}</h3><p class="small muted">${esc(item.body.slice(0, 72))}…</p></button>`).join('') || empty('没有找到匹配结果', '试试更短的关键词。')}</div><div class="unit stack search-preview grow scroll">${selected ? `<span class="eyebrow">PREVIEW / 搜索预览</span><h2>${esc(selected.title)}</h2><p class="card-copy small">${esc(selected.body)}</p><div class="grow"></div>${action('打开完整内容 ↗', selected.action, selected.id, 'btn dark')}` : empty('搜索你的知识与资料')}</div>`
+      }
+
+      function openSearch() {
+        if (byId('global-dialog').open) return
+        openDialog(
+          `${dialogHeader('全局搜索')}<label class="field"><span class="small muted">搜索知识卡、原资料和曾错题</span><input class="input" id="global-search" data-input="global-search" placeholder="输入关键词，例如：错误边界" value="${esc(UI.searchQuery)}" autofocus></label><div class="wrap" role="group" aria-label="搜索内容类型">${['全部', '知识卡', '原资料', '错题'].map((type) => `<button class="filter ${UI.searchType === type ? 'active' : ''}" aria-pressed="${UI.searchType === type}" data-action="search-type" data-value="${type}">${type}</button>`).join('')}</div><div class="search-grid" id="search-results">${searchResultsMarkup()}</div>`,
+          'search-dialog',
+        )
+        byId('global-search').focus()
+      }
+
+      const updateSearch = () => {
+        byId('search-results').innerHTML = searchResultsMarkup()
+      }
+
+      function currentContext(questionId) {
+        const contextQuestionId =
+          questionId ??
+          (UI.view === 'wiki' && UI.wikiTab === 'wrongs'
+            ? DATA.wrongs.find((wrong) => wrong.id === UI.wrongId)?.questionId
+            : null)
+        const question = contextQuestionId
+          ? DATA.quizzes.find((item) => item.id === contextQuestionId)
+          : null
+        if (question)
+          return {
+            cardId: question.cardId,
+            questionId: question.id,
+            title: cardById(question.cardId)?.title,
+            body: fullCardBody(cardById(question.cardId)),
+            stem: question.stem,
+          }
+        if (UI.view === 'wiki' && ['cards', 'todos'].includes(UI.wikiTab)) {
+          const card = cardById(UI.selectedCardId)
+          const activeQuestion =
+            UI.face === 'back' ? DATA.quizzes.find((item) => item.id === UI.questionId) : null
+          return {
+            cardId: card?.id,
+            questionId: activeQuestion?.id ?? null,
+            title: card?.title,
+            body: fullCardBody(card),
+            stem: activeQuestion?.stem,
+          }
+        }
+        if (UI.view === 'sources') {
+          const source = DATA.sources.find((item) => item.id === UI.sourceId)
+          return { title: source?.title ?? '知识来源', body: source?.body, questionId: null }
+        }
+        return {
+          title: {
+            home: '首页 · 学习工作台',
+            map: '知识地图',
+            radar: '知识雷达',
+            settings: '设置',
+            wiki: '知识库',
+          }[UI.view],
+          questionId: null,
+        }
+      }
+
+      function openChat(questionId = null) {
+        if (byId('global-dialog').open) closeDialog()
+        if (!byId('chat-dialog').open) chatReturnFocus = document.activeElement
+        UI.chatContext = currentContext(questionId)
+        renderChat()
+        presentChatWindow()
+        byId('chat-input').focus()
+      }
+
+      function syncChatControls() {
+        const open = byId('chat-dialog').open
+        document.querySelectorAll('.chat-trigger').forEach((button) => {
+          button.setAttribute('aria-expanded', String(open))
+        })
+        document.querySelector('.chat-launcher').hidden = open
+      }
+
+      function presentChatWindow() {
+        const dialog = byId('chat-dialog')
+        const mode = window.innerWidth < 600 ? 'modal' : 'floating'
+        if (dialog.open && dialog.dataset.mode !== mode) dialog.close()
+        if (!dialog.open) {
+          if (mode === 'modal') dialog.showModal()
+          else dialog.show()
+        }
+        dialog.dataset.mode = mode
+        syncChatControls()
+      }
+
+      function closeChat(restoreFocus = true) {
+        byId('chat-dialog').close()
+        syncChatControls()
+        if (restoreFocus) {
+          const target = chatReturnFocus?.isConnected
+            ? chatReturnFocus
+            : document.querySelector('.chat-top-btn')
+          target?.focus({ preventScroll: true })
+        }
+      }
+
+      const chatDraftKey = () => UI.chatContext?.questionId ?? 'general'
+
+      function renderChat() {
+        const draftText = UI.chatDrafts[chatDraftKey()] ?? ''
+        const context = UI.chatContext
+        const practice = Boolean(context?.questionId)
+        const messages = DATA.chatMessages.filter((message) =>
+          practice
+            ? message.context?.questionId === context.questionId
+            : !message.context?.questionId,
+        )
+        byId('chat-dialog').innerHTML =
+          `<div class="dialog-head"><div class="row"><span class="logo">知</span><h2 id="chat-title">一起想一想</h2></div><button class="icon-btn" data-action="close-chat" aria-label="收起 AI 对话">×</button></div><div class="chat-context stack" style="gap:4px"><span class="caption">当前上下文${practice ? ' · 知识卡与题目' : ''}</span><p class="small">${esc(context?.title)}</p>${context?.stem ? `<p class="caption">${esc(context.stem)}</p>` : ''}</div><div class="chat-messages" id="chat-messages">${messages.length ? messages.map((message) => `<article class="message ${message.role === 'user' ? 'user' : 'ai'}"><span class="caption muted">${message.role === 'user' ? '你' : '知枝 · 示例回答'}</span><p class="message-text">${esc(message.text)}</p></article>`).join('') : `<div class="empty grow"><span class="empty-symbol">知</span><p>从当前知识点继续聊</p><p class="small">${practice ? '可以询问题干、知识点或解析，讨论会保留在本题记录中。' : '可以提问、梳理概念，或把新的理解整理成知识卡草稿。'}</p></div>`}</div><div class="wrap">${practice ? tag('本题讨论 · 仅问答', 'neutral') : `<button class="filter ${UI.chatGenerate ? 'active' : ''}" aria-pressed="${UI.chatGenerate}" data-action="chat-skill">${UI.chatGenerate ? '●' : '○'} 生成知识卡</button>${UI.chatGenerate ? action('整理成草稿', 'chat-draft', '', 'btn compact') : ''}`}</div><form id="chat-form" class="compose"><label class="field"><span class="caption muted">${practice ? '带着当前题目追问' : '向知枝提问'}</span><textarea id="chat-input" name="message" rows="2" placeholder="${practice ? '这道题的关键边界是什么？' : '输入你的问题…'}" required>${esc(draftText)}</textarea></label><div class="row-between"><span class="caption muted">Enter 发送 · Shift + Enter 换行</span><button class="send-btn" type="submit" aria-label="发送消息">↑</button></div></form>`
+        const box = byId('chat-messages')
+        box.scrollTop = box.scrollHeight
+      }
+
+      function sendChat() {
+        const text = byId('chat-input').value.trim()
+        if (!text) return
+        const context = { ...UI.chatContext }
+        DATA.chatMessages.push({ id: id('m'), role: 'user', text, context })
+        const question = DATA.quizzes.find((item) => item.id === context.questionId)
+        const answer = question
+          ? `这道题可以先回到「${context.title}」的核心边界来思考。\n\n${context.body}\n\n再逐项检查选项是否满足这些条件。${question.lastAnswer ? `你已经作答，可以结合解析继续理解：${question.analysis}` : '先区分适用条件和例外情况，再选出最符合题意的一项。'}`
+          : context.body
+            ? `可以从当前内容中提炼这条主线：\n\n${context.body}\n\n针对「${text}」，建议先明确适用条件，再用一个反例检查边界。`
+            : `针对「${text}」，我们可以从三个问题开始梳理：它解决什么问题、在什么条件下成立、哪些情境不适用？\n\n你可以补充一个具体场景，再逐步形成自己的理解。`
+        DATA.chatMessages.push({ id: id('m'), role: 'ai', text: answer, context })
+        byId('chat-input').value = ''
+        delete UI.chatDrafts[chatDraftKey()]
+        renderChat()
+        byId('chat-input').focus()
+      }
+
+      function importDialog() {
+        openDialog(
+          `${dialogHeader('导入资料')}<p class="small muted">支持网页、视频链接或文档名称。本次使用示例内容演示资料整理。</p><form id="import-form" class="stack"><label class="field">资料链接或名称<input class="input" name="title" required placeholder="粘贴链接，或输入文档名称" autofocus></label><div class="dialog-foot"><button class="btn dark" type="submit">导入示例资料</button></div></form>`,
+        )
+      }
+
+      function handleAction(button) {
+        const { action: name, value } = button.dataset
+        switch (name) {
+          case 'navigate':
+            navigate(value)
+            break
+          case 'open-card':
+            openCard(value)
+            break
+          case 'practice-card':
+            openCard(value, 'back')
+            break
+          case 'open-todos':
+            UI.wikiTab = 'todos'
+            UI.theme = '全部'
+            UI.cardQuery = ''
+            navigate('wiki')
+            break
+          case 'open-wrongs':
+            UI.wikiTab = 'wrongs'
+            UI.wrongFilter = 'wrong'
+            navigate('wiki')
+            break
+          case 'wiki-tab':
+            UI.wikiTab = value
+            UI.theme = '全部'
+            UI.cardQuery = ''
+            UI.wrongRetry = false
+            resetAnswer()
+            renderApp()
+            break
+          case 'toggle-directory':
+            UI.directoryOpen = !UI.directoryOpen
+            renderApp()
+            break
+          case 'theme':
+            UI.theme = value
+            renderApp()
+            break
+          case 'select-card':
+            UI.directoryOpen = false
+            UI.selectedCardId = value
+            UI.face = 'front'
+            UI.questionTab = 'questions'
+            UI.questionId =
+              questionsFor(value).find((question) => !question.lastAnswer)?.id ??
+              questionsFor(value)[0]?.id ??
+              null
+            resetAnswer()
+            renderApp()
+            break
+          case 'home-filter':
+            UI.homeFilter = value
+            renderApp()
+            break
+          case 'filter-pending':
+            UI.homeFilter = '待确认'
+            navigate('home')
+            break
+          case 'card-face':
+            UI.face = value
+            resetAnswer()
+            renderApp()
+            byId('card-face-content')?.classList.add('turning')
+            break
+          case 'card-source': {
+            const card = cardById(value)
+            if (card?.sourceId) {
+              UI.sourceId = card.sourceId
+              UI.sourceTab = 'all'
+              navigate('sources')
+            } else showToast('这张知识卡来自对话或雷达推荐，出处已展示在正文中')
+            break
+          }
+          case 'related-card': {
+            const [cardId, index] = value.split(':')
+            const relation = cardById(cardId)?.relations[Number(index)] ?? ''
+            const related = DATA.cards.find(
+              (card) => card.id !== cardId && relation.includes(card.title.split('与')[0]),
+            )
+            if (related) openCard(related.id)
+            else {
+              UI.searchQuery = relation.replace(/^[^·]+·\s*/, '')
+              UI.searchType = '全部'
+              openSearch()
+            }
+            break
+          }
+          case 'question':
+            UI.questionId = value
+            resetAnswer()
+            renderApp()
+            break
+          case 'question-tab':
+            UI.questionTab = value
+            renderApp()
+            break
+          case 'pick-answer': {
+            const question = DATA.quizzes.find((item) => item.id === UI.questionId)
+            if (UI.submitted || (!UI.replay && question?.lastAnswer)) break
+            UI.picked = value
+            renderApp()
+            break
+          }
+          case 'submit-answer': {
+            if (UI.wikiTab === 'todos') UI.wikiTab = 'cards'
+            const question = DATA.quizzes.find((item) => item.id === UI.questionId)
+            if (question && UI.picked && !UI.submitted) {
+              recordAnswer(question, UI.picked)
+              UI.submitted = true
+              renderApp()
+            }
+            break
+          }
+          case 'replay-question':
+            resetAnswer()
+            UI.replay = true
+            renderApp()
+            break
+          case 'next-question': {
+            const questions = questionsFor(UI.selectedCardId)
+            UI.questionId =
+              questions[
+                (questions.findIndex((question) => question.id === value) + 1) % questions.length
+              ]?.id
+            resetAnswer()
+            renderApp()
+            break
+          }
+          case 'history-question': {
+            const question = DATA.quizzes.find((item) => item.id === value)
+            if (question) {
+              openCard(question.cardId, 'back')
+              UI.questionId = value
+              renderApp()
+            }
+            break
+          }
+          case 'history-chat':
+          case 'ask-question':
+            openChat(value)
+            break
+          case 'wrong-filter':
+            UI.wrongFilter = value
+            UI.wrongRetry = false
+            resetAnswer()
+            renderApp()
+            break
+          case 'wrong-select':
+            UI.wrongId = value
+            UI.wrongRetry = false
+            resetAnswer()
+            renderApp()
+            break
+          case 'wrong-retry':
+            UI.wrongRetry = true
+            resetAnswer()
+            renderApp()
+            break
+          case 'wrong-pick':
+            UI.picked = value
+            renderApp()
+            break
+          case 'wrong-cancel':
+            UI.wrongRetry = false
+            resetAnswer()
+            renderApp()
+            break
+          case 'wrong-submit': {
+            const wrong = DATA.wrongs.find((item) => item.id === value)
+            const question = DATA.quizzes.find((item) => item.id === wrong?.questionId)
+            if (question && UI.picked) {
+              recordAnswer(question, UI.picked)
+              UI.wrongRetry = false
+              UI.wrongFilter = wrong.result
+              resetAnswer()
+              renderApp()
+            }
+            break
+          }
+          case 'wrong-delete':
+            openDialog(
+              `${dialogHeader('删除这条错题记录？')}<p class="small">删除后不会影响知识卡、原题和练习历史。</p><div class="dialog-foot">${action('保留记录', 'close-dialog', '', 'btn')}${action('删除记录', 'wrong-delete-confirm', value, 'btn dark')}</div>`,
+            )
+            break
+          case 'wrong-delete-confirm':
+            DATA.wrongs = DATA.wrongs.filter((item) => item.id !== value)
+            closeDialog()
+            renderApp()
+            showToast('错题记录已删除')
+            break
+          case 'source-tab':
+            UI.sourceTab = value
+            renderApp()
+            break
+          case 'source-select':
+            UI.sourceId = value
+            renderApp()
+            break
+          case 'source-collect': {
+            const source = DATA.sources.find((item) => item.id === value)
+            if (source) {
+              source.collected = !source.collected
+              renderApp()
+            }
+            break
+          }
+          case 'source-draft': {
+            const source = DATA.sources.find((item) => item.id === value)
+            if (source)
+              previewDraft({
+                id: id('d'),
+                title: source.title,
+                body: source.body.replace(/^### /gm, ''),
+                sourceId: source.id,
+                origin: source.title,
+              })
+            break
+          }
+          case 'preview-draft': {
+            const draft = DATA.drafts.find((item) => item.id === value)
+            if (draft) previewDraft(draft)
+            break
+          }
+          case 'edit-card': {
+            const card = cardById(value)
+            if (card)
+              previewDraft({
+                id: id('d'),
+                updateCardId: card.id,
+                title: card.title,
+                body: [
+                  card.body,
+                  ...(card.sections ?? []).map((section) => `${section.title}\n${section.body}`),
+                ].join('\n\n'),
+                sourceId: card.sourceId,
+                origin: '编辑已有知识卡',
+              })
+            break
+          }
+          case 'new-draft':
+            previewDraft({ id: id('d'), title: '', body: '', origin: '手动整理' })
+            break
+          case 'adopt':
+            adoptRadar(value)
+            break
+          case 'defer': {
+            const radar = DATA.radars.find((item) => item.id === value)
+            if (radar) radar.status = 'deferred'
+            renderApp()
+            break
+          }
+          case 'radar-tab':
+            UI.radarTab = value
+            renderApp()
+            break
+          case 'map-search':
+            UI.searchQuery = DATA.mapNodes.find((node) => node.id === value)?.title ?? ''
+            UI.searchType = '全部'
+            openSearch()
+            break
+          case 'map-select':
+            UI.mapNodeId = value
+            if (window.innerWidth < 900) {
+              UI.mapX = 0
+              UI.mapY = 0
+            }
+            renderApp()
+            break
+          case 'map-zoom':
+            UI.mapZoom = Math.max(0.65, Math.min(2.5, UI.mapZoom + Number(value)))
+            fitMap()
+            break
+          case 'map-reset':
+            UI.mapZoom = 1
+            UI.mapX = 0
+            UI.mapY = 0
+            fitMap()
+            break
+          case 'search':
+            openSearch()
+            break
+          case 'search-type':
+            UI.searchType = value
+            document.querySelectorAll('[data-action="search-type"]').forEach((item) => {
+              item.classList.toggle('active', item.dataset.value === value)
+              item.setAttribute('aria-pressed', String(item.dataset.value === value))
+            })
+            updateSearch()
+            break
+          case 'search-preview':
+            UI.searchKey = value
+            updateSearch()
+            break
+          case 'search-card':
+            closeDialog()
+            openCard(value)
+            break
+          case 'search-source':
+            closeDialog()
+            UI.sourceId = value
+            UI.sourceTab = 'all'
+            navigate('sources')
+            break
+          case 'search-wrong': {
+            const wrong = DATA.wrongs.find((item) => item.id === value)
+            closeDialog()
+            if (wrong) {
+              UI.wikiTab = 'wrongs'
+              UI.wrongId = value
+              UI.wrongFilter = wrong.result
+              UI.wrongRetry = false
+              navigate('wiki')
+            }
+            break
+          }
+          case 'jobs':
+            openJobs()
+            break
+          case 'prepare-quiz': {
+            const card = cardById(value)
+            if (card) {
+              queueQuiz(card)
+              renderApp()
+              openJobs()
+            }
+            break
+          }
+          case 'finish-job':
+            completeJob(value)
+            break
+          case 'cancel-job': {
+            const job = DATA.jobs.find((item) => item.id === value)
+            if (job) {
+              job.status = 'cancelled'
+              job.detail = '已取消，可重新准备练习。'
+              const card = cardById(job.cardId)
+              if (card) {
+                const questions = questionsFor(card.id)
+                card.status = DATA.jobs.some(
+                  (other) =>
+                    other.cardId === card.id && ['running', 'queued'].includes(other.status),
+                )
+                  ? '出题中'
+                  : questions.length === 0
+                    ? '未出题'
+                    : questions.some((question) => !question.lastAnswer)
+                      ? '未练过'
+                      : questions.every((question) => question.lastAnswer === question.answer)
+                        ? '已掌握'
+                        : '有错题'
+              }
+            }
+            renderApp()
+            openJobs()
+            break
+          }
+          case 'retry-job': {
+            const job = DATA.jobs.find((item) => item.id === value)
+            if (job) {
+              if (
+                job.cardId &&
+                DATA.jobs.some(
+                  (other) =>
+                    other.id !== job.id &&
+                    other.cardId === job.cardId &&
+                    ['running', 'queued'].includes(other.status),
+                )
+              ) {
+                showToast('这张知识卡已有进行中的出题任务，请等待完成')
+                break
+              }
+              job.status = 'running'
+              job.progress = 10
+              job.detail = '已重新排队。'
+              const card = cardById(job.cardId)
+              if (card) card.status = '出题中'
+            }
+            renderApp()
+            openJobs()
+            break
+          }
+          case 'close-dialog':
+            closeDialog()
+            break
+          case 'chat':
+            if (byId('chat-dialog').open) closeChat()
+            else openChat()
+            break
+          case 'close-chat':
+            closeChat()
+            break
+          case 'chat-skill':
+            UI.chatGenerate = !UI.chatGenerate
+            renderChat()
+            break
+          case 'add-via-chat':
+            openChat()
+            byId('chat-input').placeholder = '想学什么？先和知枝聊一聊…'
+            break
+          case 'chat-draft': {
+            if (UI.chatContext?.questionId) break
+            const messages = DATA.chatMessages.filter((message) => !message.context?.questionId)
+            const prompt = messages.findLast((message) => message.role === 'user')
+            const response = messages.findLast((message) => message.role === 'ai')
+            if (!prompt || !response) return showToast('先聊一个你想沉淀的知识点')
+            previewDraft({
+              id: id('d'),
+              title: prompt.text.slice(0, 100),
+              body: response.text,
+              origin: 'AI 对话整理',
+            })
+            break
+          }
+          case 'import':
+            importDialog()
+            break
+          case 'setting-switch':
+            DATA.settings[value] = !DATA.settings[value]
+            renderApp()
+            break
+          default:
+            throw new Error(`Unsupported prototype action: ${name}`)
+        }
+      }
+
+      document.addEventListener('click', (event) => {
+        if (!(event.target instanceof Element)) return
+        const button = event.target.closest('button[data-action]')
+        if (button && !button.disabled) handleAction(button)
+      })
+      document.addEventListener('input', (event) => {
+        if (event.target instanceof HTMLTextAreaElement && event.target.id === 'chat-input') {
+          UI.chatDrafts[chatDraftKey()] = event.target.value
+          return
+        }
+        if (!(event.target instanceof HTMLInputElement) || event.isComposing) return
+        if (event.target.dataset.input === 'card-search') {
+          UI.cardQuery = event.target.value
+          renderApp()
+        }
+        if (event.target.dataset.input === 'global-search') {
+          UI.searchQuery = event.target.value
+          updateSearch()
+        }
+      })
+      document.addEventListener('compositionend', (event) => {
+        if (!(event.target instanceof HTMLInputElement)) return
+        if (event.target.dataset.input === 'card-search') {
+          UI.cardQuery = event.target.value
+          renderApp()
+        }
+        if (event.target.dataset.input === 'global-search') {
+          UI.searchQuery = event.target.value
+          updateSearch()
+        }
+      })
+      document.addEventListener('submit', (event) => {
+        if (!(event.target instanceof HTMLFormElement)) return
+        event.preventDefault()
+        if (event.target.id === 'preview-form') saveDraft(event.target)
+        if (event.target.id === 'chat-form') sendChat()
+        if (event.target.id === 'settings-form') {
+          const values = new FormData(event.target)
+          for (const name of ['baseUrl', 'apiKey', 'mainModel', 'subloopModel'])
+            DATA.settings[name] = String(values.get(name) ?? '')
+          showToast('演示配置已保存至当前页面')
+        }
+        if (event.target.id === 'import-form') {
+          const title = String(new FormData(event.target).get('title') ?? '').trim()
+          if (!title) return
+          const source = {
+            id: id('s'),
+            title,
+            slot: '手动导入',
+            status: 'Schema 通过',
+            meta: '刚刚导入 · 示例内容',
+            body: '资料的核心知识点\n\n先记录问题背景、适用条件与关键结论，再用具体情境检验边界。\n\n这是用于展示导入流程的示例正文，你可以在生成的草稿中继续编辑。',
+            collected: false,
+          }
+          DATA.sources.unshift(source)
+          UI.sourceId = source.id
+          UI.sourceTab = 'all'
+          closeDialog()
+          navigate('sources')
+          showToast('示例资料已导入')
+        }
+      })
+      document.addEventListener('keydown', (event) => {
+        if (
+          event.key === 'Escape' &&
+          !event.isComposing &&
+          byId('chat-dialog').open &&
+          !byId('global-dialog').open
+        ) {
+          event.preventDefault()
+          closeChat()
+          return
+        }
+        if ((event.ctrlKey || event.metaKey) && event.key.toLowerCase() === 'k') {
+          event.preventDefault()
+          openSearch()
+        }
+        if (
+          event.target instanceof HTMLTextAreaElement &&
+          event.target.id === 'chat-input' &&
+          event.key === 'Enter' &&
+          !event.shiftKey &&
+          !event.isComposing
+        ) {
+          event.preventDefault()
+          sendChat()
+        }
+      })
+      byId('global-dialog').addEventListener('click', (event) => {
+        if (event.target !== byId('global-dialog')) return
+        const rect = byId('global-dialog').getBoundingClientRect()
+        if (
+          event.clientX < rect.left ||
+          event.clientX > rect.right ||
+          event.clientY < rect.top ||
+          event.clientY > rect.bottom
+        )
+          closeDialog()
+      })
+      let drag = null
+      document.addEventListener('pointerdown', (event) => {
+        if (
+          !(event.target instanceof Element) ||
+          event.target.closest('button') ||
+          !event.target.closest('#map-canvas')
+        )
+          return
+        drag = {
+          x: event.clientX,
+          y: event.clientY,
+          mapX: UI.mapX,
+          mapY: UI.mapY,
+          pointerId: event.pointerId,
+        }
+        byId('map-canvas').setPointerCapture(event.pointerId)
+      })
+      document.addEventListener('pointermove', (event) => {
+        if (!drag || drag.pointerId !== event.pointerId) return
+        UI.mapX = drag.mapX + event.clientX - drag.x
+        UI.mapY = drag.mapY + event.clientY - drag.y
+        fitMap()
+      })
+      document.addEventListener('pointerup', () => {
+        drag = null
+      })
+      document.addEventListener('pointercancel', () => {
+        drag = null
+      })
+      byId('chat-dialog').addEventListener('close', syncChatControls)
+      window.addEventListener('resize', () => {
+        fitMap()
+        if (byId('chat-dialog').open) presentChatWindow()
+      })
+      renderApp()
+    </script>
+  </body>
+</html>
