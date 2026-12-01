@@ -12,6 +12,7 @@
     "@zhizhi/agent-runtime": "workspace:*",
     "@zhizhi/brand": "workspace:*",
     "@zhizhi/cap-asr": "workspace:*",
+    "@zhizhi/cap-embedding": "workspace:*",
     "@zhizhi/cap-media-frames": "workspace:*",
     "@zhizhi/contracts": "workspace:*",
     "@zhizhi/db": "workspace:*",

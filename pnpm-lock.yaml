@@ -62,6 +62,9 @@ importers:
       '@zhizhi/cap-asr':
         specifier: workspace:*
         version: link:../../packages/capabilities/asr
+      '@zhizhi/cap-embedding':
+        specifier: workspace:*
+        version: link:../../packages/capabilities/embedding
       '@zhizhi/cap-media-frames':
         specifier: workspace:*
         version: link:../../packages/capabilities/media-frames
