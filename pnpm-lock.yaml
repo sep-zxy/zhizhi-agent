@@ -172,6 +172,15 @@ importers:
         specifier: ^4.6.7
         version: 4.6.7
 
+  packages/capabilities/embedding:
+    dependencies:
+      '@zhizhi/errors':
+        specifier: workspace:*
+        version: link:../../shared/errors
+      zod:
+        specifier: ^4.6.7
+        version: 4.6.7
+
   packages/capabilities/mcp-client:
     dependencies:
       '@zhizhi/errors':
@@ -229,8 +238,11 @@ importers:
   packages/infra/db:
     dependencies:
       '@electric-sql/pglite':
-        specifier: ^0.6.0
+        specifier: 0.6.0
         version: 0.6.0
+      '@electric-sql/pglite-pgvector':
+        specifier: 0.1.0
+        version: 0.1.0(@electric-sql/pglite@0.6.0)
       '@zhizhi/brand':
         specifier: workspace:*
         version: link:../../shared/brand
@@ -571,6 +583,11 @@ packages:
   '@earendil-works/pi-telemetry@1.6.1':
     resolution: {integrity: sha512-3gyjVQlVrPwEq7ZCea8++prMwUkuNXM3v/mzTJ9knJAhqrYLxSVAjYzA1iC3KLq8ismmSQIcnFp++qTwQwNToA==}
     engines: {node: '>=22.19.0'}
+
+  '@electric-sql/pglite-pgvector@0.1.0':
+    resolution: {integrity: sha512-2iSQwI8av+BI8rnsq6NUT6coXX/Yrc6Qu5unfS9Z4znkUQjk3KS31DsCoU+uQKsb73YUPQ60e8+ZsFAcTecX/A==}
+    peerDependencies:
+      '@electric-sql/pglite': 0.6.0
 
   '@electric-sql/pglite@0.6.0':
     resolution: {integrity: sha512-g3tAPFjRLEdN1g5FvawTl4ETo9LtmVwBRUJYnH6Erl6mhlKFRGB2mYhPABffIuXMYxki64mX0Al8U4UFUhuYDQ==}
@@ -3508,6 +3525,10 @@ snapshots:
   '@earendil-works/pi-schema@1.6.1': {}
 
   '@earendil-works/pi-telemetry@1.6.1': {}
+
+  '@electric-sql/pglite-pgvector@0.1.0(@electric-sql/pglite@0.6.0)':
+    dependencies:
+      '@electric-sql/pglite': 0.6.0
 
   '@electric-sql/pglite@0.6.0': {}
 

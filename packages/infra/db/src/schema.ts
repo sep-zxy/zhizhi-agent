@@ -7,7 +7,9 @@ import {
   timestamp,
   uniqueIndex,
   index,
+  vector,
 } from 'drizzle-orm/pg-core'
+import { WIKI_EMBEDDING_DIMENSIONS } from '@zhizhi/contracts'
 
 /**
  * 1. 账号与多租户基座（V1 原生多人隔离，本地单机复用单账号）
@@ -76,6 +78,8 @@ export const wikiCards = pgTable('wiki_cards', {
   userId: text('user_id').notNull().references(() => users.id, { onDelete: 'cascade' }),
   title: text('title').notNull(),
   bodyMarkdown: text('body_markdown').notNull(),
+  summary: text('summary').notNull().default(''),
+  embedding: vector('embedding', { dimensions: WIKI_EMBEDDING_DIMENSIONS }),
   currentVersionNo: integer('current_version_no').notNull().default(1),
   sourceRefsJson: jsonb('source_refs_json').notNull().default([]),
   personalNote: text('personal_note'),
@@ -106,6 +110,7 @@ export const wikiTopics = pgTable('wiki_topics', {
   parentTopicId: text('parent_topic_id'),
   title: text('title').notNull(),
   guideMarkdown: text('guide_markdown').notNull().default(''),
+  embedding: vector('embedding', { dimensions: WIKI_EMBEDDING_DIMENSIONS }),
   createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
 }, t => [
   index('idx_wiki_topics_user').on(t.userId),
@@ -245,7 +250,7 @@ export const pageCanvasStates = pgTable('page_canvas_states', {
 export const asyncJobs = pgTable('async_jobs', {
   id: text('id').primaryKey(),
   userId: text('user_id').notNull().references(() => users.id, { onDelete: 'cascade' }),
-  jobType: text('job_type').notNull(), // ingest_sub_loop | card_auto_quiz | card_diff_quiz
+  jobType: text('job_type').notNull(),
   dedupeKey: text('dedupe_key'),
   status: text('status').notNull().default('queued'), // queued | running | succeeded | failed | cancelled
   progress: integer('progress').notNull().default(0),

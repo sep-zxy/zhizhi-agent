@@ -10,7 +10,8 @@
     }
   },
   "dependencies": {
-    "@electric-sql/pglite": "^0.6.0",
+    "@electric-sql/pglite": "0.6.0",
+    "@electric-sql/pglite-pgvector": "0.1.0",
     "@zhizhi/brand": "workspace:*",
     "@zhizhi/contracts": "workspace:*",
     "@zhizhi/errors": "workspace:*",

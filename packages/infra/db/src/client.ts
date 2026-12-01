@@ -1,6 +1,7 @@
 import fs from 'node:fs'
 import path from 'node:path'
 import { PGlite } from '@electric-sql/pglite'
+import { vector } from '@electric-sql/pglite-pgvector'
 import { drizzle as drizzlePglite, type PgliteDatabase } from 'drizzle-orm/pglite'
 import { drizzle as drizzlePostgres, type PostgresJsDatabase } from 'drizzle-orm/postgres-js'
 import { sql } from 'drizzle-orm'
@@ -45,13 +46,13 @@ export async function createDatabase(config: DatabaseConfig = {}): Promise<Datab
 
   let pglite: PGlite
   if (url === 'memory://') {
-    pglite = new PGlite()
+    pglite = new PGlite({ extensions: { vector } })
   } else {
     const dir = url?.startsWith('pglite://')
       ? url.slice('pglite://'.length)
       : path.resolve(config.dataDir ?? '.zhizhi', 'pgdata')
     fs.mkdirSync(dir, { recursive: true })
-    pglite = new PGlite(dir)
+    pglite = new PGlite(dir, { extensions: { vector } })
   }
 
   await pglite.waitReady

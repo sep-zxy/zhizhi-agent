@@ -8,6 +8,8 @@ export type ZhizhiJobType =
   | 'ingest_sub_loop'
   | 'card_auto_quiz'
   | 'card_diff_quiz'
+  | 'card_auto_summary'
+  | 'card_auto_link'
 
 export interface EnqueueJobInput {
   readonly jobType: ZhizhiJobType
