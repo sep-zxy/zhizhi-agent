@@ -12,6 +12,7 @@
     "packages/shared/*/src/**/*.ts",
     "packages/client/*/src/**/*.ts",
     "packages/client/*/tests/**/*.ts",
+    "Design/**/*.ts",
     "apps/web/src/**/*.ts",
     "apps/web/src/**/*.tsx"
   ],
