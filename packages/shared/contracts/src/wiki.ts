@@ -8,21 +8,22 @@ import {
   type WikiLogId,
 } from '@zhizhi/brand'
 
-const IdSchema = z.string().trim().min(1)
+const TextSchema = z.string().refine(value => !value.includes('\0'), 'Text must not contain a NUL character')
+const IdSchema = TextSchema.trim().min(1)
 export const WikiCardIdSchema = IdSchema.transform(asBrand<CardId>)
 export const WikiTopicIdSchema = IdSchema.transform(asBrand<TopicId>)
 const SourceIdSchema = IdSchema.transform(asBrand<SourceId>)
 const VersionNoSchema = z.int32().positive()
 const MasteryLevelSchema = z.int32().nonnegative()
 const CountSchema = z.number().int().nonnegative()
-const TitleSchema = z.string().trim().min(1)
-const MarkdownBodySchema = z.string().refine(value => value.trim().length > 0, 'Markdown body must not be blank')
+const TitleSchema = TextSchema.trim().min(1)
+const MarkdownBodySchema = TextSchema.refine(value => value.trim().length > 0, 'Markdown body must not be blank')
 
 export const WikiSourceRefSchema = z.object({
   sourceId: SourceIdSchema.optional(),
   title: TitleSchema,
-  url: z.string().trim().min(1).optional(),
-  excerpt: z.string().optional(),
+  url: TextSchema.trim().min(1).optional(),
+  excerpt: TextSchema.optional(),
 })
 export type WikiSourceRef = z.infer<typeof WikiSourceRefSchema>
 
@@ -35,9 +36,9 @@ export const CreateWikiCardInputSchema = z.object({
   title: TitleSchema,
   bodyMarkdown: MarkdownBodySchema,
   sourceRefs: z.array(WikiSourceRefSchema).optional(),
-  personalNote: z.string().nullable().optional(),
+  personalNote: TextSchema.nullable().optional(),
   topicIds: SetCardTopicsInputSchema.shape.topicIds.optional(),
-  changeSummary: z.string().optional(),
+  changeSummary: TextSchema.optional(),
 })
 export type CreateWikiCardInput = z.infer<typeof CreateWikiCardInputSchema>
 
@@ -48,7 +49,7 @@ export type UpdateWikiCardInput = z.infer<typeof UpdateWikiCardInputSchema>
 
 export const RollbackWikiCardInputSchema = z.object({
   targetVersionNo: VersionNoSchema,
-  changeSummary: z.string().optional(),
+  changeSummary: TextSchema.optional(),
 })
 export type RollbackWikiCardInput = z.infer<typeof RollbackWikiCardInputSchema>
 
@@ -103,15 +104,15 @@ const DistinctMergeCards = {
 }
 
 export const MergePreviewInputSchema = MergeCardIdsSchema.extend({
-  mergeInstruction: z.string().optional(),
+  mergeInstruction: TextSchema.optional(),
 }).refine(input => input.targetCardId !== input.sourceCardId, DistinctMergeCards)
 export type MergePreviewInput = z.infer<typeof MergePreviewInputSchema>
 
 export const MergeDraftSchema = z.object({
   title: TitleSchema,
   bodyMarkdown: MarkdownBodySchema,
-  personalNote: z.string().nullable(),
-  changeSummary: z.string(),
+  personalNote: TextSchema.nullable(),
+  changeSummary: TextSchema,
   sourceRefs: z.array(WikiSourceRefSchema),
 })
 export type MergeDraft = z.infer<typeof MergeDraftSchema>
@@ -126,9 +127,9 @@ export type MergePreviewResult = z.infer<typeof MergePreviewResultSchema>
 export const MergeWikiCardsInputSchema = MergeCardIdsSchema.extend({
   mergedTitle: TitleSchema,
   mergedBodyMarkdown: MarkdownBodySchema,
-  mergedPersonalNote: z.string().nullable().optional(),
+  mergedPersonalNote: TextSchema.nullable().optional(),
   mergedSourceRefs: z.array(WikiSourceRefSchema).optional(),
-  changeSummary: z.string().optional(),
+  changeSummary: TextSchema.optional(),
 }).refine(input => input.targetCardId !== input.sourceCardId, DistinctMergeCards)
 export type MergeWikiCardsInput = z.infer<typeof MergeWikiCardsInputSchema>
 
@@ -141,7 +142,7 @@ export type MergeWikiCardsResult = z.infer<typeof MergeWikiCardsResultSchema>
 
 export const CreateWikiTopicInputSchema = z.object({
   title: TitleSchema,
-  guideMarkdown: z.string().optional(),
+  guideMarkdown: TextSchema.optional(),
   parentTopicId: WikiTopicIdSchema.nullable().optional(),
 })
 export type CreateWikiTopicInput = z.infer<typeof CreateWikiTopicInputSchema>
@@ -186,7 +187,7 @@ export type WikiLog = z.infer<typeof WikiLogSchema>
 
 export const ListWikiCardsQuerySchema = z.object({
   topicId: WikiTopicIdSchema.optional(),
-  q: z.string().trim().optional(),
+  q: TextSchema.trim().optional(),
 })
 export type ListWikiCardsQuery = z.infer<typeof ListWikiCardsQuerySchema>
 

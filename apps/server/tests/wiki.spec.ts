@@ -438,6 +438,8 @@ describe('Wiki HTTP API', () => {
     const id = mintCardId()
     const invalid: Array<[Method, string, object?]> = [
       ['POST', '/cards', { title: '标题', bodyMarkdown: '   ' }],
+      ['POST', '/cards', { title: '标题\0', bodyMarkdown: '正文' }],
+      ['PATCH', `/cards/${id}`, { personalNote: '备注\0' }],
       ['PATCH', `/cards/${id}`, { masteryLevel: -1 }],
       ['POST', `/cards/${id}/rollback`, { targetVersionNo: 0 }],
       ['PUT', `/cards/${id}/topics`, { topicIds: [' '] }],
@@ -454,6 +456,26 @@ describe('Wiki HTTP API', () => {
     ]
     for (const [method, route, input] of invalid) {
       await expectError(await request(owner, method, route, input), 400, 'VALIDATION_FAILED')
+    }
+  })
+
+  it('keeps unexpected internal error details out of the HTTP response', async () => {
+    const owner = await login('internal-error')
+    const target = await createCard(owner, { title: '目标卡', bodyMarkdown: '正文' })
+    const source = await createCard(owner, { title: '来源卡', bodyMarkdown: '正文' })
+    const log = vi.spyOn(console, 'error').mockImplementation(() => undefined)
+    runSubLoop.mockRejectedValueOnce(new Error('raw diagnostic with private query parameters'))
+    try {
+      const response = await request(owner, 'POST', '/cards/merge-preview', {
+        targetCardId: target.id, sourceCardId: source.id,
+      })
+      expect(response.status).toBe(500)
+      expect(await response.json()).toEqual({
+        error: { code: 'INTERNAL_ERROR', message: 'Unexpected server error', retryable: false },
+      })
+      expect(log).toHaveBeenCalled()
+    } finally {
+      log.mockRestore()
     }
   })
 

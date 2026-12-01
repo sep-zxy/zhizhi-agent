@@ -4,17 +4,33 @@ import { MergeDraftSchema, type MergeDraft, type WikiCardDetail, type WikiSource
 const ModelDraftSchema = MergeDraftSchema.omit({ sourceRefs: true })
 
 export function mergeSourceRefs(refs: readonly WikiSourceRef[]): WikiSourceRef[] {
-  const seen = new Set<string>()
-  return refs.filter((ref) => {
-    const keys = [
-      ...(ref.sourceId === undefined ? [] : [`id:${ref.sourceId}`]),
-      ...(ref.url === undefined ? [] : [`url:${ref.url}`]),
-    ]
+  const merged: WikiSourceRef[] = []
+  const indexes = new Map<string, number>()
+  for (const ref of refs) {
+    const idKey = ref.sourceId === undefined ? undefined : `id:${ref.sourceId}`
+    const urlKey = ref.url === undefined ? undefined : `url:${ref.url}`
+    const keys = [idKey, urlKey].filter(key => key !== undefined)
     if (keys.length === 0) keys.push(JSON.stringify([ref.title, ref.excerpt]))
-    const duplicate = keys.some(key => seen.has(key))
-    for (const key of keys) seen.add(key)
-    return !duplicate
-  })
+
+    const index = Math.min(...keys.map(key => indexes.get(key) ?? merged.length))
+    const existing = merged[index]
+    if (!existing) {
+      merged.push({ ...ref })
+      for (const key of keys) indexes.set(key, index)
+      continue
+    }
+
+    if (existing.sourceId === undefined && idKey !== undefined && !indexes.has(idKey)) {
+      existing.sourceId = ref.sourceId
+      indexes.set(idKey, index)
+    }
+    if (existing.url === undefined && urlKey !== undefined && !indexes.has(urlKey)) {
+      existing.url = ref.url
+      indexes.set(urlKey, index)
+    }
+    if (existing.excerpt === undefined && ref.excerpt !== undefined) existing.excerpt = ref.excerpt
+  }
+  return merged
 }
 
 function parseModelDraft(text: string): Omit<MergeDraft, 'sourceRefs'> | undefined {

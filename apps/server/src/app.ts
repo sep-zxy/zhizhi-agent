@@ -104,9 +104,10 @@ export function createServerApp(deps: ServerDependencies): Hono<{ Variables: App
     if (isZhizhiError(err)) {
       return c.json({ error: err.toJSON() }, err.httpStatus as 400)
     }
+    console.error('[zhizhi-server] Unexpected request error', { name: err.name })
     const fallback = new ZhizhiError({
       code: 'INTERNAL_ERROR',
-      message: err instanceof Error ? err.message : 'Unexpected server error',
+      message: 'Unexpected server error',
     })
     return c.json({ error: fallback.toJSON() }, 500)
   })

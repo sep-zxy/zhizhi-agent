@@ -131,6 +131,42 @@ describe('WikiService', () => {
     await expect(wiki.getCard(tenant, source.id)).rejects.toMatchObject({ code: 'NOT_FOUND' })
   })
 
+  it('fills missing source reference fields and keeps conflicting aliases available for separate sources', async () => {
+    const tenant = await createTenant(dbHandle)
+    const [target, source] = await createPair(tenant)
+    const idOnly = { sourceId: mintSourceId(), title: '最先记录的标题', excerpt: '原摘录' }
+    const urlOnly = { url: 'https://example.com/url-only', title: '先只有链接' }
+    const addedUrl = 'https://example.com/from-id'
+    const addedId = mintSourceId()
+    const distinctUrl = { url: 'https://example.com/distinct', title: '另一条链接' }
+    const distinctId = { sourceId: mintSourceId(), title: '另一个来源编号' }
+    const incoming = [
+      { sourceId: idOnly.sourceId, url: urlOnly.url, title: '同时匹配两个独立来源' },
+      { sourceId: idOnly.sourceId, url: addedUrl, title: '后来的标题', excerpt: '覆盖尝试' },
+      { sourceId: idOnly.sourceId, url: distinctUrl.url, title: '冲突链接' },
+      { sourceId: distinctId.sourceId, url: addedUrl, title: '冲突编号' },
+      { ...urlOnly, sourceId: addedId, excerpt: '补齐的摘录' },
+      { sourceId: addedId, title: '按补齐的编号再次匹配' },
+      distinctUrl,
+      distinctId,
+    ]
+    await wiki.updateCard(tenant, target.id, { sourceRefs: [idOnly, urlOnly] })
+    await wiki.updateCard(tenant, source.id, { sourceRefs: incoming })
+    const mergeIds = { targetCardId: target.id, sourceCardId: source.id }
+    const expectedRefs = [
+      { ...idOnly, url: addedUrl },
+      { ...urlOnly, sourceId: addedId, excerpt: '补齐的摘录' },
+      distinctUrl,
+      distinctId,
+    ]
+    const preview = await wiki.previewMerge(tenant, mergeIds)
+    expect(preview.draft.sourceRefs).toEqual(expectedRefs)
+    const result = await wiki.mergeCards(tenant, {
+      ...mergeIds, mergedTitle: '确认标题', mergedBodyMarkdown: '确认正文', mergedSourceRefs: [idOnly, urlOnly, ...incoming],
+    })
+    expect(result.card.sourceRefs).toEqual(expectedRefs)
+  })
+
   it('uses only the tenant sub-loop route and validates model JSON before accepting a draft', async () => {
     const tenant = await createTenant(dbHandle)
     const foreign = await createTenant(dbHandle)
