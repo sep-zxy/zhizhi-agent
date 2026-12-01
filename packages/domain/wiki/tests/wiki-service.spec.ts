@@ -1,10 +1,10 @@
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest'
-import type { runPiSubLoopTask } from '@zhizhi/agent-runtime'
+import { SubLoopRegistry, fauxAssistantMessage, fauxToolCall, type runPiSubLoopTask } from '@zhizhi/agent-runtime'
 import { mintSourceId } from '@zhizhi/brand'
 import { ListWikiLogsQuerySchema, type TenantContext, type WikiSourceRef } from '@zhizhi/contracts'
 import { createDatabase, userApiKeys, withTenant, type DatabaseHandle } from '@zhizhi/db'
 import { DbJobQueue } from '@zhizhi/jobs'
-import { WikiService } from '../src/index.ts'
+import { WikiService, createWikiCardSplitSpec, lookupWikiIndex } from '../src/index.ts'
 import { createTenant, readEdges, readPractice, seedEdge, seedPractice } from './fixtures.ts'
 
 let dbHandle: DatabaseHandle
@@ -205,6 +205,53 @@ describe('WikiService', () => {
     })
     await expect(injected.previewMerge(foreign, mergeIds)).rejects.toMatchObject({ code: 'NOT_FOUND' })
     expect(runSubLoop).toHaveBeenCalledTimes(2)
+  })
+
+  it('runs wiki_card_split sub-loop slot to preview atomic cards with tenant isolation', async () => {
+    const tenantA = await createTenant(dbHandle)
+    const tenantB = await createTenant(dbHandle)
+    const sourceRefs = [{ sourceId: mintSourceId(), title: '缓存设计参考资料' }]
+    const topic = await wiki.createTopic(tenantA, { title: '缓存' })
+    const card = await wiki.createCard(tenantA, {
+      title: '缓存设计',
+      bodyMarkdown: `${'过期策略保证旧数据在合适时间失效。'.repeat(100)}\n\n${'淘汰策略决定容量不足时移除哪些条目。'.repeat(100)}`,
+      sourceRefs,
+      topicIds: [topic.id],
+    })
+    const neighbor = await wiki.createCard(tenantA, { title: '缓存命中', bodyMarkdown: '记录命中率。', topicIds: [topic.id] })
+    await withTenant(dbHandle, tenantA, async (db) => {
+      await db.insert(userApiKeys).values({
+        id: `test-sub-${tenantA.userId}`, userId: tenantA.userId, scene: 'sub_loop', provider: 'zhizhi-faux',
+        modelId: 'zhizhi-dev-mock', encryptedSecret: 'test-only',
+      })
+    })
+    const subLoops = new SubLoopRegistry()
+    const spec = createWikiCardSplitSpec((tenant, input) => lookupWikiIndex(dbHandle, tenant, input))
+    const drafts = [
+      { title: '缓存过期策略', bodyMarkdown: '定时让旧数据失效。' },
+      { title: '缓存淘汰策略', bodyMarkdown: '容量不足时先淘汰冷数据。' },
+    ]
+    const edges = [{ fromDraftIndex: 0, toDraftIndex: 1, relationType: 'supplement' }]
+    subLoops.register({
+      ...spec,
+      buildFauxResponses: () => [fauxAssistantMessage([fauxToolCall('submit_split_cards', { drafts, edges })])],
+    })
+    const run = vi.spyOn(subLoops, 'run')
+    const service = new WikiService({ dbHandle, jobs: new DbJobQueue(dbHandle), subLoops, decryptSecret: () => 'test-only' })
+    const preview = await service.previewSplitCard(tenantA, card.id)
+    expect(run).toHaveBeenCalledWith('wiki_card_split', {
+      card,
+      neighbors: {
+        topics: [{ id: topic.id, title: topic.title }],
+        cards: [{ id: neighbor.id, title: neighbor.title, summary: neighbor.bodyMarkdown, topics: [{ id: topic.id, title: topic.title }] }],
+      },
+    }, expect.objectContaining({ tenant: tenantA }))
+    expect(preview).toEqual({ drafts: drafts.map(draft => ({ ...draft, sourceRefs })), edges })
+    expect(await service.getCard(tenantA, card.id)).toMatchObject({
+      bodyMarkdown: card.bodyMarkdown, currentVersionNo: card.currentVersionNo,
+    })
+    await expect(service.previewSplitCard(tenantB, card.id)).rejects.toMatchObject({ code: 'NOT_FOUND', httpStatus: 404 })
+    expect(run).toHaveBeenCalledTimes(1)
   })
 
   it('returns no foreign cards, topics or logs and rejects foreign IDs in writes and reads', async () => {

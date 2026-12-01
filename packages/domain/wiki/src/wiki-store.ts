@@ -2,18 +2,21 @@ import { and, asc, count, desc, eq, exists, inArray, ne, or, sql, type SQL } fro
 import { asBrand, mintCardVersionId, mintWikiLogId, type CardId, type TopicId } from '@zhizhi/brand'
 import {
   SetCardTopicsInputSchema,
+  WikiIndexResultSchema,
   WikiSourceRefSchema,
   type DeleteCardImpact,
   type ListWikiCardsQuery,
   type TenantContext,
   type WikiCardDetail,
   type WikiCardSummary,
+  type WikiIndexQuery,
+  type WikiIndexResult,
   type WikiLogAction,
   type WikiSourceRef,
 } from '@zhizhi/contracts'
 import {
   cardQuestions, quizAttempts, wikiCards, wikiCardTopics, wikiCardVersions, wikiEdges,
-  wikiLogs, wikiTopics, wrongBook, type ZhizhiDatabase,
+  wikiLogs, wikiTopics, withTenant, wrongBook, type DatabaseHandle, type ZhizhiDatabase,
 } from '@zhizhi/db'
 import { ZhizhiError } from '@zhizhi/errors'
 
@@ -133,6 +136,62 @@ export async function readCardList(db: WikiReader, tenant: TenantContext, query:
     .where(and(eq(wikiCards.userId, tenant.userId), topicFilter, keywordFilter))
     .orderBy(desc(wikiCards.updatedAt), asc(wikiCards.id))
   return rows.map(toSummary)
+}
+
+const WIKI_INDEX_TOP_K = 8
+
+export type WikiIndexLookup = (tenant: TenantContext, input: WikiIndexQuery) => Promise<WikiIndexResult>
+
+export function lookupWikiIndex(dbHandle: DatabaseHandle, tenant: TenantContext, input: WikiIndexQuery): Promise<WikiIndexResult> {
+  return withTenant(dbHandle, tenant, db => readWikiIndex(db, tenant, input))
+}
+
+export async function readWikiIndex(
+  db: WikiReader,
+  tenant: TenantContext,
+  { query, candidateTopics = [] }: WikiIndexQuery,
+  neighbors?: { excludeCardId: CardId; topicIds: readonly TopicId[] },
+): Promise<WikiIndexResult> {
+  const terms = [...new Set([query, ...query.split(/[\s,，、。；;]+/u).filter(Boolean), ...candidateTopics])]
+  const containsTerm = (column: typeof wikiCards.title | typeof wikiCards.bodyMarkdown | typeof wikiTopics.title) =>
+    sql`(${sql.join(terms.map(term => sql`strpos(lower(${column}), lower(${term})) > 0`), sql` OR `)})`
+  const topicTitleMatch = containsTerm(wikiTopics.title)
+  const titleMatch = containsTerm(wikiCards.title)
+  const linkedTopics = and(eq(wikiCardTopics.userId, tenant.userId), eq(wikiCardTopics.cardId, wikiCards.id))
+  const ownedTopics = and(eq(wikiTopics.userId, tenant.userId), eq(wikiTopics.id, wikiCardTopics.topicId))
+  const neighborTopics = neighbors?.topicIds ?? []
+  const sameTopic = neighborTopics.length > 0 ? inArray(wikiTopics.id, neighborTopics) : undefined
+  const topicMatch = exists(db.select({ id: wikiTopics.id }).from(wikiCardTopics)
+    .innerJoin(wikiTopics, ownedTopics).where(and(linkedTopics, topicTitleMatch)))
+  const topics = await db.select({ id: wikiTopics.id, title: wikiTopics.title }).from(wikiTopics)
+    .where(and(eq(wikiTopics.userId, tenant.userId), or(topicTitleMatch, sameTopic)))
+    .orderBy(asc(wikiTopics.title), asc(wikiTopics.id)).limit(WIKI_INDEX_TOP_K)
+  const cards = await db.select({
+    id: wikiCards.id,
+    title: wikiCards.title,
+    summary: sql<string>`left(${wikiCards.bodyMarkdown}, 360)`,
+    topics: sql`(${sql`
+      SELECT coalesce(jsonb_agg(jsonb_build_object('id', ${wikiTopics.id}, 'title', ${wikiTopics.title})
+        ORDER BY ${wikiCardTopics.sortOrder}, ${wikiTopics.id}), '[]'::jsonb)
+      FROM ${wikiCardTopics}
+      JOIN ${wikiTopics} ON ${ownedTopics}
+      WHERE ${linkedTopics}
+    `})`,
+  }).from(wikiCards).where(and(
+    eq(wikiCards.userId, tenant.userId),
+    neighbors && ne(wikiCards.id, neighbors.excludeCardId),
+    sameTopic === undefined ? or(titleMatch, topicMatch, containsTerm(wikiCards.bodyMarkdown))
+      : exists(db.select({ id: wikiTopics.id }).from(wikiCardTopics)
+        .innerJoin(wikiTopics, ownedTopics).where(and(linkedTopics, sameTopic))),
+  )).orderBy(
+    desc(sql`strpos(lower(${wikiCards.title}), lower(${query})) > 0`),
+    desc(titleMatch),
+    desc(wikiCards.updatedAt),
+    asc(wikiCards.id),
+  ).limit(WIKI_INDEX_TOP_K)
+  const parsed = WikiIndexResultSchema.safeParse({ topics, cards })
+  if (!parsed.success) throw new ZhizhiError({ code: 'SCHEMA_INVALID', message: 'Invalid Wiki index result', cause: parsed.error })
+  return parsed.data
 }
 
 export async function readDeleteImpact(db: WikiReader, tenant: TenantContext, cardId: CardId): Promise<DeleteCardImpact> {

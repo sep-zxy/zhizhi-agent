@@ -1,6 +1,6 @@
 import { createHash } from 'node:crypto'
 import { and, asc, desc, eq, inArray } from 'drizzle-orm'
-import { runPiSubLoopTask, type ModelRouteSpec } from '@zhizhi/agent-runtime'
+import { SubLoopRegistry, runPiSubLoopTask, type ModelRouteSpec } from '@zhizhi/agent-runtime'
 import { asBrand, mintCardId, mintTopicId, type CardId, type CardVersionId, type TopicId } from '@zhizhi/brand'
 import {
   MergePreviewInputSchema,
@@ -25,6 +25,7 @@ import {
   type WikiCardSummary,
   type WikiCardVersion,
   type WikiLog,
+  type WikiSplitResult,
   type WikiTopic,
 } from '@zhizhi/contracts'
 import {
@@ -35,15 +36,18 @@ import { ZhizhiError } from '@zhizhi/errors'
 import type { DbJobQueue } from '@zhizhi/jobs'
 import { generateMergeDraft, mergeSourceRefs } from './merge-draft.ts'
 import { migrateCardRelations } from './merge-relations.ts'
+import { createWikiCardSplitSpec } from './split-draft.ts'
 import {
-  assertTopicsOwned, insertCardVersion, insertWikiLog, lockMergeCards, notFound, ownedCard, ownedTopic,
-  parseSourceRefs, readCardDetail, readCardList, readDeleteImpact, replaceCardTopics, requireCard, type WikiTransaction,
+  assertTopicsOwned, insertCardVersion, insertWikiLog, lockMergeCards, lookupWikiIndex, notFound, ownedCard, ownedTopic,
+  parseSourceRefs, readCardDetail, readCardList, readDeleteImpact, readWikiIndex, replaceCardTopics, requireCard,
+  type WikiIndexLookup, type WikiTransaction,
 } from './wiki-store.ts'
 
 export interface WikiServiceDeps {
   readonly dbHandle: DatabaseHandle
   readonly jobs: DbJobQueue
   readonly runSubLoop?: typeof runPiSubLoopTask
+  readonly subLoops?: SubLoopRegistry
   readonly decryptSecret?: (secret: string, tenant: TenantContext, scene: 'sub_loop') => string
 }
 
@@ -60,9 +64,12 @@ function mergeRevision(tenant: TenantContext, target: MergeCardContent, source: 
 
 export class WikiService {
   private readonly runSubLoop: typeof runPiSubLoopTask
+  private readonly subLoops: SubLoopRegistry
 
   constructor(private readonly deps: WikiServiceDeps) {
     this.runSubLoop = deps.runSubLoop ?? runPiSubLoopTask
+    this.subLoops = deps.subLoops ?? new SubLoopRegistry()
+    if (deps.subLoops === undefined) this.subLoops.register(createWikiCardSplitSpec(this.lookupWikiIndex))
   }
 
   async createCard(tenant: TenantContext, input: CreateWikiCardInput): Promise<WikiCardDetail> {
@@ -107,6 +114,23 @@ export class WikiService {
 
   getCard(tenant: TenantContext, cardId: CardId): Promise<WikiCardDetail> {
     return withTenant(this.deps.dbHandle, tenant, db => readCardDetail(db, tenant, cardId))
+  }
+
+  readonly lookupWikiIndex: WikiIndexLookup = (tenant, input) => lookupWikiIndex(this.deps.dbHandle, tenant, input)
+
+  async previewSplitCard(tenant: TenantContext, cardId: CardId): Promise<WikiSplitResult> {
+    const { card, neighbors, modelRoute } = await this.readSnapshot(tenant, async (tx) => {
+      const card = await readCardDetail(tx, tenant, cardId)
+      const neighbors = await readWikiIndex(tx, tenant, { query: card.title }, {
+        excludeCardId: card.id, topicIds: card.topicIds,
+      })
+      const modelRoute = await this.readSubLoopModelRoute(tx, tenant)
+      return { card, neighbors, modelRoute }
+    })
+    const { output } = await this.subLoops.run<WikiSplitResult>('wiki_card_split', { card, neighbors }, {
+      tenant, ...(modelRoute === undefined ? {} : { modelRoute }),
+    })
+    return output
   }
 
   async updateCard(tenant: TenantContext, cardId: CardId, input: UpdateWikiCardInput): Promise<WikiCardDetail> {
@@ -189,17 +213,7 @@ export class WikiService {
       const target = await readCardDetail(tx, tenant, targetCardId)
       const source = await readCardDetail(tx, tenant, sourceCardId)
       const impact = await readDeleteImpact(tx, tenant, sourceCardId)
-      const [config] = await tx.select().from(userApiKeys)
-        .where(and(eq(userApiKeys.userId, tenant.userId), eq(userApiKeys.scene, 'sub_loop')))
-      const { decryptSecret } = this.deps
-      if (config && !decryptSecret) {
-        throw new ZhizhiError({ code: 'INTERNAL_ERROR', message: 'Model credential decryption is unavailable' })
-      }
-      const modelRoute: ModelRouteSpec | undefined = config && {
-        provider: config.provider, modelId: config.modelId,
-        ...(decryptSecret ? { apiKey: decryptSecret(config.encryptedSecret, tenant, 'sub_loop') } : {}),
-        ...(config.baseUrl === null ? {} : { baseUrl: config.baseUrl }),
-      }
+      const modelRoute = await this.readSubLoopModelRoute(tx, tenant)
       return { target, source, impact, modelRoute }
     })
     const result = await generateMergeDraft(this.runSubLoop, target, source, modelRoute, mergeInstruction)
@@ -322,6 +336,19 @@ export class WikiService {
 
   private readSnapshot<T>(tenant: TenantContext, fn: (tx: WikiTransaction) => Promise<T>): Promise<T> {
     return withTenant(this.deps.dbHandle, tenant, db => db.transaction(fn, { accessMode: 'read only', isolationLevel: 'repeatable read' }))
+  }
+
+  private async readSubLoopModelRoute(tx: WikiTransaction, tenant: TenantContext): Promise<ModelRouteSpec | undefined> {
+    const [config] = await tx.select().from(userApiKeys)
+      .where(and(eq(userApiKeys.userId, tenant.userId), eq(userApiKeys.scene, 'sub_loop')))
+    if (!config) return undefined
+    const { decryptSecret } = this.deps
+    if (!decryptSecret) throw new ZhizhiError({ code: 'INTERNAL_ERROR', message: 'Model credential decryption is unavailable' })
+    return {
+      provider: config.provider, modelId: config.modelId,
+      apiKey: decryptSecret(config.encryptedSecret, tenant, 'sub_loop'),
+      ...(config.baseUrl === null ? {} : { baseUrl: config.baseUrl }),
+    }
   }
 
   private scheduleQuizJob(tenant: TenantContext, hook: QuizHook): void {

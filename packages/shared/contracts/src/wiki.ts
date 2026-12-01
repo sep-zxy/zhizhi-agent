@@ -77,6 +77,47 @@ export const WikiCardDetailSchema = WikiCardSummarySchema.extend({
 })
 export type WikiCardDetail = z.infer<typeof WikiCardDetailSchema>
 
+export const WikiIndexQuerySchema = z.object({
+  query: TextSchema.trim().min(1),
+  candidateTopics: z.array(TitleSchema).optional(),
+})
+export type WikiIndexQuery = z.infer<typeof WikiIndexQuerySchema>
+
+const WikiIndexTopicSchema = z.object({ id: WikiTopicIdSchema, title: TitleSchema })
+export const WikiIndexResultSchema = z.object({
+  topics: z.array(WikiIndexTopicSchema),
+  cards: z.array(z.object({
+    id: WikiCardIdSchema,
+    title: TitleSchema,
+    summary: TextSchema,
+    topics: z.array(WikiIndexTopicSchema),
+  })),
+})
+export type WikiIndexResult = z.infer<typeof WikiIndexResultSchema>
+
+const SplitCardContentSchema = z.object({ title: TitleSchema, bodyMarkdown: MarkdownBodySchema })
+const SplitCardEdgeSchema = z.object({
+  fromDraftIndex: CountSchema,
+  toDraftIndex: CountSchema,
+  relationType: z.enum(['prerequisite', 'contrast', 'supplement']),
+})
+
+export const WikiSplitSubmissionSchema = z.object({
+  drafts: z.array(SplitCardContentSchema).min(2),
+  edges: z.array(SplitCardEdgeSchema),
+})
+
+export const WikiSplitResultSchema = WikiSplitSubmissionSchema.extend({
+  drafts: z.array(SplitCardContentSchema.extend({ sourceRefs: z.array(WikiSourceRefSchema) })).min(2),
+}).superRefine(({ drafts, edges }, ctx) => {
+  for (const [index, edge] of edges.entries()) {
+    if (edge.fromDraftIndex >= drafts.length || edge.toDraftIndex >= drafts.length || edge.fromDraftIndex === edge.toDraftIndex) {
+      ctx.addIssue({ code: 'custom', path: ['edges', index], message: 'Edge must link two distinct drafts by zero-based index' })
+    }
+  }
+})
+export type WikiSplitResult = z.infer<typeof WikiSplitResultSchema>
+
 export const WikiCardVersionSchema = z.object({
   id: IdSchema.transform(asBrand<CardVersionId>),
   cardId: WikiCardIdSchema,
