@@ -10,6 +10,8 @@ export type SourceId = Branded<string, 'SourceId'>
 export type CardId = Branded<string, 'CardId'>
 export type CardVersionId = Branded<string, 'CardVersionId'>
 export type TopicId = Branded<string, 'TopicId'>
+export type WikiLogId = Branded<string, 'WikiLogId'>
+export type WikiEdgeId = Branded<string, 'WikiEdgeId'>
 export type QuestionId = Branded<string, 'QuestionId'>
 export type AttemptId = Branded<string, 'AttemptId'>
 export type WrongBookId = Branded<string, 'WrongBookId'>
@@ -60,6 +62,8 @@ export const mintSourceId = (): SourceId => mintId<SourceId>('src')
 export const mintCardId = (): CardId => mintId<CardId>('crd')
 export const mintCardVersionId = (): CardVersionId => mintId<CardVersionId>('cvr')
 export const mintTopicId = (): TopicId => mintId<TopicId>('tpc')
+export const mintWikiLogId = (): WikiLogId => mintId<WikiLogId>('wlg')
+export const mintWikiEdgeId = (): WikiEdgeId => mintId<WikiEdgeId>('edg')
 export const mintQuestionId = (): QuestionId => mintId<QuestionId>('qst')
 export const mintAttemptId = (): AttemptId => mintId<AttemptId>('att')
 export const mintWrongBookId = (): WrongBookId => mintId<WrongBookId>('wrg')
