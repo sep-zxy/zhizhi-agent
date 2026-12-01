@@ -71,6 +71,9 @@ importers:
       '@zhizhi/db':
         specifier: workspace:*
         version: link:../../packages/infra/db
+      '@zhizhi/domain-wiki':
+        specifier: workspace:*
+        version: link:../../packages/domain/wiki
       '@zhizhi/errors':
         specifier: workspace:*
         version: link:../../packages/shared/errors

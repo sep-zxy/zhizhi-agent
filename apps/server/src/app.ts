@@ -41,6 +41,7 @@ import {
   withTenant,
   type DatabaseHandle,
 } from '@zhizhi/db'
+import { WikiService } from '@zhizhi/domain-wiki'
 import { isZhizhiError, ZhizhiError } from '@zhizhi/errors'
 import { IngestPipelineService } from '@zhizhi/ingest-pipeline'
 import { DbJobQueue } from '@zhizhi/jobs'
@@ -48,6 +49,7 @@ import { createDouyinPluginFromEnv } from '@zhizhi/plugin-douyin'
 import { SourcePluginRegistry } from '@zhizhi/plugin-sdk'
 import type { StorageProvider } from '@zhizhi/storage'
 import { authenticateUser, registerUser, signAccessToken, verifyAccessToken } from './auth.ts'
+import { createWikiRoutes } from './wiki-routes.ts'
 
 export interface ServerDependencies {
   readonly dbHandle: DatabaseHandle
@@ -55,6 +57,7 @@ export interface ServerDependencies {
   readonly jobs: DbJobQueue
   readonly plugins: SourcePluginRegistry
   readonly ingestPipeline: IngestPipelineService
+  readonly wiki: WikiService
   readonly tools: ZhizhiToolRegistry
   readonly jwtSecret: string
 }
@@ -411,6 +414,7 @@ export function createServerApp(deps: ServerDependencies): Hono<{ Variables: App
     return c.json({ job })
   })
 
+  protectedApi.route('/wiki', createWikiRoutes(deps.wiki))
   app.route('/api/v1', protectedApi)
   return app
 }
@@ -462,6 +466,7 @@ export function createDefaultDependencies(
     jobs,
     plugins,
     ingestPipeline,
+    wiki: new WikiService({ dbHandle, jobs }),
     tools: createDefaultToolRegistry(),
     jwtSecret,
   }
