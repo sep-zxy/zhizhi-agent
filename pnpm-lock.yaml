@@ -177,6 +177,9 @@ importers:
       '@zhizhi/errors':
         specifier: workspace:*
         version: link:../../shared/errors
+      zod:
+        specifier: ^4.6.7
+        version: 4.6.7
 
   packages/capabilities/asr:
     dependencies:

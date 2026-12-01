@@ -41,6 +41,8 @@ export interface ResolvedModelTarget {
   readonly isFaux: boolean
 }
 
+export const FAUX_MODEL_ROUTE: ModelRouteSpec = { provider: 'zhizhi-faux', modelId: 'zhizhi-dev-mock' }
+
 function buildCustomOpenAiCompatibleProvider(spec: ModelRouteSpec): Provider<'openai-completions'> {
   const providerId = spec.provider
   const baseUrl = spec.baseUrl ?? 'https://api.openai.com/v1'
@@ -105,6 +107,7 @@ export function createDeterministicFauxProvider(): FauxProviderHandle {
         if (last.isError) {
           return fauxAssistantMessage(`工具 ${last.toolName} 执行受限：${extractText(last.content)}`)
         }
+        if (last.toolName === 'dispatch_ingest_subloop') return fauxAssistantMessage(`信源处理回执：${extractText(last.content)}`)
         return fauxAssistantMessage(`已完成工具 ${last.toolName} 调用，并同步更新了你的知识与画布状态。`)
       }
 
@@ -113,6 +116,11 @@ export function createDeterministicFauxProvider(): FauxProviderHandle {
         const text = extractText(last.content)
         const systemMsg = context.messages.find(m => m.role === 'system')
         const declaredToolNames = new Set((systemMsg?.toolsAdded ?? []).map(t => t.name))
+
+        if (declaredToolNames.has('dispatch_ingest_subloop')
+          && (extractText(systemMsg?.content ?? '').includes('本轮已关联一个上传任务') || /https?:\/\//u.test(text))) {
+          return fauxAssistantMessage([fauxToolCall('dispatch_ingest_subloop', {})])
+        }
 
         if (/出题|选择题|练|测/.test(text) && declaredToolNames.has('quiz_generate_mcq')) {
           return fauxAssistantMessage([

@@ -1,4 +1,5 @@
 import type { AgentTool, AgentToolResult } from '@earendil-works/pi-agent-core'
+import { asBrand, type JobId, type SourceId } from '@zhizhi/brand'
 import type {
   CanvasOperation,
   QuizToolType,
@@ -7,6 +8,7 @@ import type {
   UiSwitchState,
 } from '@zhizhi/contracts'
 import { ZhizhiError } from '@zhizhi/errors'
+import { z } from 'zod'
 
 export type ToolCategory = 'core' | 'skill_gen_card' | `quiz_${QuizToolType}`
 
@@ -14,6 +16,25 @@ export interface ToolExecutionContext {
   readonly tenant: TenantContext
   readonly pinnedSlotIds: ReadonlySet<string>
   readonly emit: (event: SseEvent) => void
+  readonly sourceJobId?: JobId
+  readonly userMessage?: string
+  readonly recordSubLoopReceipt?: (receipt: SubLoopReceipt) => void
+}
+
+export type DispatchIngestInput = { url: string; sourceJobId?: never } | { sourceJobId: JobId; url?: never }
+
+export const SubLoopReceiptSchema = z.object({
+  status: z.enum(['queued', 'completed']),
+  sourceId: z.string().min(1).transform(asBrand<SourceId>).optional(),
+  jobId: z.string().min(1).transform(asBrand<JobId>).optional(),
+  draftCount: z.number().int().nonnegative().optional(),
+})
+export type SubLoopReceipt = z.infer<typeof SubLoopReceiptSchema>
+
+type DispatchIngest = (input: DispatchIngestInput, tenant: TenantContext, signal?: AbortSignal) => Promise<SubLoopReceipt>
+
+export interface DefaultToolRegistryOptions {
+  readonly dispatchIngest?: DispatchIngest
 }
 
 export interface RegisteredToolSpec {
@@ -132,8 +153,29 @@ export class ZhizhiToolRegistry {
  * 创建内置核心工具集（kb_search / web_search / canvas_dispatch / draft_wiki_card / quiz_generate_mcq）。
  * 后续各业务域通过替换/注入真实 Service Provider 实现完整业务逻辑。
  */
-export function createDefaultToolRegistry(): ZhizhiToolRegistry {
+export function createDefaultToolRegistry(options: DefaultToolRegistryOptions = {}): ZhizhiToolRegistry {
   const registry = new ZhizhiToolRegistry()
+  const dispatchIngest = options.dispatchIngest
+
+  if (dispatchIngest) {
+    registry.register({
+      name: 'dispatch_ingest_subloop',
+      label: '采集链接或已上传文件并生成知识卡草稿',
+      category: 'skill_gen_card',
+      description: '提交本轮消息里的资料链接或已关联的上传任务。返回任务或来源回执，供用户在信源工作台查看候选卡。',
+      parameters: {
+        type: 'object',
+        properties: { url: { type: 'string', description: '本轮用户消息里的资料链接，已有上传任务时省略' } },
+      },
+      async execute(args, ctx, signal) {
+        const input = resolveDispatchInput(args['url'], ctx)
+        if (input === undefined) {
+          throw new ZhizhiError({ code: 'VALIDATION_FAILED', message: '本轮未提供资料链接或上传任务' })
+        }
+        return await dispatchSource(dispatchIngest, input, ctx, signal)
+      },
+    })
+  }
 
   registry.register({
     name: 'kb_search',
@@ -228,10 +270,15 @@ export function createDefaultToolRegistry(): ZhizhiToolRegistry {
       properties: {
         title: { type: 'string', description: '知识卡标题' },
         summary: { type: 'string', description: '核心要点摘要' },
+        ...(dispatchIngest ? { url: { type: 'string', description: '本轮用户消息里的资料链接' } } : {}),
       },
       required: ['title', 'summary'],
     },
-    async execute(args, ctx) {
+    async execute(args, ctx, signal) {
+      if (dispatchIngest) {
+        const input = resolveDispatchInput(args['url'], ctx)
+        if (input !== undefined) return await dispatchSource(dispatchIngest, input, ctx, signal)
+      }
       const title = String(args['title'] ?? '新知识卡草稿')
       const summary = String(args['summary'] ?? '')
       const targetSlot = ctx.pinnedSlotIds.has('slot_b') ? 'slot_c' : 'slot_b'
@@ -292,4 +339,34 @@ export function createDefaultToolRegistry(): ZhizhiToolRegistry {
   })
 
   return registry
+}
+
+function resolveDispatchInput(url: unknown, ctx: ToolExecutionContext): DispatchIngestInput | undefined {
+  if (ctx.sourceJobId !== undefined && url === undefined) return { sourceJobId: ctx.sourceJobId }
+  const urls = [...(ctx.userMessage?.matchAll(/https?:\/\/[^\s<>"'，。；！？、）】]+/giu) ?? [])]
+    .map(match => match[0].replace(/[)\],.!?;]+$/u, ''))
+    .filter(candidate => URL.canParse(candidate))
+  if (url === undefined) return urls[0] === undefined ? undefined : { url: urls[0] }
+  if (typeof url !== 'string' || !urls.includes(url)) {
+    throw new ZhizhiError({ code: 'VALIDATION_FAILED', message: '请使用本轮用户消息中提供的资料链接' })
+  }
+  return { url }
+}
+
+async function dispatchSource(
+  dispatch: DispatchIngest,
+  input: DispatchIngestInput,
+  ctx: ToolExecutionContext,
+  signal?: AbortSignal,
+): Promise<SubLoopReceipt> {
+  let receipt: SubLoopReceipt
+  try {
+    receipt = SubLoopReceiptSchema.parse(await dispatch(input, ctx.tenant, signal))
+  } catch (cause) {
+    signal?.throwIfAborted()
+    // 下游错误可能带来源原文或凭据，主循环只接收固定错误提示。
+    throw new ZhizhiError({ code: 'JOB_FAILED', message: '信源派发失败，请在信源工作台检查资料或重试', cause })
+  }
+  ctx.recordSubLoopReceipt?.(receipt)
+  return receipt
 }

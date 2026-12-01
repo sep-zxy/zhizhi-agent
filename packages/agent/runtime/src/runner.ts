@@ -1,6 +1,7 @@
-import { Agent, type AgentEvent, type AgentMessage, type AgentTool } from '@earendil-works/pi-agent-core'
-import { PI_AI_VERSION, fauxAssistantMessage, fauxToolCall, type AssistantMessage, type TextContent } from '@earendil-works/pi-ai'
-import { IngestSubAgentOutputSchema, type IngestSubAgentOutput } from '@zhizhi/contracts'
+import { Agent, type AgentEvent, type AgentMessage } from '@earendil-works/pi-agent-core'
+import { PI_AI_VERSION, fauxAssistantMessage, fauxToolCall, type AssistantMessage, type FauxProviderHandle, type TextContent } from '@earendil-works/pi-ai'
+import { IngestSubAgentOutputSchema } from '@zhizhi/contracts'
+import type { JobId } from '@zhizhi/brand'
 import type {
   ChatTurnRequest,
   PageScene,
@@ -8,14 +9,16 @@ import type {
   TenantContext,
 } from '@zhizhi/contracts'
 import { ZhizhiError } from '@zhizhi/errors'
+import { z } from 'zod'
 import {
   createPiStreamFn,
-  createDeterministicFauxProvider,
+  FAUX_MODEL_ROUTE,
   resolvePiModelTarget,
   type ModelRouteSpec,
   type ResolvedModelTarget,
 } from './models.ts'
-import { type ZhizhiToolRegistry } from './tools.ts'
+import { SubLoopRunner } from './sub-loops.ts'
+import type { SubLoopReceipt, ZhizhiToolRegistry } from './tools.ts'
 
 export interface AgentRuntimeMetadata {
   readonly engine: 'pi-agent-core'
@@ -39,6 +42,7 @@ export function buildMainLoopSystemPrompt(params: {
   readonly pageScene: PageScene
   readonly pinnedSlotIds: readonly string[]
   readonly activeToolNames: readonly string[]
+  readonly sourceJobId?: JobId
 }): string {
   return [
     '你是知枝（Zhizhi）的个人知识库 Agent。',
@@ -50,6 +54,10 @@ export function buildMainLoopSystemPrompt(params: {
     '1. 回答问题前自主判断是否应调用 kb_search 检索个人知识库；命中时严格依据知识库内容并标注出处；未命中则调用 web_search 联网兜底，不编造事实。',
     '2. 仅当 draft_wiki_card 出现在工具白名单中时，才允许生成知识卡草稿；任何知识卡修改都必须由用户预览并点击保存才正式生效。',
     '3. 出题仅允许调用白名单中开启的题型工具，且向画布投放卡片时必须避开已钉住的槽位。',
+    ...(params.activeToolNames.includes('dispatch_ingest_subloop') ? [
+      '4. 用户要处理本轮资料链接或已上传文件时调用 dispatch_ingest_subloop。只处理回执状态与来源位置，由信源工作台展示原文和预览草稿。',
+      ...(params.sourceJobId !== undefined ? ['本轮已关联一个上传任务，调用派发工具时无须传入链接。'] : []),
+    ] : []),
   ].join('\n')
 }
 
@@ -60,9 +68,12 @@ export interface RunAgentTurnParams {
   readonly history?: readonly AgentMessage[]
   readonly registry: ZhizhiToolRegistry
   readonly modelRoute?: ModelRouteSpec
+  readonly fauxProvider?: FauxProviderHandle
+  readonly sourceJobId?: JobId
   readonly maxTurns?: number
   readonly signal?: AbortSignal
   readonly emit: (event: SseEvent) => void
+  readonly beforeDone?: (result: RunAgentTurnResult) => Promise<void>
 }
 
 export interface RunAgentTurnResult {
@@ -73,6 +84,8 @@ export interface RunAgentTurnResult {
   readonly isFaux: boolean
   readonly finalText: string
   readonly messages: AgentMessage[]
+  readonly turnMessages: AgentMessage[]
+  readonly subLoopReceipts: SubLoopReceipt[]
 }
 
 /**
@@ -83,16 +96,23 @@ export interface RunAgentTurnResult {
  * 4. 限制最大轮次防止工具死循环
  */
 export async function runPiAgentTurn(params: RunAgentTurnParams): Promise<RunAgentTurnResult> {
-  const target: ResolvedModelTarget = resolvePiModelTarget(params.modelRoute)
+  const target: ResolvedModelTarget = resolvePiModelTarget(params.fauxProvider ? FAUX_MODEL_ROUTE : params.modelRoute)
+  if (target.isFaux && params.fauxProvider) target.models.setProvider(params.fauxProvider.provider)
   const pinnedSet = new Set(params.request.pinnedSlotIds)
   const activeSpecs = params.registry.resolveActiveSpecs(params.request.switches)
   const activeNames = activeSpecs.map(s => s.name)
   const activeNameSet = new Set(activeNames)
+  const subLoopReceipts: SubLoopReceipt[] = []
 
   const piTools = params.registry.buildPiAgentTools(params.request.switches, {
     tenant: params.tenant,
     pinnedSlotIds: pinnedSet,
     emit: params.emit,
+    userMessage: params.request.message,
+    ...(params.sourceJobId !== undefined ? { sourceJobId: params.sourceJobId } : {}),
+    recordSubLoopReceipt(receipt) {
+      subLoopReceipts.push(receipt)
+    },
   })
 
   const systemPrompt = buildMainLoopSystemPrompt({
@@ -100,10 +120,12 @@ export async function runPiAgentTurn(params: RunAgentTurnParams): Promise<RunAge
     pageScene: params.request.pageScene,
     pinnedSlotIds: params.request.pinnedSlotIds,
     activeToolNames: activeNames,
+    ...(params.sourceJobId !== undefined ? { sourceJobId: params.sourceJobId } : {}),
   })
 
   const maxTurns = params.maxTurns ?? 6
   let turnCount = 0
+  const history = params.history?.filter(message => message.role !== 'system') ?? []
 
   const agent = new Agent({
     sessionId: params.sessionId,
@@ -113,7 +135,7 @@ export async function runPiAgentTurn(params: RunAgentTurnParams): Promise<RunAge
       model: target.model,
       thinkingLevel: 'off',
       tools: piTools,
-      ...(params.history && params.history.length > 0 ? { messages: [...params.history] } : {}),
+      messages: history,
     },
     async beforeToolCall(context) {
       const toolName = context.toolCall.name
@@ -143,15 +165,9 @@ export async function runPiAgentTurn(params: RunAgentTurnParams): Promise<RunAge
     },
   })
 
-  if (params.signal) {
-    if (params.signal.aborted) {
-      agent.abort()
-    } else {
-      params.signal.addEventListener('abort', () => {
-        agent.abort()
-      }, { once: true })
-    }
-  }
+  params.signal?.throwIfAborted()
+  const abort = () => agent.abort()
+  params.signal?.addEventListener('abort', abort, { once: true })
 
   let streamedText = ''
 
@@ -196,7 +212,9 @@ export async function runPiAgentTurn(params: RunAgentTurnParams): Promise<RunAge
   try {
     await agent.prompt(params.request.message)
     await agent.waitForIdle()
+    params.signal?.throwIfAborted()
   } catch (err) {
+    params.signal?.throwIfAborted()
     const message = redactModelKey(err instanceof Error ? err.message : String(err), target.apiKey)
     params.emit({ type: 'error', code: 'LLM_PROVIDER_ERROR', message })
     throw new ZhizhiError({
@@ -206,6 +224,7 @@ export async function runPiAgentTurn(params: RunAgentTurnParams): Promise<RunAge
     })
   } finally {
     unsubscribe()
+    params.signal?.removeEventListener('abort', abort)
   }
 
   const finalAssistant = [...agent.state.messages]
@@ -219,21 +238,27 @@ export async function runPiAgentTurn(params: RunAgentTurnParams): Promise<RunAge
 
   const finalText = streamedText || extractAssistantText(finalAssistant)
 
-  params.emit({
-    type: 'done',
-    sessionId: params.sessionId,
-    activeTools: activeNames,
-  })
-
-  return {
+  const messages = agent.state.messages.map(message => (
+    message.role === 'assistant' && message.errorMessage !== undefined
+      ? { ...message, errorMessage: redactModelKey(message.errorMessage, target.apiKey) }
+      : message
+  ))
+  const systemMessage = messages[0]
+  const turnMessages = [...(systemMessage?.role === 'system' ? [systemMessage] : []), ...messages.slice(history.length + 1)]
+  const result: RunAgentTurnResult = {
     sessionId: params.sessionId,
     activeTools: activeNames,
     modelId: target.model.id,
     provider: target.model.provider,
     isFaux: target.isFaux,
     finalText,
-    messages: agent.state.messages,
+    messages,
+    turnMessages,
+    subLoopReceipts,
   }
+  await params.beforeDone?.(result)
+  params.emit({ type: 'done', sessionId: params.sessionId, activeTools: activeNames })
+  return result
 }
 
 function extractAssistantText(message: AssistantMessage | undefined): string {
@@ -310,119 +335,48 @@ export async function runPiSubLoopTask(params: SubLoopTaskParams): Promise<SubLo
   }
 }
 
+const legacyArchiveSchema = IngestSubAgentOutputSchema.extend({ standardMarkdown: z.string().trim().min(1) })
+type LegacyArchiveOutput = z.infer<typeof legacyArchiveSchema>
+
 export interface SubAgentLoopParams extends SubLoopTaskParams {
+  readonly tenant: TenantContext
   readonly maxTurns?: number
-  readonly fauxOutput: IngestSubAgentOutput
+  readonly fauxOutput: LegacyArchiveOutput
 }
 
-export interface SubAgentLoopResult extends IngestSubAgentOutput, Omit<SubLoopTaskResult, 'text'> {}
+export interface SubAgentLoopResult extends LegacyArchiveOutput, Omit<SubLoopTaskResult, 'text'> {}
 
-/** 每次 Reduce 使用一个空消息历史的 Agent，唯一工具只在内存中交付结果。 */
+/** 兼容已有归档执行器注入，循环由通用 runner 驱动。 */
 export async function runPiSubAgentLoop(params: SubAgentLoopParams): Promise<SubAgentLoopResult> {
-  const { signal } = params
-  signal?.throwIfAborted()
-  const target = resolvePiModelTarget(params.modelRoute)
   const finalizeName = 'finalize_standard_markdown'
-  if (target.isFaux) {
-    const faux = createDeterministicFauxProvider()
-    const { standardMarkdown, drafts } = params.fauxOutput
-    faux.setResponses([fauxAssistantMessage([fauxToolCall(finalizeName, {
-      standardMarkdown,
-      drafts: drafts.map(({ excerptAnchor, ...draft }) => ({ ...draft, ...(excerptAnchor !== undefined ? { excerptAnchor } : {}) })),
-    })])])
-    target.models.setProvider(faux.provider)
-  }
-
-  let finalized: IngestSubAgentOutput | undefined
-  const finalize: AgentTool = {
-    name: finalizeName,
-    label: '交付来源 Markdown 与候选知识卡',
-    description: '在内存中交付整理后的归档正文及候选知识卡草稿。',
-    parameters: {
-      type: 'object',
-      properties: {
-        standardMarkdown: { type: 'string' },
-        drafts: {
-          type: 'array',
-          items: {
-            type: 'object',
-            properties: {
-              title: { type: 'string' },
-              bodyMarkdown: { type: 'string' },
-              candidateTopics: { type: 'array', items: { type: 'string' } },
-              excerptAnchor: { type: 'string' },
-            },
-            required: ['title', 'bodyMarkdown', 'candidateTopics'],
-          },
-        },
-      },
-      required: ['standardMarkdown', 'drafts'],
-    },
-    execute(_toolCallId, args) {
-      const parsed = IngestSubAgentOutputSchema.safeParse(args)
-      if (!parsed.success) {
-        throw new ZhizhiError({ code: 'SCHEMA_INVALID', message: '候选知识卡或归档 Markdown 格式无效' })
-      }
-      finalized ??= parsed.data
-      return Promise.resolve({ content: [{ type: 'text', text: '结果已收录' }], details: {} })
-    },
-  }
-
-  const maxTurns = Math.min(4, Math.max(1, params.maxTurns ?? 3))
-  let turnCount = 0
-  const stream = createPiStreamFn(target)
-  const agent = new Agent({
-    streamFn: (model, context, options) => stream(model, context, {
-      ...options,
-      ...(params.maxTokens !== undefined ? { maxTokens: params.maxTokens } : {}),
-      cacheRetention: 'none',
-    }),
-    initialState: {
-      systemPrompt: `${params.systemPrompt}\n完成后请调用 ${finalizeName} 工具。`,
-      model: target.model,
-      thinkingLevel: 'off',
-      messages: [],
-      tools: [finalize],
-    },
-    toolExecution: 'sequential',
-    beforeToolCall(context) {
-      return Promise.resolve(context.toolCall.name === finalizeName && !finalized
-        ? undefined
-        : { block: true, reason: '此子循环只允许一次归档交付' })
-    },
-    finishTurn() {
-      turnCount += 1
-      if (finalized || turnCount >= maxTurns) return { action: 'end' }
-      return undefined
+  const runner = new SubLoopRunner({
+    id: finalizeName,
+    displayName: '来源 Markdown 归档',
+    description: params.systemPrompt,
+    inputSchema: z.string(),
+    outputSchema: params.fauxOutput.drafts.length > 0
+      ? legacyArchiveSchema.extend({ drafts: legacyArchiveSchema.shape.drafts.min(1) })
+      : legacyArchiveSchema,
+    resultTemplate: `完成后请调用 ${finalizeName} 工具。`,
+    maxTurns: params.maxTurns ?? 3,
+    buildPrompt: prompt => prompt,
+    buildTools: (_input, _ctx, commit) => [{
+      name: finalizeName,
+      label: '交付来源 Markdown 与候选知识卡',
+      description: '在内存中交付整理后的归档正文及候选知识卡草稿。',
+      parameters: z.toJSONSchema(legacyArchiveSchema, { io: 'input', unrepresentable: 'any' }),
+      execute: (_toolCallId, args) => Promise.resolve(commit(args)),
+    }],
+    buildFauxResponses: () => {
+      const value = z.record(z.string(), z.json()).parse(JSON.parse(JSON.stringify(params.fauxOutput)))
+      return [fauxAssistantMessage([fauxToolCall(finalizeName, value)])]
     },
   })
-
-  const abort = () => agent.abort()
-  signal?.addEventListener('abort', abort, { once: true })
-  try {
-    await agent.prompt(params.userPrompt)
-    await agent.waitForIdle()
-    signal?.throwIfAborted()
-  } catch (cause) {
-    signal?.throwIfAborted()
-    throw new ZhizhiError({ code: 'LLM_PROVIDER_ERROR', message: 'Pi Agent 归档子循环失败', cause })
-  } finally {
-    signal?.removeEventListener('abort', abort)
-  }
-
-  const replies = agent.state.messages.filter((message): message is AssistantMessage => message.role === 'assistant')
-  const lastReply = replies.at(-1)
-  if (lastReply?.stopReason === 'error' || lastReply?.stopReason === 'aborted') {
-    throw new ZhizhiError({ code: 'LLM_PROVIDER_ERROR', message: '归档模型未正常完成' })
-  }
-  if (!finalized || (params.fauxOutput.drafts.length > 0 && finalized.drafts.length === 0)) {
-    throw new ZhizhiError({ code: 'SCHEMA_INVALID', message: '归档子循环未提交有效结果' })
-  }
-  return {
-    ...finalized,
-    modelId: target.model.id,
-    provider: target.model.provider,
-    tokensUsed: replies.reduce((sum, reply) => sum + reply.usage.totalTokens, 0),
-    isFaux: target.isFaux,
-  }
+  const { output, ...metadata } = await runner.run(params.userPrompt, {
+    tenant: params.tenant,
+    ...(params.modelRoute !== undefined ? { modelRoute: params.modelRoute } : {}),
+    ...(params.maxTokens !== undefined ? { maxTokens: params.maxTokens } : {}),
+    ...(params.signal !== undefined ? { signal: params.signal } : {}),
+  })
+  return { ...output, ...metadata }
 }
