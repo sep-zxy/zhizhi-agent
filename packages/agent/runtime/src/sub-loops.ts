@@ -39,7 +39,7 @@ export interface SubLoopSpec<TInput, TOutput> {
 
 export type SubLoopSummary = Pick<SubLoopSpec<unknown, unknown>, 'id' | 'displayName' | 'description' | 'maxTurns'>
 
-export interface SubLoopRunResult<TOutput> {
+export interface SubLoopRunResult<TOutput = unknown> {
   readonly output: TOutput
   readonly modelId: string
   readonly provider: string
@@ -48,7 +48,7 @@ export interface SubLoopRunResult<TOutput> {
 }
 
 interface RegisteredSubLoop extends SubLoopSummary {
-  run(input: unknown, ctx: SubLoopContext): Promise<SubLoopRunResult<unknown>>
+  run(input: unknown, ctx: SubLoopContext): Promise<SubLoopRunResult>
 }
 
 export class SubLoopRegistry {

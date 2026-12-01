@@ -95,71 +95,70 @@ export function createDeterministicFauxProvider(): FauxProviderHandle {
     ],
   })
 
-  handle.setResponses([
-    (context: TranscriptContext): AssistantMessage => {
-      const last = context.messages[context.messages.length - 1]
-      if (!last) {
-        return fauxAssistantMessage('你好，我是运行在 Pi Agent Core 上的知枝助手。')
+  const respond = (context: TranscriptContext): AssistantMessage => {
+    const last = context.messages[context.messages.length - 1]
+    if (!last) {
+      return fauxAssistantMessage('你好，我是运行在 Pi Agent Core 上的知枝助手。')
+    }
+
+    // 工具结果回传后，生成最终自然语言回复
+    if (last.role === 'toolResult') {
+      if (last.isError) {
+        return fauxAssistantMessage(`工具 ${last.toolName} 执行受限：${extractText(last.content)}`)
+      }
+      if (last.toolName === 'dispatch_ingest_subloop') return fauxAssistantMessage(`信源处理回执：${extractText(last.content)}`)
+      return fauxAssistantMessage(`已完成工具 ${last.toolName} 调用，并同步更新了你的知识与画布状态。`)
+    }
+
+    // 首次用户提问：按需触发真实 Pi Agent 工具调用
+    if (last.role === 'user') {
+      const text = extractText(last.content)
+      const systemMsg = context.messages.find(m => m.role === 'system')
+      const declaredToolNames = new Set((systemMsg?.toolsAdded ?? []).map(t => t.name))
+
+      if (declaredToolNames.has('dispatch_ingest_subloop')
+        && (extractText(systemMsg?.content ?? '').includes('本轮已关联一个上传任务') || /https?:\/\//u.test(text))) {
+        return fauxAssistantMessage([fauxToolCall('dispatch_ingest_subloop', {})])
       }
 
-      // 工具结果回传后，生成最终自然语言回复
-      if (last.role === 'toolResult') {
-        if (last.isError) {
-          return fauxAssistantMessage(`工具 ${last.toolName} 执行受限：${extractText(last.content)}`)
-        }
-        if (last.toolName === 'dispatch_ingest_subloop') return fauxAssistantMessage(`信源处理回执：${extractText(last.content)}`)
-        return fauxAssistantMessage(`已完成工具 ${last.toolName} 调用，并同步更新了你的知识与画布状态。`)
+      if (/出题|选择题|练|测/.test(text) && declaredToolNames.has('quiz_generate_mcq')) {
+        return fauxAssistantMessage([
+          fauxText('好的，我先调用选择题工具为你生成练习题并投递到未钉住的画布槽位。'),
+          fauxToolCall('quiz_generate_mcq', {
+            dimension: 'understanding',
+            topic: text,
+          }),
+        ])
       }
 
-      // 首次用户提问：按需触发真实 Pi Agent 工具调用
-      if (last.role === 'user') {
-        const text = extractText(last.content)
-        const systemMsg = context.messages.find(m => m.role === 'system')
-        const declaredToolNames = new Set((systemMsg?.toolsAdded ?? []).map(t => t.name))
-
-        if (declaredToolNames.has('dispatch_ingest_subloop')
-          && (extractText(systemMsg?.content ?? '').includes('本轮已关联一个上传任务') || /https?:\/\//u.test(text))) {
-          return fauxAssistantMessage([fauxToolCall('dispatch_ingest_subloop', {})])
-        }
-
-        if (/出题|选择题|练|测/.test(text) && declaredToolNames.has('quiz_generate_mcq')) {
-          return fauxAssistantMessage([
-            fauxText('好的，我先调用选择题工具为你生成练习题并投递到未钉住的画布槽位。'),
-            fauxToolCall('quiz_generate_mcq', {
-              dimension: 'understanding',
-              topic: text,
-            }),
-          ])
-        }
-
-        if (/出题|选择题|练|测/.test(text) && !declaredToolNames.has('quiz_generate_mcq')) {
-          return fauxAssistantMessage(
-            '你当前关闭了「选择题」开关，Pi Agent 本轮工具白名单中不包含出题工具，因此无法出题；请先打开开关。',
-          )
-        }
-
-        if (/存卡|知识卡|沉淀/.test(text) && declaredToolNames.has('draft_wiki_card')) {
-          return fauxAssistantMessage([
-            fauxText('已开启「生成知识卡」技能，我先查重并生成草稿供你预览确认。'),
-            fauxToolCall('draft_wiki_card', {
-              title: '对话沉淀知识卡草稿',
-              summary: text,
-            }),
-          ])
-        }
-
-        if (declaredToolNames.has('kb_search')) {
-          return fauxAssistantMessage([
-            fauxToolCall('kb_search', { query: text }),
-          ])
-        }
-
-        return fauxAssistantMessage(`已收到你的问题：“${text}”。`)
+      if (/出题|选择题|练|测/.test(text) && !declaredToolNames.has('quiz_generate_mcq')) {
+        return fauxAssistantMessage(
+          '你当前关闭了「选择题」开关，Pi Agent 本轮工具白名单中不包含出题工具，因此无法出题；请先打开开关。',
+        )
       }
 
-      return fauxAssistantMessage('对话已完成。')
-    },
-  ])
+      if (/存卡|知识卡|沉淀/.test(text) && declaredToolNames.has('draft_wiki_card')) {
+        return fauxAssistantMessage([
+          fauxText('已开启「生成知识卡」技能，我先查重并生成草稿供你预览确认。'),
+          fauxToolCall('draft_wiki_card', {
+            title: '对话沉淀知识卡草稿',
+            summary: text,
+          }),
+        ])
+      }
+
+      if (declaredToolNames.has('kb_search')) {
+        return fauxAssistantMessage([
+          fauxToolCall('kb_search', { query: text }),
+        ])
+      }
+
+      return fauxAssistantMessage(`已收到你的问题：“${text}”。`)
+    }
+
+    return fauxAssistantMessage('对话已完成。')
+  }
+  handle.setResponses([respond, respond])
 
   return handle
 }

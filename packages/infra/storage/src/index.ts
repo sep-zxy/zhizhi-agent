@@ -36,7 +36,7 @@ function assertOwnedKey(userId: UserId, key: string): void {
 
 export class LocalFsStorageProvider implements StorageProvider {
   readonly driver = 'local' as const
-  private readonly rootDir: string
+  readonly rootDir: string
 
   constructor(rootDir: string) {
     this.rootDir = path.resolve(rootDir)

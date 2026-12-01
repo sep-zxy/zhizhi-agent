@@ -21,7 +21,7 @@ class DocumentSourcePlugin implements SourcePlugin {
     return {
       estimatedChars,
       requiresSubLoop: true,
-      ...(estimatedChars > 6_000 ? { warningMessage: '长文档可能分批解析并生成多张候选知识卡' } : {}),
+      ...(estimatedChars > 6_000 ? { warningMessage: '长文档解析可能需要更长时间' } : {}),
     }
   }
 

@@ -1,5 +1,6 @@
 import { z } from 'zod'
 import { McqQuestionPayloadSchema } from './quiz.ts'
+import { SourceJobIdSchema } from './sources.ts'
 
 /**
  * ADR-06 按功能分类的 6 个预设情境独立页面。
@@ -107,6 +108,7 @@ export type SseEvent = z.infer<typeof SseEventSchema>
 
 export const ChatTurnRequestSchema = z.object({
   sessionId: z.string().optional(),
+  sourceJobId: SourceJobIdSchema.optional(),
   pageScene: PageSceneSchema.default('chat_qa'),
   message: z.string().min(1).max(8000),
   switches: UiSwitchStateSchema.default({

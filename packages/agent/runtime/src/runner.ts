@@ -231,11 +231,6 @@ export async function runPiAgentTurn(params: RunAgentTurnParams): Promise<RunAge
     .reverse()
     .find((m): m is AssistantMessage => m.role === 'assistant')
 
-  if (finalAssistant?.stopReason === 'error') {
-    const errText = redactModelKey(finalAssistant.errorMessage ?? 'Model stream returned error', target.apiKey)
-    params.emit({ type: 'error', code: 'LLM_PROVIDER_ERROR', message: errText })
-  }
-
   const finalText = streamedText || extractAssistantText(finalAssistant)
 
   const messages = agent.state.messages.map(message => (
@@ -257,7 +252,12 @@ export async function runPiAgentTurn(params: RunAgentTurnParams): Promise<RunAge
     subLoopReceipts,
   }
   await params.beforeDone?.(result)
-  params.emit({ type: 'done', sessionId: params.sessionId, activeTools: activeNames })
+  if (finalAssistant?.stopReason === 'error' || finalAssistant?.stopReason === 'aborted') {
+    const message = redactModelKey(finalAssistant.errorMessage ?? 'Model stream did not finish', target.apiKey)
+    params.emit({ type: 'error', code: 'LLM_PROVIDER_ERROR', message })
+  } else {
+    params.emit({ type: 'done', sessionId: params.sessionId, activeTools: activeNames })
+  }
   return result
 }
 

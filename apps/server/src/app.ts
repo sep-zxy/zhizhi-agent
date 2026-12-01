@@ -1,4 +1,5 @@
 import { Hono } from 'hono'
+import { join, posix } from 'node:path'
 import { cors } from 'hono/cors'
 import { streamSSE } from 'hono/streaming'
 import { and, eq } from 'drizzle-orm'
@@ -8,13 +9,20 @@ import {
   inspectPiAgentRuntime,
   runPiAgentTurn,
   runPiSubLoopTask,
+  SubLoopRegistry,
+  TenantJsonlSessionStore,
+  type DispatchIngestInput,
   type ModelRouteSpec,
+  type SessionHistoryStore,
+  type SubLoopReceipt,
   type ZhizhiToolRegistry,
 } from '@zhizhi/agent-runtime'
 import {
+  asBrand,
   mintMessageId,
   mintSessionId,
   mintSlotId,
+  type SessionId,
 } from '@zhizhi/brand'
 import {
   DisabledAsrProvider,
@@ -27,7 +35,9 @@ import {
   CanvasSlotStateSchema,
   ChatTurnRequestSchema,
   PageSceneSchema,
+  RawSourceIdSchema,
   WikiMergePreviewHeader,
+  type SseEvent,
   type TenantContext,
 } from '@zhizhi/contracts'
 import {
@@ -38,15 +48,15 @@ import {
   withTenant,
   type DatabaseHandle,
 } from '@zhizhi/db'
-import { WikiService } from '@zhizhi/domain-wiki'
+import { createWikiCardSplitSpec, lookupWikiIndex, WikiService } from '@zhizhi/domain-wiki'
 import { isZhizhiError, ZhizhiError } from '@zhizhi/errors'
-import { IngestPipelineService } from '@zhizhi/ingest-pipeline'
+import { createIngestToCardsSpec, IngestPipelineService } from '@zhizhi/ingest-pipeline'
 import { DbJobQueue } from '@zhizhi/jobs'
 import { createDouyinPluginFromEnv } from '@zhizhi/plugin-douyin'
 import { createBilibiliPlugin } from '@zhizhi/plugin-bilibili'
 import { createDocumentPlugin } from '@zhizhi/plugin-document'
 import { SourcePluginRegistry } from '@zhizhi/plugin-sdk'
-import type { StorageProvider } from '@zhizhi/storage'
+import { LocalFsStorageProvider, type StorageProvider } from '@zhizhi/storage'
 import { authenticateUser, registerUser, signAccessToken, verifyAccessToken } from './auth.ts'
 import { createSecretCipher, type SecretCipher } from './crypto.ts'
 import { createSourceRoutes } from './routes/sources.ts'
@@ -62,6 +72,8 @@ export interface ServerDependencies {
   readonly ingestPipeline: IngestPipelineService
   readonly wiki: WikiService
   readonly tools: ZhizhiToolRegistry
+  readonly sessionHistory: SessionHistoryStore
+  readonly runAgentTurn: typeof runPiAgentTurn
   readonly jwtSecret: string
   readonly secrets: SecretCipher
   readonly modelBaseOrigins: ReadonlySet<string>
@@ -90,8 +102,42 @@ const SaveCanvasStateBodySchema = z.object({
   slots: z.array(CanvasSlotStateSchema),
 })
 
+const ChatSessionIdSchema = z.string().regex(/^[a-zA-Z0-9_-]+$/).transform(asBrand<SessionId>)
+const IngestJobReceiptSchema = z.object({ sourceId: RawSourceIdSchema, wikiCardDrafts: z.array(z.unknown()) })
+
+async function dispatchChatIngest(
+  jobs: DbJobQueue,
+  plugins: SourcePluginRegistry,
+  tenant: TenantContext,
+  input: DispatchIngestInput,
+  signal?: AbortSignal,
+): Promise<SubLoopReceipt> {
+  signal?.throwIfAborted()
+  if (input.sourceJobId !== undefined) {
+    const job = await jobs.getByIdForTenant(tenant, input.sourceJobId)
+    if (job?.jobType !== 'ingest_sub_loop' || job.payload['disposition'] !== 'wiki_card') {
+      throw new ZhizhiError({ code: 'NOT_FOUND', message: '找不到可用于制卡的上传任务' })
+    }
+    if (job.status === 'queued' || job.status === 'running') return { status: 'queued', jobId: job.id }
+    const result = IngestJobReceiptSchema.safeParse(job.result)
+    if (job.status !== 'succeeded' || !result.success) {
+      throw new ZhizhiError({ code: 'JOB_FAILED', message: '来源任务未完成，可在任务中心查看状态' })
+    }
+    return { status: 'completed', sourceId: result.data.sourceId, draftCount: result.data.wikiCardDrafts.length }
+  }
+
+  const source = { sourceType: 'video_note' as const, url: input.url }
+  const plugin = plugins.resolveForInput(source)
+  signal?.throwIfAborted()
+  const jobId = await jobs.enqueue(tenant, {
+    jobType: 'ingest_sub_loop', payload: { input: source, disposition: 'wiki_card', pluginId: plugin.pluginId },
+  })
+  return { status: 'queued', jobId }
+}
+
 export function createServerApp(deps: ServerDependencies): Hono<{ Variables: AppVariables }> {
   const app = new Hono<{ Variables: AppVariables }>()
+  const sessionTurns = new Map<SessionId, Promise<void>>()
 
   app.use('*', cors({ exposeHeaders: [WikiMergePreviewHeader] }))
 
@@ -253,7 +299,11 @@ export function createServerApp(deps: ServerDependencies): Hono<{ Variables: App
         details: { issues: parsed.error.issues },
       })
     }
-    const sessionId = parsed.data.sessionId ?? mintSessionId()
+    const requestedSession = ChatSessionIdSchema.optional().safeParse(parsed.data.sessionId)
+    if (!requestedSession.success) {
+      throw new ZhizhiError({ code: 'VALIDATION_FAILED', message: 'Invalid chat session ID' })
+    }
+    const sessionId = requestedSession.data ?? mintSessionId()
 
     // 确保会话归属当前租户并读取用户的 main_loop 模型配置（若已配置）
     const route = await withTenant(deps.dbHandle, tenant, async (db): Promise<ModelRouteSpec | undefined> => {
@@ -262,13 +312,9 @@ export function createServerApp(deps: ServerDependencies): Hono<{ Variables: App
         .values({ id: sessionId, userId: tenant.userId, title: parsed.data.message.slice(0, 30) })
         .onConflictDoNothing()
 
-      await db.insert(chatMessages).values({
-        id: mintMessageId(),
-        userId: tenant.userId,
-        sessionId,
-        role: 'user',
-        content: parsed.data.message,
-      })
+      const [session] = await db.select({ id: chatSessions.id }).from(chatSessions)
+        .where(and(eq(chatSessions.id, sessionId), eq(chatSessions.userId, tenant.userId))).limit(1)
+      if (!session) throw new ZhizhiError({ code: 'NOT_FOUND', message: '对话不存在' })
 
       const rows = await db
         .select()
@@ -286,26 +332,68 @@ export function createServerApp(deps: ServerDependencies): Hono<{ Variables: App
     })
 
     return streamSSE(c, async (stream) => {
-      const result = await runPiAgentTurn({
-        tenant,
-        request: parsed.data,
-        sessionId,
-        registry: deps.tools,
-        ...(route !== undefined ? { modelRoute: route } : {}),
-        emit(event) {
-          void stream.writeSSE({ data: JSON.stringify(event) })
-        },
-      })
-
-      await withTenant(deps.dbHandle, tenant, async (db) => {
-        await db.insert(chatMessages).values({
-          id: mintMessageId(),
-          userId: tenant.userId,
-          sessionId,
-          role: 'assistant',
-          content: result.finalText,
+      const previousTurn = sessionTurns.get(sessionId)
+      let releaseTurn = (): void => undefined
+      const currentTurn = new Promise<void>((resolve) => { releaseTurn = resolve })
+      sessionTurns.set(sessionId, currentTurn)
+      const controller = new AbortController()
+      stream.onAbort(() => controller.abort())
+      let pendingWrites = Promise.resolve()
+      let errorSent = false
+      function emit(event: SseEvent): void {
+        if (event.type === 'error') errorSent = true
+        pendingWrites = pendingWrites.then(async () => {
+          await stream.writeSSE({ data: JSON.stringify(event) })
         })
-      })
+      }
+
+      try {
+        await previousTurn
+        controller.signal.throwIfAborted()
+        const history = await deps.sessionHistory.loadEffectiveHistory(tenant.userId, sessionId).catch((error: unknown) => {
+          if (isZhizhiError(error) && error.code === 'NOT_FOUND') return []
+          throw error
+        })
+        await deps.runAgentTurn({
+          tenant,
+          request: parsed.data,
+          sessionId,
+          history,
+          registry: deps.tools,
+          signal: controller.signal,
+          ...(parsed.data.sourceJobId !== undefined ? { sourceJobId: parsed.data.sourceJobId } : {}),
+          ...(route !== undefined ? { modelRoute: route } : {}),
+          emit,
+          async beforeDone(result) {
+            await deps.sessionHistory.appendTurn(tenant.userId, sessionId, result)
+            await withTenant(deps.dbHandle, tenant, async (db) => {
+              await db.insert(chatMessages).values([
+                { id: mintMessageId(), userId: tenant.userId, sessionId, role: 'user', content: parsed.data.message },
+                { id: mintMessageId(), userId: tenant.userId, sessionId, role: 'assistant', content: result.finalText },
+              ])
+            })
+            try {
+              await deps.sessionHistory.compactIfNeeded(tenant.userId, sessionId, route ? { modelRoute: route } : {})
+            } catch (_error) {
+              console.warn('[zhizhi-server] 会话压缩失败，原始 JSONL 仍已保存', { sessionId })
+            }
+          },
+        })
+      } catch (error) {
+        if (!controller.signal.aborted) {
+          console.error('[zhizhi-server] 对话执行或持久化失败', { sessionId })
+          if (!errorSent) {
+            emit({ type: 'error', code: isZhizhiError(error) ? error.code : 'INTERNAL_ERROR', message: '对话未能正常完成' })
+          }
+        }
+      } finally {
+        try {
+          await pendingWrites
+        } finally {
+          releaseTurn()
+          if (sessionTurns.get(sessionId) === currentTurn) sessionTurns.delete(sessionId)
+        }
+      }
     })
   })
 
@@ -326,6 +414,10 @@ export function createServerApp(deps: ServerDependencies): Hono<{ Variables: App
     const key = rawKey.startsWith('asset://') ? rawKey.slice('asset://'.length) : rawKey
     if (!key) {
       throw new ZhizhiError({ code: 'VALIDATION_FAILED', message: 'Missing asset key query parameter' })
+    }
+    const assetScope = posix.normalize(key.replaceAll('\\', '/')).split('/')[2]
+    if (assetScope?.replace(/[. ]+$/, '').toLowerCase() === 'sessions') {
+      throw new ZhizhiError({ code: 'NOT_FOUND', message: '资产不存在' })
     }
     const bytes = await deps.storage.get(tenant.userId, key)
     const contentType = inferAssetContentType(key)
@@ -378,6 +470,13 @@ export function createDefaultDependencies(
   if (env['ZHIZHI_DISABLE_BILIBILI'] !== '1') plugins.register(createBilibiliPlugin())
   if (env['ZHIZHI_DISABLE_DOCUMENT'] !== '1') plugins.register(createDocumentPlugin())
 
+  const subLoops = new SubLoopRegistry()
+  subLoops.register(createIngestToCardsSpec(dbHandle))
+  subLoops.register(createWikiCardSplitSpec((tenant, input) => lookupWikiIndex(dbHandle, tenant, input)))
+  const sessionRoot = env['ZHIZHI_SESSION_DATA_DIR'] ?? (storage instanceof LocalFsStorageProvider
+    ? storage.rootDir
+    : join(env['ZHIZHI_DATA_DIR'] ?? '.zhizhi', 'history'))
+
   const ingestPipeline = new IngestPipelineService({
     dbHandle,
     storage,
@@ -386,6 +485,7 @@ export function createDefaultDependencies(
     ...(env['ZHIZHI_DISABLE_DOCUMENT'] !== '1' ? { docParser: new LlamaIndexTsDocumentParser() } : {}),
     keyframes: new FfmpegKeyframeExtractor(),
     decryptSecret: secrets.decrypt,
+    subLoops,
   })
   ingestPipeline.registerJobHandler(jobs)
 
@@ -395,8 +495,12 @@ export function createDefaultDependencies(
     jobs,
     plugins,
     ingestPipeline,
-    wiki: new WikiService({ dbHandle, jobs, decryptSecret: secrets.decrypt }),
-    tools: createDefaultToolRegistry(),
+    wiki: new WikiService({ dbHandle, jobs, decryptSecret: secrets.decrypt, subLoops }),
+    tools: createDefaultToolRegistry({
+      dispatchIngest: (input, tenant, signal) => dispatchChatIngest(jobs, plugins, tenant, input, signal),
+    }),
+    sessionHistory: new TenantJsonlSessionStore(sessionRoot),
+    runAgentTurn: runPiAgentTurn,
     jwtSecret,
     secrets,
     modelBaseOrigins: new Set(['https://api.openai.com', 'https://api.deepseek.com',

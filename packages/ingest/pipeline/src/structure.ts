@@ -83,7 +83,7 @@ function markdownOnly(text: string): string {
 export function buildSourceSections(bundle: RawExtractedBundle, sourceText: string, speech: string): SourceSection[] {
   const base: SourceSection[] = []
   for (const chunk of bundle.chunks ?? []) {
-    const title = chunk.headingPath.join(' / ') || `${bundle.title} · ${chunk.anchorLabel}`
+    const title = chunk.headingPath.join(' / ') || bundle.title
     const heading = `### ${chunk.anchorLabel} · ${title}`.slice(0, 250)
     for (const markdown of sliceText(chunk.markdown, SECTION_CHARS - heading.length - 2)) {
       base.push({ title, anchor: chunk.anchorLabel, markdown: `${heading}\n\n${markdown}` })

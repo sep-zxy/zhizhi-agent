@@ -14,6 +14,7 @@ interface EditableDraft {
   readonly title: string
   readonly bodyMarkdown: string
   readonly excerpt?: string
+  readonly appendTarget?: WikiCardDraftItem['targetCardId']
   readonly selected: boolean
 }
 
@@ -26,6 +27,7 @@ function sourceDrafts(source: ClientSourceItem): EditableDraft[] {
     bodyMarkdown: draft.bodyMarkdown,
     selected: draft.selectedByDefault,
     ...(draft.excerptAnchor ? { excerpt: draft.excerptAnchor } : {}),
+    ...(draft.actionHint === 'append_existing' && draft.targetCardId ? { appendTarget: draft.targetCardId } : {}),
   }))
   return [{ key: `${source.id}-source`, title: source.title, bodyMarkdown: source.standardMarkdown, selected: true }]
 }
@@ -192,6 +194,7 @@ export function SourceWorkbench({ source, api, token, onUpdated, onSaved, savedC
               onChange={event => editDraft(draft.key, { selected: event.target.checked })} /><strong>{draft.title}</strong></label>
             {savedCards.has(draft.key) && <StatusTag status="learned">已保存</StatusTag>}
           </div>
+          {draft.appendTarget && <Link className="zz-inline-link zz-small" to={`/wiki/cards/${draft.appendTarget}`}>建议补入已有卡</Link>}
           <details className="zz-stack">
             <summary className="zz-small">预览与编辑</summary>
             <div className="zz-stack">
