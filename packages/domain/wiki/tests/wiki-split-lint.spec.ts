@@ -1,19 +1,21 @@
 import { and, eq, sql } from 'drizzle-orm'
 import { afterAll, beforeAll, expect, it, vi } from 'vitest'
 import type { SubLoopTaskParams } from '@zhizhi/agent-runtime'
-import { mintCardId, mintTopicId, type CardId } from '@zhizhi/brand'
+import { mintAttemptId, mintCardId, mintQuestionId, mintTopicId, mintWrongBookId, type CardId } from '@zhizhi/brand'
 import { DisabledEmbeddingProvider, type EmbeddingProvider } from '@zhizhi/cap-embedding'
 import {
   SplitPreviewResultSchema, WIKI_CARD_HARD_MAX_CHARS, WIKI_EMBEDDING_DIMENSIONS, WikiLintResultSchema,
   type ConfirmSplitCardInput, type TenantContext,
 } from '@zhizhi/contracts'
 import {
-  createDatabase, userApiKeys, userMemories, wikiCards, wikiCardTopics, wikiTopics, withTenant, type DatabaseHandle,
+  cardQuestions, createDatabase, quizAttempts, userApiKeys, userMemories, wikiCards, wikiCardTopics, wikiTopics, withTenant, wrongBook,
+  type DatabaseHandle,
 } from '@zhizhi/db'
 import { DbJobQueue } from '@zhizhi/jobs'
 import { WikiLintService, WikiService } from '../src/index.ts'
+import { INLINE_WIKI_LINK_REASON } from '../src/wiki-links.ts'
 import { insertCardVersion, type WikiTransaction } from '../src/wiki-store.ts'
-import { createTenant, readEdges, readPractice, seedEdge, seedPractice } from './fixtures.ts'
+import { createTenant, fixtureQuestionPayload, readEdges, readPractice, seedEdge, seedPractice } from './fixtures.ts'
 
 let dbHandle: DatabaseHandle
 const sourceBody = '## 基础知识\n\n基础知识和示例。\n\n## 进阶练习\n\n练习方法和示例。'
@@ -178,6 +180,153 @@ it('rejects an invalid temp key or a final body exceeding the hard limit after l
   expect(await jobs.listByTenant(tenant)).toEqual([])
 })
 
+it('rejects a stale split revision after a personal-note-only edit and preserves the new note', async () => {
+  const tenant = await createTenant(dbHandle)
+  const wiki = new WikiService({ dbHandle, jobs: new DbJobQueue(dbHandle) })
+  const source = await seedCard(tenant, { title: '知识与练习', bodyMarkdown: sourceBody, personalNote: '旧笔记' })
+  const preview = await wiki.previewSplit(tenant, source, {})
+  expect(preview.draftCards[0]?.personalNote).toBe('旧笔记')
+
+  const updated = await wiki.updateCard(tenant, source, { personalNote: '改后的笔记' })
+  expect(updated.currentVersionNo).toBe(1)
+  await expect(wiki.splitCard(tenant, source, { cards: preview.draftCards, edges: [] }, preview.revision))
+    .rejects.toMatchObject({ code: 'CONFLICT', httpStatus: 409 })
+  expect(await wiki.getCard(tenant, source)).toEqual(updated)
+  expect(await wiki.listCards(tenant, {})).toMatchObject([{ id: source }])
+  const fresh = await wiki.previewSplit(tenant, source, {})
+  expect(fresh.revision).toMatch(/^[0-9a-f]{64}$/)
+  expect(fresh.revision).not.toBe(preview.revision)
+  expect(fresh.draftCards[0]?.personalNote).toBe('改后的笔记')
+})
+
+it('invalidates a split preview when any practice record that would be deleted changes', async () => {
+  const tenant = await createTenant(dbHandle)
+  const wiki = new WikiService({ dbHandle, jobs: new DbJobQueue(dbHandle) })
+  const source = await seedCard(tenant, { title: '待拆卡', bodyMarkdown: sourceBody })
+  const other = await seedCard(tenant, { title: '另一张卡', bodyMarkdown: sourceBody })
+  const questionId = mintQuestionId()
+  const attemptId = mintAttemptId()
+  const wrongEntryId = mintWrongBookId()
+  const replacementId = mintWrongBookId()
+  const preview = () => wiki.previewSplit(tenant, source, {})
+  const confirm = ({ draftCards, revision }: Awaited<ReturnType<typeof preview>>) =>
+    wiki.splitCard(tenant, source, { cards: draftCards, edges: [] }, revision)
+  const stale = { code: 'CONFLICT', httpStatus: 409 }
+
+  const empty = await preview()
+  await withTenant(dbHandle, tenant, async (db) => {
+    await db.insert(cardQuestions).values({
+      id: questionId, userId: tenant.userId, cardId: source, cardVersionNo: 1, toolType: 'mcq',
+      dimension: 'understanding', coverageSummary: '练习覆盖', questionJson: fixtureQuestionPayload,
+    })
+  })
+  await expect(confirm(empty)).rejects.toMatchObject(stale)
+  const withQuestion = await preview()
+  expect(withQuestion.clearImpact).toEqual({ questionCount: 1, attemptCount: 0, wrongBookCount: 0 })
+
+  // These legacy rows point at the source question but carry a different card_id.
+  await withTenant(dbHandle, tenant, async (db) => {
+    await db.insert(quizAttempts).values({
+      id: attemptId, userId: tenant.userId, questionId, cardId: other, cardVersionNo: 1, userAnswerJson: { answer: 'B' }, isCorrect: false,
+    })
+  })
+  await expect(confirm(withQuestion)).rejects.toMatchObject(stale)
+  const withAttempt = await preview()
+  expect(withAttempt.clearImpact).toEqual({ questionCount: 1, attemptCount: 1, wrongBookCount: 0 })
+
+  await withTenant(dbHandle, tenant, async (db) => {
+    await db.insert(wrongBook).values({
+      id: wrongEntryId, userId: tenant.userId, questionId, cardId: other, cardVersionNo: 1, status: 'deleted',
+    })
+  })
+  await expect(confirm(withAttempt)).rejects.toMatchObject(stale)
+  const withWrongEntry = await preview()
+  expect(withWrongEntry.clearImpact).toEqual({ questionCount: 1, attemptCount: 1, wrongBookCount: 1 })
+
+  await withTenant(dbHandle, tenant, async (db) => {
+    await db.delete(wrongBook).where(and(eq(wrongBook.userId, tenant.userId), eq(wrongBook.id, wrongEntryId)))
+    await db.insert(wrongBook).values({
+      id: replacementId, userId: tenant.userId, questionId, cardId: other, cardVersionNo: 1, status: 'deleted',
+    })
+  })
+  const fresh = await preview()
+  expect(fresh.clearImpact).toEqual(withWrongEntry.clearImpact)
+  await expect(confirm(withWrongEntry)).rejects.toMatchObject(stale)
+  expect(await readPractice(dbHandle, tenant, [source, other])).toMatchObject({
+    questions: [{ id: questionId }], attempts: [{ id: attemptId }], wrongEntries: [{ id: replacementId }],
+  })
+  await expect(confirm(fresh)).resolves.toMatchObject({ clearedImpact: fresh.clearImpact })
+  expect(await readPractice(dbHandle, tenant, [source, other])).toEqual({ questions: [], attempts: [], wrongEntries: [] })
+  await expect(wiki.getCard(tenant, other)).resolves.toMatchObject({ id: other })
+})
+
+it('preserves all 13,900 characters of a legacy card in fallback preview and confirmed cards', async () => {
+  const tenant = await createTenant(dbHandle)
+  const wiki = new WikiService({ dbHandle, jobs: new DbJobQueue(dbHandle) })
+  const first = `\n  \n## 第一节\n\n${'甲'.repeat(4500)}\r\n\r\n`
+  const second = `## 第二节\n\n${'乙'.repeat(4500)}\n\n`
+  const thirdHeading = '## 第三节\n\n'
+  const suffix = ' \n'
+  const third = thirdHeading + '丙'.repeat(13_900 - first.length - second.length - thirdHeading.length - suffix.length) + suffix
+  const bodyMarkdown = first + second + third
+  const source = await seedCard(tenant, { title: '旧库长卡', bodyMarkdown })
+  expect(bodyMarkdown).toHaveLength(13_900)
+
+  const preview = await wiki.previewSplit(tenant, source, {})
+  expect(SplitPreviewResultSchema.safeParse(preview).success).toBe(true)
+  expect(preview.isFaux).toBe(true)
+  expect(preview.draftCards.map(card => card.title)).toEqual(['第一节', '第二节', '第三节'])
+  expect(preview.draftCards.map(card => card.bodyMarkdown)).toEqual([first, second, third])
+  expect((await wiki.getCard(tenant, source)).bodyMarkdown).toBe(bodyMarkdown)
+
+  const result = await wiki.splitCard(tenant, source, { cards: preview.draftCards, edges: [] }, preview.revision)
+  expect(result.createdCards.map(card => card.bodyMarkdown).join('')).toBe(bodyMarkdown)
+})
+
+it('uses a safe boundary for supplementary Unicode without a heading and supports exactly four full cards', async () => {
+  const tenant = await createTenant(dbHandle)
+  const wiki = new WikiService({ dbHandle, jobs: new DbJobQueue(dbHandle) })
+  const flank = '字'.repeat(WIKI_CARD_HARD_MAX_CHARS / 2)
+  const emojiBody = `${flank}📚${flank}`
+  const source = await seedCard(tenant, { title: '无标题长卡', bodyMarkdown: emojiBody })
+  const { draftCards } = await wiki.previewSplit(tenant, source, {})
+  const [left, right] = draftCards.map(card => card.bodyMarkdown)
+  expect(draftCards).toHaveLength(2)
+  expect(draftCards.map(card => card.bodyMarkdown).join('')).toBe(emojiBody)
+  expect(left?.endsWith('📚') || right?.startsWith('📚')).toBe(true)
+
+  const fullBody = '满'.repeat(4 * WIKI_CARD_HARD_MAX_CHARS)
+  const fullCard = await seedCard(tenant, { title: '四卡上限', bodyMarkdown: fullBody })
+  const full = await wiki.previewSplit(tenant, fullCard, {})
+  expect(full.draftCards.map(card => card.bodyMarkdown.length)).toEqual(Array.from({ length: 4 }, () => WIKI_CARD_HARD_MAX_CHARS))
+  expect(full.draftCards.map(card => card.bodyMarkdown).join('')).toBe(fullBody)
+})
+
+it('rejects a legacy card larger than four full cards without creating a truncated preview', async () => {
+  const tenant = await createTenant(dbHandle)
+  const wiki = new WikiService({ dbHandle, jobs: new DbJobQueue(dbHandle) })
+  const bodyMarkdown = '字'.repeat(4 * WIKI_CARD_HARD_MAX_CHARS + 1)
+  const source = await seedCard(tenant, { title: '超过四卡容量', bodyMarkdown })
+  await expect(wiki.previewSplit(tenant, source, {})).rejects.toMatchObject({
+    code: 'VALIDATION_FAILED', httpStatus: 400,
+    message: `Wiki split cannot fit the full Markdown into 4 cards of ${WIKI_CARD_HARD_MAX_CHARS} characters`,
+  })
+  expect((await wiki.getCard(tenant, source)).bodyMarkdown).toBe(bodyMarkdown)
+  expect(await wiki.listCards(tenant, {})).toMatchObject([{ id: source }])
+})
+
+it('rejects the inline link marker in confirmed explicit edges before writing any cards', async () => {
+  const tenant = await createTenant(dbHandle)
+  const wiki = new WikiService({ dbHandle, jobs: new DbJobQueue(dbHandle) })
+  const source = await seedCard(tenant, { title: '知识与练习', bodyMarkdown: sourceBody })
+  const preview = await wiki.previewSplit(tenant, source, {})
+  const edges = [{ fromTempKey: 'part-1', toTempKey: 'part-2', relationType: 'supplement' as const, reason: ` ${INLINE_WIKI_LINK_REASON} ` }]
+  await expect(wiki.splitCard(tenant, source, { cards: preview.draftCards, edges }, preview.revision)).rejects.toMatchObject({
+    code: 'VALIDATION_FAILED', httpStatus: 400, message: `Wiki split edge reason is reserved: ${INLINE_WIKI_LINK_REASON}`,
+  })
+  expect(await wiki.listCards(tenant, {})).toMatchObject([{ id: source }])
+})
+
 it.each([false, true])('skips split auto-quiz when the preference is off or the handler is absent (%s)', async (hasHandler) => {
   const tenant = await createTenant(dbHandle)
   const jobs = new DbJobQueue(dbHandle)
@@ -207,13 +356,13 @@ it('accepts model drafts linked to the candidate whitelist and falls back for in
       provider: 'test', baseUrl: 'https://example.invalid', encryptedSecret: 'fixture',
     })
   })
-  const makeResult = (cardId: CardId, secondKey = 'draft-2') => ({
+  const makeResult = (cardId: CardId, secondKey = 'draft-2', reason = '可结合使用') => ({
     text: JSON.stringify({
       draftCards: [
         { tempKey: 'draft-1', title: '回忆练习', summary: longSummary, bodyMarkdown: `先回忆，再[阅读](wiki://${cardId})。` },
         { tempKey: secondKey, title: '间隔复习', summary: longSummary, bodyMarkdown: '分散复习时间。' },
       ],
-      suggestedEdges: [{ fromTempKey: 'draft-1', toTempKey: 'draft-2', relationType: 'supplement', reason: '可结合使用' }],
+      suggestedEdges: [{ fromTempKey: 'draft-1', toTempKey: 'draft-2', relationType: 'supplement', reason }],
     }), modelId: 'fixture', provider: 'test', tokensUsed: 0, isFaux: false,
   })
   const runSubLoop = vi.fn(async (_params: SubLoopTaskParams) => makeResult(related))
@@ -226,8 +375,8 @@ it('accepts model drafts linked to the candidate whitelist and falls back for in
   expect(prompt).not.toContain('候选私有全文')
   expect(prompt).not.toContain(unowned)
 
-  runSubLoop.mockResolvedValueOnce(makeResult(unowned)).mockResolvedValueOnce(makeResult(related, 'draft-1'))
-  for (const _invalid of [1, 2]) {
+  for (const invalid of [makeResult(unowned), makeResult(related, 'draft-1'), makeResult(related, 'draft-2', INLINE_WIKI_LINK_REASON)]) {
+    runSubLoop.mockResolvedValueOnce(invalid)
     const fallback = await wiki.previewSplit(tenant, source, {})
     expect(fallback).toMatchObject({ isFaux: true, suggestedEdges: [] })
     expect(fallback.draftCards.map(card => card.title)).toEqual(['基础知识', '进阶练习'])

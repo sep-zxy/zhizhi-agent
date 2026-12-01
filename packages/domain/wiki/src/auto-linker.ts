@@ -10,6 +10,9 @@ import { users, wikiCards, wikiEdges, withTenant, type ZhizhiDatabase } from '@z
 import type { DbJobQueue } from '@zhizhi/jobs'
 import { scoreCardSimilarity } from './similarity.ts'
 import { parseWikiModelJson, WikiCardJobPayloadSchema, type WikiWorkerDeps } from './summary-worker.ts'
+import { extractFallbackSummary } from './summary-utils.ts'
+import { buildCardEmbeddingText, embedWikiText } from './wiki-embedding.ts'
+import { INLINE_WIKI_LINK_REASON } from './wiki-links.ts'
 import { insertWikiLog, ownedCard, readSubLoopModelRoute, type WikiTransaction } from './wiki-store.ts'
 import { parseWikiInput } from './wiki-validation.ts'
 
@@ -23,6 +26,8 @@ interface WikiLinkCandidate {
   readonly title: string
   readonly summary: string
 }
+
+type AutoLinkAttempt = { linkedCount: number } | { retryWithTitle: string }
 
 const ModelEdgesSchema = z.object({
   edges: z.array(z.object({
@@ -47,22 +52,30 @@ async function findWikiLinkCandidates(
 }
 
 export function registerAutoLinkJobHandler(jobs: DbJobQueue, deps: WikiWorkerDeps): () => void {
-  const { dbHandle, runSubLoop = runPiSubLoopTask } = deps
-  return jobs.registerHandler('card_auto_link', async (job, tenant) => {
-    const { cardId, versionNo } = parseWikiInput(WikiCardJobPayloadSchema, job.payload, 'Invalid Wiki auto-link job payload')
+  const { dbHandle, embeddingProvider, runSubLoop = runPiSubLoopTask } = deps
+  const linkCard = async (tenant: TenantContext, cardId: CardId, versionNo: number, expectedTitle?: string): Promise<AutoLinkAttempt> => {
     const snapshot = await withTenant(dbHandle, tenant, async (db) => {
       const modelRoute = await readSubLoopModelRoute(db, tenant)
       if (!modelRoute || modelRoute.provider === 'zhizhi-faux') return undefined
       const [source] = await db.select({
-        ...CandidateFields, embedding: wikiCards.embedding, createdAt: sql<string>`${wikiCards.createdAt}::text`,
-      }).from(wikiCards).where(and(ownedCard(tenant, cardId), eq(wikiCards.currentVersionNo, versionNo)))
-      if (!source) return undefined
-      const candidates = await findWikiLinkCandidates(db, tenant, source)
-      return candidates.length > 0 ? { source, candidates, modelRoute } : undefined
+        ...CandidateFields, bodyMarkdown: wikiCards.bodyMarkdown,
+        embedding: wikiCards.embedding, createdAt: sql<string>`${wikiCards.createdAt}::text`,
+      }).from(wikiCards).where(and(
+        ownedCard(tenant, cardId), eq(wikiCards.currentVersionNo, versionNo),
+        expectedTitle === undefined ? undefined : eq(wikiCards.title, expectedTitle),
+      ))
+      return source ? { source, modelRoute } : undefined
     })
     if (!snapshot) return { linkedCount: 0 }
 
-    const { source, candidates, modelRoute } = snapshot
+    const { source, modelRoute } = snapshot
+    let embedding = source.embedding
+    if (embedding === null && embeddingProvider?.isEnabled) {
+      const summary = source.summary || extractFallbackSummary(source.bodyMarkdown)
+      embedding = await embedWikiText(embeddingProvider, buildCardEmbeddingText(source.title, summary, source.bodyMarkdown))
+    }
+    const candidates = await withTenant(dbHandle, tenant, db => findWikiLinkCandidates(db, tenant, { ...source, embedding }))
+    if (candidates.length === 0) return { linkedCount: 0 }
     const prompt = {
       source: { cardId, title: source.title, summary: source.summary },
       candidates: candidates.map(({ cardId, title, summary }): WikiLinkCandidate => ({ cardId, title, summary })),
@@ -80,8 +93,7 @@ export function registerAutoLinkJobHandler(jobs: DbJobQueue, deps: WikiWorkerDep
     const output = ModelEdgesSchema.safeParse(parseWikiModelJson(response.text))
     if (!output.success) return { linkedCount: 0 }
     const allowed = new Map(candidates.map(candidate => [candidate.cardId, candidate]))
-    const edges = output.data.edges.filter(edge => allowed.has(edge.cardId))
-    if (edges.length === 0) return { linkedCount: 0 }
+    const edges = output.data.edges.filter(edge => allowed.has(edge.cardId) && edge.reason !== INLINE_WIKI_LINK_REASON)
 
     return withTenant(dbHandle, tenant, db => db.transaction(async (tx: WikiTransaction) => {
       await tx.select({ id: users.id }).from(users).where(eq(users.id, tenant.userId)).for('no key update')
@@ -89,11 +101,15 @@ export function registerAutoLinkJobHandler(jobs: DbJobQueue, deps: WikiWorkerDep
         eq(wikiCards.userId, tenant.userId), inArray(wikiCards.id, [cardId, ...edges.map(edge => edge.cardId)]),
       )).orderBy(asc(wikiCards.id)).for('update')
       const current = new Map(rows.map(card => [card.id, card]))
+      const currentSource = current.get(cardId)
+      if (currentSource?.versionNo !== source.versionNo || currentSource.title !== source.title) return { linkedCount: 0 }
+      if (currentSource.summary !== source.summary) return { retryWithTitle: source.title }
+      if (edges.length === 0) return { linkedCount: 0 }
+
       const matches = (id: CardId, previous: { title: string; summary: string; versionNo: number }): boolean => {
         const card = current.get(id)
         return card?.versionNo === previous.versionNo && card.title === previous.title && card.summary === previous.summary
       }
-      if (!matches(cardId, source)) return { linkedCount: 0 }
 
       const existing = await tx.select({ cardId: wikiEdges.toCardId, type: wikiEdges.relationType }).from(wikiEdges).where(and(
         eq(wikiEdges.userId, tenant.userId), eq(wikiEdges.fromCardId, cardId),
@@ -115,5 +131,13 @@ export function registerAutoLinkJobHandler(jobs: DbJobQueue, deps: WikiWorkerDep
       }
       return { linkedCount }
     }))
+  }
+
+  return jobs.registerHandler('card_auto_link', async (job, tenant) => {
+    const { cardId, versionNo } = parseWikiInput(WikiCardJobPayloadSchema, job.payload, 'Invalid Wiki auto-link job payload')
+    const first = await linkCard(tenant, cardId, versionNo)
+    if ('linkedCount' in first) return first
+    const second = await linkCard(tenant, cardId, versionNo, first.retryWithTitle)
+    return 'linkedCount' in second ? second : { linkedCount: 0 }
   })
 }

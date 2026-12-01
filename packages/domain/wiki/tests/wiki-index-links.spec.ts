@@ -38,7 +38,7 @@ describe('Wiki 摘要、正文长度和双链', () => {
     const card = await service.createCard(tenant, { title: '长卡', bodyMarkdown: long })
     expect(card).toMatchObject({ summary: `${'字'.repeat(80)}...`, needsSplit: true })
     await expect.poll(() => jobs.listByTenant(tenant)).toMatchObject([
-      { jobType: 'card_auto_summary', payload: { cardId: card.id, versionNo: 1, summary: card.summary, expectedUpdatedAt: card.updatedAt } },
+      { jobType: 'card_auto_summary', payload: { cardId: card.id, versionNo: 1, summary: card.summary } },
     ])
     const withSummary = await service.createCard(tenant, { title: '手填卡', bodyMarkdown: '手填卡正文', summary: ' 简介 ' })
     expect(withSummary.summary).toBe('简介')
@@ -51,7 +51,7 @@ describe('Wiki 摘要、正文长度和双链', () => {
     expect(updated).toMatchObject({ summary: '新正文', needsSplit: false })
     await expect.poll(() => jobs.listByTenant(tenant)).toContainEqual(expect.objectContaining({
       jobType: 'card_auto_summary',
-      payload: { cardId: withSummary.id, versionNo: updated.currentVersionNo, summary: '新正文', expectedUpdatedAt: updated.updatedAt },
+      payload: { cardId: withSummary.id, versionNo: updated.currentVersionNo, summary: '新正文' },
     }))
 
     const ids = { targetCardId: card.id, sourceCardId: withSummary.id }

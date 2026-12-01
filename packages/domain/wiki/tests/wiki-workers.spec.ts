@@ -2,12 +2,13 @@ import { and, eq } from 'drizzle-orm'
 import { afterAll, beforeAll, expect, it, vi } from 'vitest'
 import type { SubLoopTaskParams } from '@zhizhi/agent-runtime'
 import { mintCardId, type CardId } from '@zhizhi/brand'
-import { DisabledEmbeddingProvider } from '@zhizhi/cap-embedding'
+import { DisabledEmbeddingProvider, type EmbeddingProvider } from '@zhizhi/cap-embedding'
 import { WIKI_EMBEDDING_DIMENSIONS, type TenantContext } from '@zhizhi/contracts'
 import { createDatabase, userApiKeys, wikiCards, wikiLogs, withTenant, type DatabaseHandle } from '@zhizhi/db'
 import { DbJobQueue } from '@zhizhi/jobs'
 import { registerAutoLinkJobHandler, registerSummaryJobHandler, WikiService } from '../src/index.ts'
 import { extractFallbackSummary } from '../src/summary-utils.ts'
+import { INLINE_WIKI_LINK_REASON } from '../src/wiki-links.ts'
 import { createTenant, readEdges, seedEdge } from './fixtures.ts'
 
 let dbHandle: DatabaseHandle
@@ -48,7 +49,7 @@ async function seedCard(tenant: TenantContext, title: string, embedding: number[
   await withTenant(dbHandle, tenant, async (db) => {
     await db.insert(wikiCards).values({ id: cardId, userId: tenant.userId, title, bodyMarkdown, summary: fallback, updatedAt, embedding })
   })
-  return { cardId, versionNo: 1, summary: fallback, expectedUpdatedAt: updatedAt.toISOString() }
+  return { cardId, versionNo: 1, summary: fallback }
 }
 
 function readSummary(tenant: TenantContext, cardId: CardId) {
@@ -92,30 +93,98 @@ it('preserves a hand-written summary before or during an asynchronous summary jo
   const tenant = await createTenant(dbHandle)
   await enableModel(tenant)
   const jobs = new DbJobQueue(dbHandle)
+  const wiki = new WikiService({ dbHandle, jobs, embeddingProvider: disabledEmbedding })
   const alreadyEdited = await seedCard(tenant, '人工确认')
   const beingEdited = await seedCard(tenant, '请求发出后编辑')
-  await withTenant(dbHandle, tenant, async (db) => {
-    await db.update(wikiCards).set({ summary: fallback, updatedAt: new Date() })
-      .where(and(eq(wikiCards.userId, tenant.userId), eq(wikiCards.id, alreadyEdited.cardId)))
-  })
-  const manual = '由用户填写的简介'
+  await jobs.enqueue(tenant, { jobType: 'card_auto_summary', payload: alreadyEdited })
+  await wiki.updateCard(tenant, alreadyEdited.cardId, { summary: fallback })
   const runSubLoop = vi.fn(async () => {
-    await withTenant(dbHandle, tenant, async (db) => {
-      await db.update(wikiCards).set({ summary: manual, updatedAt: new Date() })
-        .where(and(eq(wikiCards.userId, tenant.userId), eq(wikiCards.id, beingEdited.cardId)))
-    })
+    await wiki.updateCard(tenant, beingEdited.cardId, { summary: fallback })
     return result({ summary: polished })
   })
   registerSummaryJobHandler(jobs, { dbHandle, runSubLoop, embeddingProvider: disabledEmbedding })
+  expect(await jobs.runNextForTenant(tenant)).toMatchObject({ status: 'succeeded', result: { updated: false } })
+  expect(runSubLoop).not.toHaveBeenCalled()
+  await jobs.enqueue(tenant, { jobType: 'card_auto_summary', payload: beingEdited })
+  expect(await jobs.runNextForTenant(tenant)).toMatchObject({ status: 'succeeded', result: { updated: false } })
 
   for (const card of [alreadyEdited, beingEdited]) {
-    await jobs.enqueue(tenant, { jobType: 'card_auto_summary', payload: card })
-    expect(await jobs.runNextForTenant(tenant)).toMatchObject({ status: 'succeeded', result: { updated: false } })
-    expect(await readLogs(tenant, card.cardId)).toEqual([])
+    expect(await readLogs(tenant, card.cardId)).toEqual([{ action: 'card_updated' }])
+    expect(await readSummary(tenant, card.cardId)).toEqual([{ summary: fallback, versionNo: 1 }])
   }
   expect(runSubLoop).toHaveBeenCalledTimes(1)
-  expect(await readSummary(tenant, alreadyEdited.cardId)).toEqual([{ summary: fallback, versionNo: 1 }])
-  expect(await readSummary(tenant, beingEdited.cardId)).toEqual([{ summary: manual, versionNo: 1 }])
+})
+
+it('keeps queued summary polishing eligible when only the note changes before or during the model call', async () => {
+  const tenant = await createTenant(dbHandle)
+  await enableModel(tenant)
+  const jobs = new DbJobQueue(dbHandle)
+  const wiki = new WikiService({ dbHandle, jobs, embeddingProvider: disabledEmbedding })
+  const card = await seedCard(tenant, '个人笔记和摘要')
+  const runSubLoop = vi.fn(async () => {
+    await wiki.updateCard(tenant, card.cardId, { personalNote: '模型运行期间的笔记' })
+    return result({ summary: polished })
+  })
+  registerSummaryJobHandler(jobs, { dbHandle, runSubLoop, embeddingProvider: disabledEmbedding })
+  await jobs.enqueue(tenant, { jobType: 'card_auto_summary', payload: card })
+  await wiki.updateCard(tenant, card.cardId, { personalNote: '已入队、模型运行前的笔记' })
+
+  expect(await jobs.runNextForTenant(tenant)).toMatchObject({ status: 'succeeded', result: { updated: true } })
+  expect(await wiki.getCard(tenant, card.cardId)).toMatchObject({
+    summary: polished, personalNote: '模型运行期间的笔记', currentVersionNo: 1,
+  })
+  expect(runSubLoop).toHaveBeenCalledTimes(1)
+})
+
+it.each(['title', 'restored-body'] as const)('rejects an in-flight summary after a %s edit changes the version', async (edit) => {
+  const tenant = await createTenant(dbHandle)
+  await enableModel(tenant)
+  const jobs = new DbJobQueue(dbHandle)
+  const wiki = new WikiService({ dbHandle, jobs, embeddingProvider: disabledEmbedding })
+  const card = await wiki.createCard(tenant, { title: '初稿', bodyMarkdown })
+  const runSubLoop = vi.fn(async () => {
+    if (edit === 'title') {
+      await wiki.updateCard(tenant, card.id, { title: '新标题' })
+    } else {
+      await wiki.updateCard(tenant, card.id, { bodyMarkdown: '用户重写后的正文。' })
+      await wiki.rollbackCard(tenant, card.id, { targetVersionNo: 1 })
+    }
+    return result({ summary: polished })
+  })
+  registerSummaryJobHandler(jobs, { dbHandle, runSubLoop, embeddingProvider: disabledEmbedding })
+  await jobs.enqueue(tenant, { jobType: 'card_auto_summary', payload: { cardId: card.id, versionNo: 1, summary: fallback } })
+
+  expect(await jobs.runNextForTenant(tenant)).toMatchObject({ status: 'succeeded', result: { updated: false } })
+  expect(await wiki.getCard(tenant, card.id)).toMatchObject({ bodyMarkdown, summary: fallback })
+  expect(runSubLoop).toHaveBeenCalledTimes(1)
+})
+
+it('preserves a same-value manual summary when the original background job enqueues later', async () => {
+  const tenant = await createTenant(dbHandle)
+  await enableModel(tenant)
+  const jobs = new DbJobQueue(dbHandle)
+  const wiki = new WikiService({ dbHandle, jobs, embeddingProvider: disabledEmbedding })
+  const runSubLoop = vi.fn(async () => result({ summary: polished }))
+  registerSummaryJobHandler(jobs, { dbHandle, runSubLoop, embeddingProvider: disabledEmbedding })
+  let releaseEnqueue = () => {}
+  const enqueueGate = new Promise<void>((resolve) => { releaseEnqueue = resolve })
+  const enqueue = jobs.enqueue.bind(jobs)
+  const delayedEnqueue = vi.spyOn(jobs, 'enqueue').mockImplementation(async (owner, input) => {
+    await enqueueGate
+    return enqueue(owner, input)
+  })
+  const card = await wiki.createCard(tenant, { title: '后台投递晚于人工编辑', bodyMarkdown })
+  try {
+    expect(delayedEnqueue).toHaveBeenCalledTimes(1)
+    await wiki.updateCard(tenant, card.id, { summary: fallback })
+    expect(await jobs.listByTenant(tenant)).toEqual([])
+  } finally {
+    releaseEnqueue()
+  }
+  await vi.waitFor(async () => expect(await jobs.listByTenant(tenant)).toHaveLength(1))
+  expect(await jobs.runNextForTenant(tenant)).toMatchObject({ status: 'succeeded', result: { updated: false } })
+  expect(await wiki.getCard(tenant, card.id)).toMatchObject({ summary: fallback, currentVersionNo: 1 })
+  expect(runSubLoop).not.toHaveBeenCalled()
 })
 
 it('queues summary polishing from WikiService only for a card saved with the fallback', async () => {
@@ -131,7 +200,7 @@ it('queues summary polishing from WikiService only for a card saved with the fal
   expect(autoCard.summary).toBe(fallback)
   await vi.waitFor(async () => {
     expect(await jobs.listByTenant(tenant)).toMatchObject([{
-      jobType: 'card_auto_summary', payload: { cardId: autoCard.id, summary: fallback, expectedUpdatedAt: autoCard.updatedAt },
+      jobType: 'card_auto_summary', payload: { cardId: autoCard.id, summary: fallback, versionNo: autoCard.currentVersionNo },
     }])
   })
   expect(await jobs.runNextForTenant(tenant)).toMatchObject({ status: 'succeeded', result: { updated: true } })
@@ -158,9 +227,12 @@ it('links only the five closest mid-range owned candidates and keeps manually cr
   const newer = await seedCard(tenant, '后续尝试', vector(0.8))
   await seedEdge(dbHandle, tenant, source.cardId, existing.cardId, 'contrast')
   const runSubLoop = vi.fn(async (_params: SubLoopTaskParams) => result({
-    edges: [related, related, existing, tooSimilar, unrelated, overflow, unowned, source, newer].map(({ cardId }) => ({
-      cardId, relationType: 'contrast', reason: '二者提供不同的方法。',
-    })),
+    edges: [
+      ...[related, related, existing, tooSimilar, unrelated, overflow, unowned, source, newer].map(({ cardId }) => ({
+        cardId, relationType: 'contrast', reason: '二者提供不同的方法。',
+      })),
+      { cardId: related.cardId, relationType: 'supplement', reason: ` ${INLINE_WIKI_LINK_REASON} ` },
+    ],
   }))
   registerAutoLinkJobHandler(jobs, { dbHandle, runSubLoop })
   await jobs.enqueue(tenant, { jobType: 'card_auto_link', payload: source })
@@ -184,6 +256,108 @@ it('links only the five closest mid-range owned candidates and keeps manually cr
   ]))
   expect(await readEdges(dbHandle, tenant, [source.cardId])).toHaveLength(2)
   expect(await readLogs(tenant, source.cardId)).toEqual([{ action: 'card_auto_linked' }])
+})
+
+it('still finds the 0.74 candidate while the updated summary is waiting for its vector to be stored', async () => {
+  const tenant = await createTenant(dbHandle)
+  await enableModel(tenant)
+  const jobs = new DbJobQueue(dbHandle)
+  const related = await seedCard(tenant, '材料准备', vector(0.74))
+  const source = await seedCard(tenant, '读书实验', vector(0))
+  let releaseRefresh = () => {}
+  const refreshGate = new Promise<void>((resolve) => { releaseRefresh = resolve })
+  const refresh = vi.fn(async () => {
+    await refreshGate
+    return [vector(1)]
+  })
+  const embedForLink = vi.fn(async (_texts: readonly string[]) => [vector(1)])
+  const provider: EmbeddingProvider = {
+    dimensions: WIKI_EMBEDDING_DIMENSIONS, modelId: 'fixture', providerId: 'fixture', isEnabled: true, embed: refresh,
+  }
+  const runSubLoop = vi.fn(async (_params: SubLoopTaskParams) => result({
+    edges: [{ cardId: related.cardId, relationType: 'supplement', reason: '补充准备方式。' }],
+  }))
+  registerSummaryJobHandler(jobs, { dbHandle, embeddingProvider: provider, runSubLoop: async () => result({ summary: polished }) })
+  registerAutoLinkJobHandler(jobs, { dbHandle, embeddingProvider: { ...provider, embed: embedForLink }, runSubLoop })
+  await jobs.enqueue(tenant, { jobType: 'card_auto_summary', payload: source })
+  const summaryJob = jobs.runNextForTenant(tenant)
+  try {
+    await vi.waitFor(() => expect(refresh).toHaveBeenCalledTimes(1))
+    const card = await withTenant(dbHandle, tenant, db => db.select({ embedding: wikiCards.embedding, summary: wikiCards.summary })
+      .from(wikiCards).where(and(eq(wikiCards.userId, tenant.userId), eq(wikiCards.id, source.cardId))))
+    expect(card).toEqual([{ summary: polished, embedding: null }])
+    await jobs.enqueue(tenant, { jobType: 'card_auto_link', payload: source })
+    expect(await jobs.runNextForTenant(tenant)).toMatchObject({ status: 'succeeded', result: { linkedCount: 1 } })
+    expect(embedForLink).toHaveBeenCalledExactlyOnceWith([`标题：读书实验\n简介：${polished}\n\n${bodyMarkdown}`])
+    expect(runSubLoop.mock.calls[0]?.[0].userPrompt).toContain(related.cardId)
+    expect(await readEdges(dbHandle, tenant, [source.cardId])).toMatchObject([{ toCardId: related.cardId }])
+  } finally {
+    releaseRefresh()
+    await summaryJob
+  }
+  expect(await summaryJob).toMatchObject({ status: 'succeeded', result: { updated: true } })
+})
+
+it('rechecks candidates when summary polishing commits during the auto-link model call', async () => {
+  const tenant = await createTenant(dbHandle)
+  await enableModel(tenant)
+  const jobs = new DbJobQueue(dbHandle)
+  const oldCandidate = await seedCard(tenant, '准备材料', vector(0.74))
+  const newCandidate = await seedCard(tenant, '主动回忆', [0, 0, ...vector(0.74).slice(0, -2)])
+  const source = await seedCard(tenant, '读书计划', vector(1))
+  const embeddingProvider: EmbeddingProvider = {
+    dimensions: WIKI_EMBEDDING_DIMENSIONS, modelId: 'fixture', providerId: 'fixture', isEnabled: true,
+    embed: async () => [[0, 0, ...vector(1).slice(0, -2)]],
+  }
+  let releaseModel = () => {}
+  const modelGate = new Promise<void>((resolve) => { releaseModel = resolve })
+  const runSubLoop = vi.fn(async (_params: SubLoopTaskParams) => result({
+    edges: [{ cardId: newCandidate.cardId, relationType: 'supplement', reason: '补充回忆练习。' }],
+  })).mockImplementationOnce(async () => {
+    await modelGate
+    return result({ edges: [{ cardId: oldCandidate.cardId, relationType: 'supplement', reason: '补充准备方法。' }] })
+  })
+  registerSummaryJobHandler(jobs, { dbHandle, embeddingProvider, runSubLoop: async () => result({ summary: polished }) })
+  registerAutoLinkJobHandler(jobs, { dbHandle, embeddingProvider, runSubLoop })
+  const linkId = await jobs.enqueue(tenant, { jobType: 'card_auto_link', payload: source })
+  const linkJob = jobs.runNextForTenant(tenant, linkId)
+  try {
+    await vi.waitFor(() => expect(runSubLoop).toHaveBeenCalledTimes(1))
+    expect(runSubLoop.mock.calls[0]?.[0].userPrompt).toContain(oldCandidate.cardId)
+    const summaryId = await jobs.enqueue(tenant, { jobType: 'card_auto_summary', payload: source })
+    expect(await jobs.runNextForTenant(tenant, summaryId)).toMatchObject({ status: 'succeeded', result: { updated: true } })
+    expect(await readSummary(tenant, source.cardId)).toEqual([{ summary: polished, versionNo: 1 }])
+  } finally {
+    releaseModel()
+    await linkJob
+  }
+
+  expect(await linkJob).toMatchObject({ status: 'succeeded', result: { linkedCount: 1 } })
+  expect(runSubLoop).toHaveBeenCalledTimes(2)
+  expect(runSubLoop.mock.calls[1]?.[0].userPrompt).toContain(polished)
+  expect(runSubLoop.mock.calls[1]?.[0].userPrompt).toContain(newCandidate.cardId)
+  expect(runSubLoop.mock.calls[1]?.[0].userPrompt).not.toContain(oldCandidate.cardId)
+  expect(await readEdges(dbHandle, tenant, [source.cardId])).toMatchObject([{ toCardId: newCandidate.cardId }])
+})
+
+it('drops an in-flight auto-link result when a source edit bumps the body version', async () => {
+  const tenant = await createTenant(dbHandle)
+  await enableModel(tenant)
+  const jobs = new DbJobQueue(dbHandle)
+  const wiki = new WikiService({ dbHandle, jobs, embeddingProvider: disabledEmbedding })
+  const related = await seedCard(tenant, '材料准备', vector(0.74))
+  const source = await seedCard(tenant, '读书计划', vector(1))
+  const runSubLoop = vi.fn(async () => {
+    const edited = await wiki.updateCard(tenant, source.cardId, { bodyMarkdown: '用户重写的读书计划。' })
+    expect(edited.currentVersionNo).toBe(2)
+    return result({ edges: [{ cardId: related.cardId, relationType: 'supplement', reason: '补充准备方式。' }] })
+  })
+  registerAutoLinkJobHandler(jobs, { dbHandle, runSubLoop })
+  const linkId = await jobs.enqueue(tenant, { jobType: 'card_auto_link', payload: source })
+
+  expect(await jobs.runNextForTenant(tenant, linkId)).toMatchObject({ status: 'succeeded', result: { linkedCount: 0 } })
+  expect(runSubLoop).toHaveBeenCalledTimes(1)
+  expect(await readEdges(dbHandle, tenant, [source.cardId])).toEqual([])
 })
 
 it('skips a stale auto-link job or a candidate whose content changed while the model was running', async () => {

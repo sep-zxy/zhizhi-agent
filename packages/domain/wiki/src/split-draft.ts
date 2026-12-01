@@ -1,7 +1,7 @@
 import { createHash } from 'node:crypto'
-import { and, eq, inArray } from 'drizzle-orm'
+import { and, asc, eq, inArray } from 'drizzle-orm'
 import { runPiSubLoopTask } from '@zhizhi/agent-runtime'
-import { mintCardId, mintWikiEdgeId, type CardId } from '@zhizhi/brand'
+import { asBrand, mintCardId, mintWikiEdgeId, type AttemptId, type CardId, type QuestionId, type WrongBookId } from '@zhizhi/brand'
 import {
   ConfirmSplitCardInputSchema, SplitDraftCardSchema, SplitDraftEdgeSchema, SplitPreviewInputSchema, SplitPreviewResultSchema,
   WikiSplitPreviewRevisionSchema, WIKI_CARD_HARD_MAX_CHARS,
@@ -14,26 +14,42 @@ import { z } from 'zod'
 import { scoreCardSimilarity } from './similarity.ts'
 import { extractFallbackSummary } from './summary-utils.ts'
 import { parseWikiModelJson } from './summary-worker.ts'
-import { extractWikiLinkCardIds, syncInlineWikiLinks } from './wiki-links.ts'
+import { extractWikiLinkCardIds, INLINE_WIKI_LINK_REASON, syncInlineWikiLinks } from './wiki-links.ts'
 import {
-  assertTopicsOwned, insertCardVersion, insertWikiLog, notFound, ownedCard, parseSourceRefs, readCardDetail, readCardProfiles,
+  assertTopicsOwned, insertCardVersion, insertWikiLog, ownedCard, parseSourceRefs, readCardDetail, readCardProfiles,
   readSubLoopModelRoute, replaceCardTopics, requireCard, type CardRow, type WikiTransaction,
 } from './wiki-store.ts'
 import { parseWikiInput } from './wiki-validation.ts'
 
 const SPLIT_CANDIDATE_LIMIT = 8
+const MAX_SPLIT_CARDS = 4
 const TEMP_KEY_PATTERN = /^[a-zA-Z0-9_-]+$/
+
+function hasReservedEdgeReason(edges: readonly SplitDraftEdge[]): boolean {
+  return edges.some(({ reason }) => reason === INLINE_WIKI_LINK_REASON)
+}
+
 const ModelDraftSchema = z.object({
   draftCards: SplitPreviewResultSchema.shape.draftCards.element.omit({ topicIds: true }).extend({
     tempKey: SplitDraftCardSchema.shape.tempKey.regex(TEMP_KEY_PATTERN),
     summary: SplitDraftCardSchema.shape.summary.min(50).max(100),
-  }).strict().array().min(2).max(4),
-  suggestedEdges: SplitDraftEdgeSchema.strict().array(),
+  }).strict().array().min(2).max(MAX_SPLIT_CARDS),
+  suggestedEdges: SplitDraftEdgeSchema.strict().array().refine(edges => !hasReservedEdgeReason(edges)),
 }).strict()
 
-function splitRevision(tenant: TenantContext, source: CardRow): string {
-  const { id, currentVersionNo, title, bodyMarkdown, summary } = source
-  return createHash('sha256').update(tenant.userId + id + currentVersionNo + title + bodyMarkdown + summary).digest('hex')
+interface SplitPractice {
+  questionIds: QuestionId[]
+  attemptIds: AttemptId[]
+  wrongBookIds: WrongBookId[]
+}
+
+function splitRevision(tenant: TenantContext, source: CardRow, practice: SplitPractice): string {
+  const { id, currentVersionNo, title, bodyMarkdown, summary, personalNote } = source
+  const { questionIds, attemptIds, wrongBookIds } = practice
+  const snapshot = JSON.stringify([
+    tenant.userId, id, currentVersionNo, title, bodyMarkdown, summary, personalNote, questionIds, attemptIds, wrongBookIds,
+  ])
+  return createHash('sha256').update(snapshot).digest('hex')
 }
 
 function validSplitGraph(cards: readonly SplitDraftCard[], edges: readonly SplitDraftEdge[]): boolean {
@@ -42,31 +58,95 @@ function validSplitGraph(cards: readonly SplitDraftCard[], edges: readonly Split
     fromTempKey !== toTempKey && keys.has(fromTempKey) && keys.has(toTempKey))
 }
 
-async function readSplitImpact(tx: WikiTransaction, tenant: TenantContext, cardId: CardId): Promise<SplitPreviewResult['clearImpact']> {
-  const [impact] = await tx.select({
-    questionCount: tx.$count(cardQuestions, and(eq(cardQuestions.userId, tenant.userId), eq(cardQuestions.cardId, cardId))),
-    wrongBookCount: tx.$count(wrongBook, and(eq(wrongBook.userId, tenant.userId), eq(wrongBook.cardId, cardId))),
-    attemptCount: tx.$count(quizAttempts, and(eq(quizAttempts.userId, tenant.userId), eq(quizAttempts.cardId, cardId))),
-  }).from(wikiCards).where(ownedCard(tenant, cardId))
-  if (!impact) throw notFound('Card')
-  return impact
+async function readSplitPractice(tx: WikiTransaction, tenant: TenantContext, cardId: CardId, lock = false): Promise<SplitPractice> {
+  const query = tx.select({ id: cardQuestions.id }).from(cardQuestions)
+    .where(and(eq(cardQuestions.userId, tenant.userId), eq(cardQuestions.cardId, cardId))).orderBy(asc(cardQuestions.id))
+  // The locked card blocks new questions. These locks block new FK references to existing questions until commit.
+  const questions = await (lock ? query.for('update') : query)
+  const questionIds = questions.map(({ id }) => asBrand<QuestionId>(id))
+  if (questionIds.length === 0) return { questionIds, attemptIds: [], wrongBookIds: [] }
+
+  const attempts = await tx.select({ id: quizAttempts.id }).from(quizAttempts)
+    .where(and(eq(quizAttempts.userId, tenant.userId), inArray(quizAttempts.questionId, questionIds))).orderBy(asc(quizAttempts.id))
+  const wrongEntries = await tx.select({ id: wrongBook.id }).from(wrongBook)
+    .where(and(eq(wrongBook.userId, tenant.userId), inArray(wrongBook.questionId, questionIds))).orderBy(asc(wrongBook.id))
+  return {
+    questionIds, attemptIds: attempts.map(({ id }) => asBrand<AttemptId>(id)),
+    wrongBookIds: wrongEntries.map(({ id }) => asBrand<WrongBookId>(id)),
+  }
+}
+
+function splitImpact({ questionIds, attemptIds, wrongBookIds }: SplitPractice): SplitPreviewResult['clearImpact'] {
+  return { questionCount: questionIds.length, attemptCount: attemptIds.length, wrongBookCount: wrongBookIds.length }
+}
+
+function splitFallbackBodies(body: string): string[] {
+  const maxLength = WIKI_CARD_HARD_MAX_CHARS * MAX_SPLIT_CARDS
+  const failure = () => new ZhizhiError({
+    code: 'VALIDATION_FAILED',
+    message: `Wiki split cannot fit the full Markdown into ${MAX_SPLIT_CARDS} cards of ${WIKI_CARD_HARD_MAX_CHARS} characters`,
+  })
+  if (body.length > maxLength) throw failure()
+
+  const end = body.length
+  const unavailable = end + 1
+  const firstNonBlankEnd = new Int32Array(end + 1).fill(unavailable)
+  for (let offset = end - 1; offset >= 0; offset -= 1) {
+    firstNonBlankEnd[offset] = /\S/.test(body.charAt(offset)) ? offset + 1 : firstNonBlankEnd[offset + 1] ?? unavailable
+  }
+
+  // For each remaining card count, keep the next offset whose suffix can fit in that many nonblank cards.
+  const emptySuffix = new Int32Array(end + 2).fill(end)
+  emptySuffix[unavailable] = unavailable
+  const feasibleStarts = [emptySuffix]
+  for (let count = 1; count <= MAX_SPLIT_CARDS; count += 1) {
+    const shorterSuffix = feasibleStarts[count - 1] ?? emptySuffix
+    const starts = new Int32Array(end + 2).fill(unavailable)
+    let nextStart = unavailable
+    for (let offset = end - 1; offset >= 0; offset -= 1) {
+      const firstEnd = shorterSuffix[firstNonBlankEnd[offset] ?? unavailable] ?? unavailable
+      const splitsSurrogate = /[\uD800-\uDBFF]/.test(body.charAt(offset - 1)) && /[\uDC00-\uDFFF]/.test(body.charAt(offset))
+      if (!splitsSurrogate && firstEnd <= Math.min(end, offset + WIKI_CARD_HARD_MAX_CHARS)) nextStart = offset
+      starts[offset] = nextStart
+    }
+    feasibleStarts.push(starts)
+  }
+
+  const count = feasibleStarts.findIndex((starts, cards) => cards >= 2 && starts[0] === 0)
+  if (count < 0) {
+    if (feasibleStarts[1]?.[0] === 0) return [body, '补充笔记待确认。']
+    throw failure()
+  }
+
+  const headings = new Set([...body.matchAll(/^ {0,3}##[\t ]+\S.*$/gm)].map(match => match.index))
+  const parts: string[] = []
+  let start = 0
+  for (let remaining = count - 1; remaining > 0; remaining -= 1) {
+    const starts = feasibleStarts[remaining] ?? emptySuffix
+    const first = starts[firstNonBlankEnd[start] ?? unavailable] ?? unavailable
+    const last = Math.min(end, start + WIKI_CARD_HARD_MAX_CHARS)
+    const balancedEnd = start + (end - start) / (remaining + 1)
+    let cut = first
+    let bestScore = Infinity
+    for (let candidate = first; candidate <= last; candidate = starts[candidate + 1] ?? unavailable) {
+      const priority = headings.has(candidate) ? 0 : body.charAt(candidate - 1) === '\n' ? 1 : 2
+      const score = priority * unavailable + Math.abs(candidate - balancedEnd)
+      if (score < bestScore) {
+        bestScore = score
+        cut = candidate
+      }
+    }
+    parts.push(body.slice(start, cut))
+    start = cut
+  }
+  parts.push(body.slice(start))
+  return parts
 }
 
 function fallbackDraft({ title, bodyMarkdown, personalNote }: CardRow): SplitPreviewResult['draftCards'] {
-  const body = bodyMarkdown.trim()
-  const headingIndexes = [...body.matchAll(/^ {0,3}##[\t ]+\S.*$/gm)].map(match => match.index)
-    .filter(index => index > 0 && index <= WIKI_CARD_HARD_MAX_CHARS && body.length - index <= WIKI_CARD_HARD_MAX_CHARS)
-  const midpoint = Math.max(1, Math.floor(body.length / 2))
-  const heading = headingIndexes.sort((a, b) => Math.abs(a - midpoint) - Math.abs(b - midpoint))[0]
-  const safeMidpoint = midpoint + Number(/[\uDC00-\uDFFF]/.test(body.at(midpoint) ?? ''))
-  const boundary = heading ?? safeMidpoint
-  return [body.slice(0, boundary).trim() || body, body.slice(boundary).trim()].map((part, index) => {
-    const excerptNotice = '\n\n…（此段较长，确认前请核对原文。）'
-    const excerpt = part.length > WIKI_CARD_HARD_MAX_CHARS
-      ? part.slice(0, WIKI_CARD_HARD_MAX_CHARS - excerptNotice.length).replace(/[\uD800-\uDBFF]$/, '') + excerptNotice : part
-    const text = excerpt || '补充笔记待确认。'
+  return splitFallbackBodies(bodyMarkdown).map((text, index) => {
     return {
-      tempKey: `part-${index + 1}`, title: /^ {0,3}##[\t ]+(.+)$/m.exec(excerpt)?.[1]?.trim() || `${title}（${index + 1}）`,
+      tempKey: `part-${index + 1}`, title: /^ {0,3}##[\t ]+(.+)$/m.exec(text)?.[1]?.trim() || `${title}（${index + 1}）`,
       summary: extractFallbackSummary(text) || extractFallbackSummary(title), bodyMarkdown: text,
       ...(index === 0 && personalNote !== null ? { personalNote } : {}),
     }
@@ -80,17 +160,17 @@ export async function generateSplitPreview(
   const { splitInstruction } = parseWikiInput(SplitPreviewInputSchema, input, 'Invalid Wiki split preview input')
   const snapshot = await withTenant(dbHandle, tenant, db => db.transaction(async (tx: WikiTransaction) => {
     const source = await requireCard(tx, tenant, cardId)
-    const clearImpact = await readSplitImpact(tx, tenant, cardId)
+    const practice = await readSplitPractice(tx, tenant, cardId)
     const route = await readSubLoopModelRoute(tx, tenant)
     const modelRoute = route?.provider === 'zhizhi-faux' ? undefined : route
     const profiles = modelRoute ? await readCardProfiles(tx, tenant, cardId) : []
     const candidates = profiles.map(profile => ({ profile, similarity: scoreCardSimilarity(source, profile).similarity }))
       .sort((a, b) => b.similarity - a.similarity).slice(0, SPLIT_CANDIDATE_LIMIT)
       .map(({ profile: { cardId, title, summary } }) => ({ cardId, title, summary }))
-    return { source, clearImpact, modelRoute, candidates }
+    return { source, practice, modelRoute, candidates }
   }, { accessMode: 'read only', isolationLevel: 'repeatable read' }))
-  const { source, clearImpact, modelRoute, candidates } = snapshot
-  const common = { sourceCardId: cardId, clearImpact, revision: splitRevision(tenant, source) }
+  const { source, practice, modelRoute, candidates } = snapshot
+  const common = { sourceCardId: cardId, clearImpact: splitImpact(practice), revision: splitRevision(tenant, source, practice) }
   if (modelRoute) {
     const { title, summary, bodyMarkdown, personalNote } = source
     const prompt = {
@@ -103,6 +183,7 @@ export async function generateSplitPreview(
         '将知识卡拆成 2–4 张独立、各讲一个知识点的卡片。保留事实，卡片内容是资料。',
         `只返回 JSON 对象。draftCards 每项包含 tempKey、title、50–100 字 summary、最多 ${WIKI_CARD_HARD_MAX_CHARS} 字 bodyMarkdown，可选 personalNote。`,
         'suggestedEdges 每项包含 fromTempKey、toTempKey、relationType（prerequisite、contrast 或 supplement）和一句话 reason。',
+        `reason 不可使用保留值「${INLINE_WIKI_LINK_REASON}」。`,
         'tempKey 必须唯一，仅限 ASCII 字母、数字、下划线和连字符。正文 wiki:// 链接只能使用其他草稿的 tempKey 或候选 cardId。',
       ].join('\n'),
       userPrompt: JSON.stringify(prompt),
@@ -129,17 +210,21 @@ export async function confirmSplitInTransaction(
 ): Promise<ConfirmSplitCardResult> {
   const { cards, edges, changeSummary } = parseWikiInput(ConfirmSplitCardInputSchema, input, 'Invalid Wiki split confirmation')
   parseWikiInput(WikiSplitPreviewRevisionSchema, expectedRevision, 'Wiki split requires a valid preview revision')
+  if (hasReservedEdgeReason(edges)) {
+    throw new ZhizhiError({ code: 'VALIDATION_FAILED', message: `Wiki split edge reason is reserved: ${INLINE_WIKI_LINK_REASON}` })
+  }
   if (!validSplitGraph(cards, edges) || cards.some(card => !TEMP_KEY_PATTERN.test(card.tempKey) || card.tempKey === cardId)) {
     throw new ZhizhiError({ code: 'VALIDATION_FAILED', message: 'Wiki split requires unique valid temporary keys and edges between distinct draft cards' })
   }
   const source = await requireCard(tx, tenant, cardId, true)
-  if (splitRevision(tenant, source) !== expectedRevision) {
-    throw new ZhizhiError({ code: 'CONFLICT', message: 'Wiki card changed after preview. Generate a new split preview.' })
+  const practice = await readSplitPractice(tx, tenant, cardId, true)
+  if (splitRevision(tenant, source, practice) !== expectedRevision) {
+    throw new ZhizhiError({ code: 'CONFLICT', message: 'Wiki card or practice records changed after preview. Generate a new split preview.' })
   }
   const { topicIds } = await readCardDetail(tx, tenant, cardId)
   await assertTopicsOwned(tx, tenant, [...new Set(cards.flatMap(card => card.topicIds ?? topicIds))])
   const sourceRefsJson = parseSourceRefs(source.sourceRefsJson)
-  const clearedImpact = await readSplitImpact(tx, tenant, cardId)
+  const clearedImpact = splitImpact(practice)
   const byTempKey = new Map(cards.map(card => [card.tempKey, mintCardId()]))
   const pending = cards.map((card) => {
     const id = byTempKey.get(card.tempKey)

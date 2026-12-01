@@ -45,6 +45,7 @@ import { generateMergeDraft, mergeSourceRefs } from './merge-draft.ts'
 import { migrateCardRelations } from './merge-relations.ts'
 import { confirmSplitInTransaction, generateSplitPreview } from './split-draft.ts'
 import { extractFallbackSummary } from './summary-utils.ts'
+import { mintManualSummaryLogId } from './summary-worker.ts'
 import { refreshCardEmbedding, refreshTopicEmbedding, type CardEmbeddingSnapshot } from './wiki-embedding.ts'
 import { syncInlineWikiLinks } from './wiki-links.ts'
 import {
@@ -96,7 +97,7 @@ export class WikiService {
       await insertWikiLog(tx, tenant, 'card_created', { type: 'card', id: cardId }, input.changeSummary ?? `创建「${input.title}」`)
       return readCardDetail(tx, tenant, cardId)
     })
-    this.afterNewCardCommit(tenant, { id: cardId, ...initial }, input.summary ? undefined : card.updatedAt)
+    this.afterNewCardCommit(tenant, { id: cardId, ...initial }, !input.summary)
     return card
   }
 
@@ -133,7 +134,10 @@ export class WikiService {
       }
       if (input.topicIds !== undefined) await replaceCardTopics(tx, tenant, cardId, input.topicIds)
       await syncInlineWikiLinks(tx, tenant, cardId, bodyMarkdown)
-      await insertWikiLog(tx, tenant, 'card_updated', { type: 'card', id: cardId }, input.changeSummary ?? `更新「${title}」`)
+      await insertWikiLog(
+        tx, tenant, 'card_updated', { type: 'card', id: cardId }, input.changeSummary ?? `更新「${title}」`,
+        input.summary ? mintManualSummaryLogId(currentVersionNo) : undefined,
+      )
       const card = await readCardDetail(tx, tenant, cardId)
       return {
         card, previousVersionNo: previous.currentVersionNo, bodyChanged, embeddingChanged,
@@ -142,7 +146,7 @@ export class WikiService {
     })
     if (embeddingChanged) void this.scheduleCardEmbedding(tenant, embeddingSnapshot)
     if (bodyChanged) {
-      if (!input.summary) this.scheduleSummaryJob(tenant, embeddingSnapshot, card.updatedAt)
+      if (!input.summary) this.scheduleSummaryJob(tenant, embeddingSnapshot)
       this.scheduleQuizJob(tenant, {
         jobType: 'card_diff_quiz', cardId, fromVersionNo: previousVersionNo, toVersionNo: card.currentVersionNo,
       })
@@ -253,7 +257,7 @@ export class WikiService {
       return { result, next: { id: targetCardId, ...next }, autoSummary: bodyChanged && !mergedSummary }
     })
     void this.scheduleCardEmbedding(tenant, next)
-    if (autoSummary) this.scheduleSummaryJob(tenant, next, result.card.updatedAt)
+    if (autoSummary) this.scheduleSummaryJob(tenant, next)
     return result
   }
 
@@ -361,11 +365,11 @@ export class WikiService {
     return withTenant(this.deps.dbHandle, tenant, db => db.transaction(fn, { accessMode: 'read only', isolationLevel: 'repeatable read' }))
   }
 
-  private afterNewCardCommit(tenant: TenantContext, card: CardEmbeddingSnapshot, autoSummaryUpdatedAt?: string): void {
+  private afterNewCardCommit(tenant: TenantContext, card: CardEmbeddingSnapshot, autoSummary = false): void {
     const embedding = this.scheduleCardEmbedding(tenant, card)
     const payload = { cardId: card.id, versionNo: card.currentVersionNo }
     this.scheduleQuizJob(tenant, { jobType: 'card_auto_quiz', ...payload })
-    if (autoSummaryUpdatedAt !== undefined) this.scheduleSummaryJob(tenant, card, autoSummaryUpdatedAt)
+    if (autoSummary) this.scheduleSummaryJob(tenant, card)
     if (this.deps.jobs.hasHandler('card_auto_link')) {
       void embedding.then(() => this.enqueueCardJob(tenant, 'card_auto_link', payload)).catch(() => {
         console.error('Could not enqueue Wiki auto-link job', { cardId: card.id })
@@ -385,9 +389,9 @@ export class WikiService {
     })
   }
 
-  private scheduleSummaryJob(tenant: TenantContext, card: CardEmbeddingSnapshot, expectedUpdatedAt: string): void {
+  private scheduleSummaryJob(tenant: TenantContext, card: CardEmbeddingSnapshot): void {
     void this.enqueueCardJob(tenant, 'card_auto_summary', {
-      cardId: card.id, versionNo: card.currentVersionNo, summary: card.summary, expectedUpdatedAt,
+      cardId: card.id, versionNo: card.currentVersionNo, summary: card.summary,
     }).catch(() => {
       console.error('Could not enqueue Wiki summary job', { cardId: card.id })
     })
@@ -395,7 +399,7 @@ export class WikiService {
 
   private async enqueueCardJob(
     tenant: TenantContext, jobType: 'card_auto_summary' | 'card_auto_link',
-    payload: { cardId: CardId; versionNo: number; summary?: string; expectedUpdatedAt?: string },
+    payload: { cardId: CardId; versionNo: number; summary?: string },
   ): Promise<void> {
     if (!this.deps.jobs.hasHandler(jobType)) return
     const { cardId, versionNo } = payload

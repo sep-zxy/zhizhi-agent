@@ -243,9 +243,10 @@ export async function insertWikiLog(
   action: WikiLogAction,
   target: { type: 'card'; id: CardId } | { type: 'topic'; id: TopicId },
   summary: string,
+  id = mintWikiLogId(),
 ): Promise<void> {
   await tx.insert(wikiLogs).values({
-    id: mintWikiLogId(), userId: tenant.userId, action, targetType: target.type, targetId: target.id, summary,
+    id, userId: tenant.userId, action, targetType: target.type, targetId: target.id, summary,
   })
 }
 
