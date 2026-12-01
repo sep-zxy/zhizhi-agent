@@ -131,7 +131,7 @@ describe('WikiService', () => {
     await expect(wiki.getCard(tenant, source.id)).rejects.toMatchObject({ code: 'NOT_FOUND' })
   })
 
-  it('fills missing source reference fields and keeps conflicting aliases available for separate sources', async () => {
+  it('fills partial references and preserves separate captures of the same URL', async () => {
     const tenant = await createTenant(dbHandle)
     const [target, source] = await createPair(tenant)
     const idOnly = { sourceId: mintSourceId(), title: '最先记录的标题', excerpt: '原摘录' }
@@ -151,7 +151,7 @@ describe('WikiService', () => {
       { sourceId: idOnly.sourceId, url: urlOnly.url, title: '同时匹配两个互相冲突的来源' },
       { sourceId: partialId.sourceId, url: partialUrl.url, title: '同时匹配两份可以合并的出处' },
       distinctUrl,
-      distinctId,
+      { ...distinctId, url: addedUrl, excerpt: '另一次采集的摘录' },
     ]
     const targetRefs = [idOnly, urlOnly, partialId, partialUrl]
     await wiki.updateCard(tenant, target.id, { sourceRefs: targetRefs })
@@ -161,8 +161,8 @@ describe('WikiService', () => {
       { ...idOnly, url: addedUrl },
       { ...urlOnly, sourceId: addedId, excerpt: '补齐的摘录' },
       { ...partialId, url: partialUrl.url, excerpt: partialUrl.excerpt },
+      { ...distinctId, url: addedUrl, title: '冲突编号', excerpt: '另一次采集的摘录' },
       distinctUrl,
-      distinctId,
     ]
     const preview = await wiki.previewMerge(tenant, mergeIds)
     expect(preview.draft.sourceRefs).toEqual(expectedRefs)

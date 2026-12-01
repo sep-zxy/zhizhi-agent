@@ -1,52 +1,38 @@
 import { type ModelRouteSpec, type runPiSubLoopTask } from '@zhizhi/agent-runtime'
+import type { SourceId } from '@zhizhi/brand'
 import { MergeDraftSchema, type MergeDraft, type WikiCardDetail, type WikiSourceRef } from '@zhizhi/contracts'
 
 const ModelDraftSchema = MergeDraftSchema.omit({ sourceRefs: true })
 
 export function mergeSourceRefs(refs: readonly WikiSourceRef[]): WikiSourceRef[] {
-  const merged: Array<WikiSourceRef | null> = []
-  const indexes = new Map<string, number>()
-  for (const ref of refs) {
-    const idKey = ref.sourceId === undefined ? undefined : `id:${ref.sourceId}`
-    const urlKey = ref.url === undefined ? undefined : `url:${ref.url}`
-    const keys = [idKey, urlKey].filter(key => key !== undefined)
-    if (keys.length === 0) keys.push(JSON.stringify([ref.title, ref.excerpt]))
-
-    const index = Math.min(...keys.map(key => indexes.get(key) ?? merged.length))
-    const existing = merged[index]
-    if (!existing) {
-      merged.push({ ...ref })
-      for (const key of keys) indexes.set(key, index)
-      continue
+  const urlById = new Map<SourceId, string>()
+  for (const { sourceId, url } of refs) {
+    if (sourceId !== undefined && url !== undefined && !urlById.has(sourceId)) {
+      urlById.set(sourceId, url)
     }
-
-    const otherIndex = Math.max(...keys.map(key => indexes.get(key) ?? index))
-    const other = otherIndex === index ? null : merged[otherIndex]
-    if (other && idKey !== undefined && urlKey !== undefined
-      && (existing.sourceId === undefined || existing.sourceId === ref.sourceId)
-      && (other.sourceId === undefined || other.sourceId === ref.sourceId)
-      && (existing.url === undefined || existing.url === ref.url)
-      && (other.url === undefined || other.url === ref.url)) {
-      existing.sourceId = ref.sourceId
-      existing.url = ref.url
-      existing.excerpt ??= other.excerpt ?? ref.excerpt
-      indexes.set(idKey, index)
-      indexes.set(urlKey, index)
-      merged[otherIndex] = null
-      continue
-    }
-
-    if (existing.sourceId === undefined && idKey !== undefined && !indexes.has(idKey)) {
-      existing.sourceId = ref.sourceId
-      indexes.set(idKey, index)
-    }
-    if (existing.url === undefined && urlKey !== undefined && !indexes.has(urlKey)) {
-      existing.url = ref.url
-      indexes.set(urlKey, index)
-    }
-    if (existing.excerpt === undefined && ref.excerpt !== undefined) existing.excerpt = ref.excerpt
   }
-  return merged.filter(ref => ref !== null)
+
+  // An address can identify a partial reference only when it belongs to one known capture.
+  const idByUrl = new Map<string, SourceId | null>()
+  for (const [id, url] of urlById) {
+    idByUrl.set(url, idByUrl.has(url) ? null : id)
+  }
+
+  const merged = new Map<string, WikiSourceRef>()
+  for (const ref of refs) {
+    const address = ref.url
+    const sourceId = ref.sourceId ?? (address === undefined ? undefined : idByUrl.get(address) ?? undefined)
+    const key = sourceId !== undefined ? `id:${sourceId}`
+      : address !== undefined ? `url:${address}` : JSON.stringify([ref.title, ref.excerpt])
+    const existing = merged.get(key)
+    if (existing === undefined) {
+      merged.set(key, { ...ref, ...(sourceId === undefined ? {} : { sourceId }) })
+    } else {
+      if (existing.url === undefined && address !== undefined) existing.url = address
+      if (existing.excerpt === undefined && ref.excerpt !== undefined) existing.excerpt = ref.excerpt
+    }
+  }
+  return [...merged.values()]
 }
 
 function parseModelDraft(text: string): Omit<MergeDraft, 'sourceRefs'> | undefined {
