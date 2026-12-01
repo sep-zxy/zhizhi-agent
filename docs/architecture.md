@@ -10,8 +10,9 @@
 | **L2 接入与多租户鉴权层** | `apps/server` | Hono HTTP + SSE 协议网关、JWT/PAT 鉴权中间件、`TenantContext(userId)` 注入 |
 | **L3-A Agent 主循环层** | `packages/agent/runtime` | 封装 `@earendil-works/pi-agent-core` + `@earendil-works/pi-ai`；按 UI 开关动态裁剪 Tool 白名单；桥接 SSE 与 `canvas_op` |
 | **L3-B 公共能力与插槽解析层** | `packages/capabilities/*` + `packages/ingest/*` | 公共能力（`@zhizhi/cap-mcp-client`、`cap-asr`、`cap-media-frames`）、可拆卸 `SourcePlugin` 注册表（含私有化进程内插件 `plugin-douyin`）、通用 `ingest-pipeline` 与 `StandardMarkdown` 强校验 |
+| **L3 Wiki 业务域** | `packages/domain/wiki`（`@zhizhi/domain-wiki`） | 知识卡、快照与回退、主题树、删除预检、两步合卡、变更日志和出题入队钩子。由 L2 的 16 个受保护 `/api/v1/wiki/*` 路由调用 |
 | **L4 基础设施与存储层** | `packages/infra/{db,storage,jobs}` | Drizzle ORM（PGlite 零 Docker / PostgreSQL 双驱动 + RLS 事务钩子）、LocalFs/S3 对象存储、基于 `async_jobs` 表的持久化队列 |
-| **共享契约层** | `packages/shared/{brand,errors,contracts}` | 品牌 ID、结构化 `ZhizhiError`、Zod Schema（零外部业务依赖，Host 与 Client 共用） |
+| **共享契约层** | `packages/shared/{brand,errors,contracts}` | 品牌 ID、结构化 `ZhizhiError` 和 Wiki 等跨端 Zod 契约（零外部业务依赖，Host 与 Client 共用） |
 
 ## 2. 核心设计铁律（ADR 摘要）
 
@@ -21,7 +22,7 @@
 4. **ADR-04 Git 剥离代码片段**：跨端采集器与子循环仅沉淀架构级抽象 Markdown，脱离原仓库代码快照。
 5. **ADR-05 统一问答入口 + 动态工具裁剪**：`kb_search` / `web_search` 常驻自主路由；`draft_wiki_card` 与各类 `quiz_generate_*` 工具由 UI 开关在每轮请求前硬裁剪。
 6. **ADR-06 预设情境多页 + 页内有限调整**：按功能分页固定情境骨架，页内卡片槽仅允许白名单预设卡片，支持 Pin 钉住防覆写，记忆表按 `user_id × page_scene` 持久化。
-7. **ADR-07 强绑定 1:N 题库 + 入库异步 2 选择题 + 改卡判重**：独立 `card_questions` 表挂靠多题；新卡保存立即返回并投递异步出题任务（认知理解 + 情境应用预测）；补卡先比对 Diff 与已有题覆盖度再增量出题。
+7. **ADR-07 强绑定 1:N 题库与异步出题接线**：独立 `card_questions` 表允许一张卡关联多道题。显式保存新卡或实际修改正文时，Wiki 服务在事务提交后检查对应处理器，并按规则投递 `card_auto_quiz` 或 `card_diff_quiz`。新卡还受用户的自动出题偏好控制。合卡在同一事务中迁移题目、作答和错题，留存迁移题的出题版本快照后删除旧卡。
 8. **ADR-08 独立错题页解耦 + 地图驱动雷达**：`wrong_book` 仅作客观记录并支持 `active / archived / deleted`；知识雷达显式依赖知识地图拓扑与掌握度推荐下一张待学卡。
 
 ## 3. 4 人并行开发切分
