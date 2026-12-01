@@ -1,7 +1,7 @@
 import { createHash } from 'node:crypto'
 import { and, desc, eq, sql } from 'drizzle-orm'
 import { z } from 'zod'
-import { runPiSubAgentLoop, runPiSubLoopTask, type LlmScene, type ModelRouteSpec } from '@zhizhi/agent-runtime'
+import { SubLoopRegistry, runPiSubLoopTask, type LlmScene, type ModelRouteSpec, type runPiSubAgentLoop } from '@zhizhi/agent-runtime'
 import { asBrand, mintDraftId, mintPluginId, mintTodoId, type PluginId, type SourceId, type UserId } from '@zhizhi/brand'
 import { DisabledAsrProvider, type AsrProvider, type TranscriptSegment } from '@zhizhi/cap-asr'
 import { FfmpegKeyframeExtractor, type KeyframeExtractor } from '@zhizhi/cap-media-frames'
@@ -28,7 +28,10 @@ import {
   type SourcePluginRegistry,
 } from '@zhizhi/plugin-sdk'
 import type { StorageProvider, StoredAsset } from '@zhizhi/storage'
-import { cleanAssetReferences, formatAssetMarkdown, formatSpeech, structureSource, type StructuredSource } from './structure.ts'
+import { INGEST_TO_CARDS, createIngestToCardsSpec, type IngestToCardsOutput } from './ingest-to-cards.ts'
+import { archiveSource, buildSourceSections, cleanAssetReferences, formatAssetMarkdown, formatSpeech, structureSource, summarizeSourceSections, type StructuredSource } from './structure.ts'
+
+export { createIngestToCardsSpec } from './ingest-to-cards.ts'
 
 const JobIngestInputSchema = z.object({
   sourceType: SourceTypeSchema,
@@ -62,6 +65,7 @@ export interface IngestPipelineDependencies {
   readonly asr?: AsrProvider
   readonly keyframes?: KeyframeExtractor
   readonly docParser?: DocumentParserProvider
+  readonly subLoops?: SubLoopRegistry
   readonly subLoopRunner?: typeof runPiSubLoopTask
   readonly subAgentRunner?: typeof runPiSubAgentLoop
   readonly defaultSubLoopModelRoute?: ModelRouteSpec
@@ -119,13 +123,14 @@ export class IngestPipelineService {
   private readonly asr: AsrProvider
   private readonly keyframes: KeyframeExtractor
   private readonly subLoopRunner: typeof runPiSubLoopTask
-  private readonly subAgentRunner: typeof runPiSubAgentLoop
+  private readonly subLoops: SubLoopRegistry
 
   constructor(private readonly deps: IngestPipelineDependencies) {
     this.asr = deps.asr ?? new DisabledAsrProvider()
     this.keyframes = deps.keyframes ?? new FfmpegKeyframeExtractor()
     this.subLoopRunner = deps.subLoopRunner ?? runPiSubLoopTask
-    this.subAgentRunner = deps.subAgentRunner ?? runPiSubAgentLoop
+    this.subLoops = deps.subLoops ?? new SubLoopRegistry()
+    if (deps.subLoops === undefined) this.subLoops.register(createIngestToCardsSpec(deps.dbHandle))
   }
 
   async run(params: RunIngestPipelineParams): Promise<IngestPipelineResult> {
@@ -232,18 +237,18 @@ export class IngestPipelineService {
     const speech = clean(formatSpeech(transcript, transcribedText, assets))
     const sourceText = [...new Set([bundle.rawBody.trim(), speech.trim()].filter(Boolean))].join('\n\n')
     const assetMarkdown = formatAssetMarkdown(assets.filter(asset => !sourceText.includes(asset.url)))
+    const archive = { bundle, sourceText, assetMarkdown, author: input.metadata?.['author'] }
+    const synthesize = plugin.needsSubLoop && disposition === 'wiki_card'
     const modelRoute = plugin.needsSubLoop ? await this.resolveSubLoopModelRoute(tenant) : undefined
-    const structured: StructuredSource = plugin.needsSubLoop ? await structureSource({
-      bundle, sourceText, speech, assetMarkdown,
-      author: input.metadata?.['author'],
-      withDrafts: disposition === 'wiki_card',
-      split: params.draftSplit === true || sourceText.length > 6_000,
-      ...(modelRoute !== undefined ? { modelRoute } : {}),
-      ...(onProgress !== undefined ? { onProgress } : {}),
-      ...abortOptions,
-      map: this.subLoopRunner,
-      reduce: this.subAgentRunner,
-    }) : { bodyMarkdown: [`# ${bundle.title}`, sourceText, assetMarkdown].filter(Boolean).join('\n\n'), drafts: [], tokensUsed: 0 }
+    const modelOptions = { ...abortOptions, ...(modelRoute !== undefined ? { modelRoute } : {}) }
+    let structured: StructuredSource = { bodyMarkdown: archiveSource(archive), tokensUsed: 0 }
+    if (!plugin.needsSubLoop) {
+      structured = { bodyMarkdown: [`# ${bundle.title}`, sourceText, assetMarkdown].filter(Boolean).join('\n\n'), tokensUsed: 0 }
+    } else if (!synthesize) {
+      structured = await structureSource({
+        ...archive, ...modelOptions, ...(onProgress !== undefined ? { onProgress } : {}), map: this.subLoopRunner,
+      })
+    }
     const cleanedBody = clean(structured.bodyMarkdown).trim()
     const missingAssets = cleanedBody ? assets.filter(asset => !cleanedBody.includes(asset.url)) : []
     const bodyMarkdown = missingAssets.length > 0
@@ -251,7 +256,7 @@ export class IngestPipelineService {
       : cleanedBody
 
     signal?.throwIfAborted()
-    const document = buildAndValidateStandardMarkdown({
+    let document = buildAndValidateStandardMarkdown({
       tenant,
       pluginId: plugin.pluginId,
       sourceType: input.sourceType,
@@ -261,9 +266,35 @@ export class IngestPipelineService {
       ...(structured.subLoopModel !== undefined ? { subLoopModel: structured.subLoopModel } : {}),
       tokensUsed: structured.tokensUsed,
     })
-    const candidates = structured.drafts.length > 0 ? structured.drafts : [{
-      title: document.frontmatter.title, bodyMarkdown, candidateTopics: document.candidateTopics,
-    }]
+    let candidates: IngestToCardsOutput['drafts']
+    if (synthesize) {
+      const sections = buildSourceSections(bundle, sourceText, speech)
+      await onProgress?.('sub_loop', 90)
+      try {
+        const sourceSummary = this.deps.subAgentRunner && sections.length > 1
+          ? await summarizeSourceSections(tenant, sections, this.subLoopRunner, this.deps.subAgentRunner, modelOptions)
+          : undefined
+        const result = await this.subLoops.run<IngestToCardsOutput>(INGEST_TO_CARDS, {
+          title: bundle.title, originLabel: bundle.originLabel, sections, assets,
+          candidateTopics: document.candidateTopics, preferSplit: params.draftSplit === true,
+          ...(sourceSummary !== undefined ? { sourceSummary } : {}),
+        }, { tenant, ...modelOptions })
+        candidates = result.output.drafts
+        document = {
+          ...document,
+          frontmatter: {
+            ...document.frontmatter,
+            parseTrace: { ...document.frontmatter.parseTrace, subLoopModel: result.modelId, tokensUsed: result.tokensUsed },
+          },
+        }
+      } catch (error) {
+        signal?.throwIfAborted()
+        await this.saveSource(params, document, [], preparedAssets, true)
+        throw error
+      }
+    } else {
+      candidates = [{ title: document.frontmatter.title, bodyMarkdown, candidateTopics: document.candidateTopics }]
+    }
     const wikiCardDrafts = disposition === 'wiki_card' ? candidates.map(draft => WikiCardDraftItemSchema.safeParse({
       ...draft,
       bodyMarkdown: clean(draft.bodyMarkdown).trim(),
@@ -383,6 +414,7 @@ export class IngestPipelineService {
     document: StandardMarkdownDocument,
     wikiCardDrafts: readonly WikiCardDraftItem[],
     preparedAssets: readonly PreparedAsset[],
+    preserveDrafts = false,
   ): Promise<SourceId> {
     const { tenant, disposition, signal, originAssetKey } = params
     const { frontmatter, bodyMarkdown } = document
@@ -433,7 +465,10 @@ export class IngestPipelineService {
           disposition,
           ...(originAssetKey !== undefined ? { originAssetKey } : {}),
           // 重采集时保留已有来源 ID，使 JSON frontmatter 与主键保持一致。
-          frontmatterJson: sql`jsonb_set(excluded.frontmatter_json, '{sourceId}', to_jsonb(${rawSources.id}))`,
+          frontmatterJson: preserveDrafts
+            ? sql`jsonb_set(excluded.frontmatter_json, '{sourceId}', to_jsonb(${rawSources.id}))
+                || jsonb_strip_nulls(jsonb_build_object('wikiCardDrafts', ${rawSources.frontmatterJson}->'wikiCardDrafts'))`
+            : sql`jsonb_set(excluded.frontmatter_json, '{sourceId}', to_jsonb(${rawSources.id}))`,
           standardMarkdown: bodyMarkdown,
           updatedAt: new Date(),
         },

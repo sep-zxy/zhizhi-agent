@@ -11,13 +11,17 @@ export const WikiCardDraftItemSchema = z.object({
   selectedByDefault: z.boolean(),
   requiresUserSave: z.literal(true),
   savedCardId: z.string().min(1).transform(asBrand<CardId>).optional(),
+  actionHint: z.enum(['create_new', 'append_existing']).optional(),
+  targetCardId: z.string().min(1).transform(asBrand<CardId>).optional(),
+  mergeReason: z.string().max(300).optional(),
 })
 export type WikiCardDraftItem = z.infer<typeof WikiCardDraftItemSchema>
 export const IngestSubAgentOutputSchema = z.object({
-  standardMarkdown: z.string().trim().min(1),
+  standardMarkdown: z.string().trim().min(1).optional(),
+  standardMarkdownSummary: z.string().trim().min(1).optional(),
   drafts: z.array(WikiCardDraftItemSchema.omit({
     draftId: true, selectedByDefault: true, requiresUserSave: true, savedCardId: true,
-  })).max(24),
+  })),
 })
 export type IngestSubAgentOutput = z.infer<typeof IngestSubAgentOutputSchema>
 

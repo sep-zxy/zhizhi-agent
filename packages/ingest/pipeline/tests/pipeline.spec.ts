@@ -3,11 +3,14 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { eq } from 'drizzle-orm'
 import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest'
-import { runPiSubAgentLoop, runPiSubLoopTask } from '@zhizhi/agent-runtime'
-import { mintPluginId, mintUserId } from '@zhizhi/brand'
+import {
+  SubLoopRegistry, fauxAssistantMessage, fauxToolCall, runPiSubAgentLoop, runPiSubLoopTask,
+  type AgentEvent, type SubLoopContext, type SubLoopId,
+} from '@zhizhi/agent-runtime'
+import { mintCardId, mintPluginId, mintUserId } from '@zhizhi/brand'
 import type { AsrProvider, TranscriptSegment } from '@zhizhi/cap-asr'
 import type { KeyframeExtractor } from '@zhizhi/cap-media-frames'
-import { StandardMarkdownDocumentSchema, type TenantContext } from '@zhizhi/contracts'
+import { StandardMarkdownDocumentSchema, WikiIndexResultSchema, type TenantContext } from '@zhizhi/contracts'
 import { chatMessages, createDatabase, todoItems, userApiKeys, users, wikiCards, withTenant, type DatabaseHandle } from '@zhizhi/db'
 import { DbJobQueue } from '@zhizhi/jobs'
 import {
@@ -17,7 +20,7 @@ import {
   type SourcePlugin,
 } from '@zhizhi/plugin-sdk'
 import { LocalFsStorageProvider } from '@zhizhi/storage'
-import { IngestJobPayloadSchema, IngestPipelineService } from '../src/index.ts'
+import { IngestJobPayloadSchema, IngestPipelineService, createIngestToCardsSpec } from '../src/index.ts'
 
 const textInput: RawIngestInput = { sourceType: 'web_article', rawText: '这是待整理的文章。' }
 const textBundle = {
@@ -48,6 +51,15 @@ const videoBundle = {
 } satisfies RawExtractedBundle
 const fauxRoute = { provider: 'zhizhi-faux', modelId: 'zhizhi-dev-mock' }
 const imageBytes = Uint8Array.of(10, 20, 30)
+
+function cardBody(definition: string, mechanics: string, anchor: string): string {
+  return [
+    `## 核心定义与解决的问题\n\n${definition}`,
+    `## 关键机制与权衡\n\n${mechanics}`,
+    '## 边界条件与常见误区\n\n先核对现场条件，再应用结论。',
+    `## 来源锚点\n\n${anchor}`,
+  ].join('\n\n')
+}
 
 function createPlugin(overrides: Partial<SourcePlugin> = {}): SourcePlugin {
   return {
@@ -503,5 +515,149 @@ describe('IngestPipelineService', () => {
     await expect(service.run({ tenant, input: textInput, disposition: 'todo_queue' }))
       .rejects.toMatchObject({ code: 'SCHEMA_INVALID' })
     expect(await service.listSourcesByTenant(tenant)).toEqual([])
+  })
+
+  it('routes short video_note under 6,000 chars through ingest_to_cards sub-loop instead of copying raw body', async () => {
+    const rawBody = '大家好，今天先聊聊近况。回到主题：定期检查并记录水温，可以及时发现异常。'
+    const asset = storage.describe(tenant.userId, 'water.png', imageBytes, 'image/png')
+    plugins.register(createPlugin({
+      supportedTypes: ['video_note'], needsSubLoop: true,
+      async extract() {
+        return {
+          title: '短视频记录', originKind: 'bilibili_video', originLabel: 'B 站测试视频', anchors: ['00:03'], rawBody,
+          binaryAssets: [{ name: 'water.png', contentType: 'image/png', data: imageBytes }],
+          transcript: [{ startSec: 3, endSec: 8, text: '检查水温并记录，及时发现异常。' }],
+        }
+      },
+    }))
+    const subLoops = new SubLoopRegistry()
+    const draft = {
+      title: '定期水温监测', bodyMarkdown: cardBody('用定时记录发现水温异常。', `![水温检查图](${asset.assetUrl})`, '00:03'),
+      candidateTopics: ['水温监测'],
+    }
+    subLoops.register({
+      ...createIngestToCardsSpec(dbHandle),
+      buildFauxResponses: () => [fauxAssistantMessage([fauxToolCall('submit_ingest_cards', { drafts: [draft] })])],
+    })
+    const run = vi.spyOn(subLoops, 'run')
+    const service = new IngestPipelineService({ dbHandle, storage, plugins, subLoops, defaultSubLoopModelRoute: fauxRoute })
+
+    const result = await service.run({ tenant, input: videoInput, disposition: 'wiki_card' })
+    const persisted = await service.getSourceByTenant(tenant, result.sourceId)
+
+    expect(run).toHaveBeenCalledExactlyOnceWith('ingest_to_cards', expect.anything(), { tenant, modelRoute: fauxRoute })
+    expect(persisted?.standardMarkdown).toBe(result.document.bodyMarkdown)
+    expect(persisted?.standardMarkdown).toContain(rawBody)
+    expect(persisted?.standardMarkdown).toContain('[00:03–00:08] 检查水温并记录，及时发现异常。')
+    expect(result.wikiCardDrafts).toMatchObject([draft])
+    expect(result.wikiCardDrafts[0]?.title).not.toBe(result.document.frontmatter.title)
+    expect(result.wikiCardDrafts[0]?.bodyMarkdown).not.toBe(persisted?.standardMarkdown)
+    expect(result.wikiCardDrafts[0]?.bodyMarkdown).toContain(asset.assetUrl)
+  })
+
+  it('uses outline + section tools and lookup_wiki_index in ingest_to_cards without batch-fragmenting long docs', async () => {
+    const title = '温室水温监测'
+    const cards = [{ id: mintCardId(), tenant }, { id: mintCardId(), tenant: otherTenant }]
+    const cardExisting = cards[0]
+    const cardOther = cards[1]
+    if (!cardExisting || !cardOther) throw new Error('测试卡片未初始化')
+    for (const card of cards) {
+      await withTenant(dbHandle, card.tenant, async (db) => {
+        await db.insert(wikiCards).values({ id: card.id, userId: card.tenant.userId, title, bodyMarkdown: '旧版水温采样规程。' })
+      })
+    }
+    const chunks = Array.from({ length: 12 }, (_, chunkIndex) => ({
+      chunkIndex, headingPath: [chunkIndex < 6 ? '采样' : '复测'], anchorLabel: `P${chunkIndex + 1}`,
+      markdown: (chunkIndex < 6 ? '探头在固定点定时取样。' : '发现异常后用备用仪表复核。').repeat(200),
+    }))
+    plugins.register(createPlugin({
+      supportedTypes: ['local_file'], needsSubLoop: true,
+      async extract() {
+        return { ...textBundle, title, chunks, rawBody: chunks.map(chunk => chunk.markdown).join('\n\n') }
+      },
+    }))
+    const events: AgentEvent[] = []
+    const subLoops = new class extends SubLoopRegistry {
+      override run<TOutput>(id: SubLoopId, input: unknown, ctx: SubLoopContext) {
+        return super.run<TOutput>(id, input, { ...ctx, onEvent: event => events.push(event) })
+      }
+    }()
+    subLoops.register({
+      ...createIngestToCardsSpec(dbHandle),
+      buildFauxResponses: () => [
+        fauxAssistantMessage([fauxToolCall('list_source_outline', {}), fauxToolCall('lookup_wiki_index', { query: title })]),
+        fauxAssistantMessage([fauxToolCall('read_source_section', { sectionIndex: 0 }), fauxToolCall('read_source_section', { sectionIndex: 6 })]),
+        (context) => {
+          const lookupMessage = context.messages.find(message => message.role === 'toolResult' && message.toolName === 'lookup_wiki_index')
+          const content = lookupMessage?.role === 'toolResult' ? lookupMessage.content[0] : undefined
+          if (content?.type !== 'text') throw new Error('模型上下文缺少 Wiki 索引')
+          const [matched] = WikiIndexResultSchema.parse(JSON.parse(content.text)).cards
+          if (!matched) throw new Error('没有命中当前租户的 Wiki 卡片')
+          return fauxAssistantMessage([fauxToolCall('submit_ingest_cards', { drafts: [
+            {
+              title: '固定点定时采样', bodyMarkdown: cardBody('建立对照时间序列。', '固定探头位置和采样间隔。', 'P1–P6'),
+              candidateTopics: ['采样'], actionHint: 'append_existing', targetCardId: matched.id,
+            }, {
+              title: '仪表独立复测', bodyMarkdown: cardBody('区分真实异常与仪表故障。', '用备用仪表复核异常读数。', 'P7–P12'),
+              candidateTopics: ['复测'],
+            },
+          ] })])
+        },
+      ],
+    })
+    const run = vi.spyOn(subLoops, 'run')
+    const service = new IngestPipelineService({ dbHandle, storage, plugins, subLoops, defaultSubLoopModelRoute: fauxRoute })
+
+    const result = await service.run({ tenant, input: { sourceType: 'local_file' }, disposition: 'wiki_card' })
+
+    expect(result.document.bodyMarkdown.length).toBeGreaterThan(20_000)
+    expect(run).toHaveBeenCalledTimes(1)
+    expect(events.filter(event => event.type === 'agent_start')).toHaveLength(1)
+    const executions = events.filter(event => event.type === 'tool_execution_end')
+    expect(executions.filter(event => !event.isError).map(event => event.toolName)).toEqual([
+      'list_source_outline', 'lookup_wiki_index', 'read_source_section', 'read_source_section', 'submit_ingest_cards',
+    ])
+    const outline = executions.find(event => event.toolName === 'list_source_outline')
+    expect(outline?.result).toMatchObject({
+      details: chunks.map(({ chunkIndex, anchorLabel }) => ({ sectionIndex: chunkIndex, anchor: anchorLabel })),
+    })
+    const lookup = executions.find(event => event.toolName === 'lookup_wiki_index')
+    expect(lookup?.result).toMatchObject({ details: { cards: [{ id: cardExisting.id, title }] } })
+    expect(JSON.stringify(lookup?.result)).not.toContain(cardOther.id)
+    expect(result.wikiCardDrafts).toMatchObject([
+      { title: '固定点定时采样', actionHint: 'append_existing', targetCardId: cardExisting.id },
+      { title: '仪表独立复测' },
+    ])
+  })
+
+  it('invokes SubLoopRegistry ingest_to_cards identically from DbJobQueue worker', async () => {
+    plugins.register(createPlugin({ needsSubLoop: true }))
+    const subLoops = new SubLoopRegistry()
+    const draft = {
+      title: '先理解再应用', bodyMarkdown: cardBody('先理解概念再进行应用。', '用例检验理解。', '文章测试站'), candidateTopics: ['学习'],
+    }
+    subLoops.register({
+      ...createIngestToCardsSpec(dbHandle),
+      buildFauxResponses: () => [fauxAssistantMessage([fauxToolCall('submit_ingest_cards', { drafts: [draft] })])],
+    })
+    const run = vi.spyOn(subLoops, 'run')
+    const service = new IngestPipelineService({ dbHandle, storage, plugins, subLoops, defaultSubLoopModelRoute: fauxRoute })
+    const jobs = new DbJobQueue(dbHandle)
+    const dispose = service.registerJobHandler(jobs)
+    try {
+      const direct = await service.run({ tenant, input: textInput, disposition: 'wiki_card' })
+      const id = await jobs.enqueue(tenant, { jobType: 'ingest_sub_loop', payload: { input: textInput, disposition: 'wiki_card' } })
+      await jobs.runNextForTenant(tenant, id)
+      const job = await jobs.getByIdForTenant(tenant, id)
+      const source = await service.getSourceByTenant(tenant, direct.sourceId)
+
+      expect(run).toHaveBeenCalledTimes(2)
+      expect(run).toHaveBeenNthCalledWith(2, 'ingest_to_cards', run.mock.calls[0]?.[1], expect.objectContaining({ tenant, modelRoute: fauxRoute }))
+      expect(direct.wikiCardDrafts).toMatchObject([draft])
+      expect(job).toMatchObject({ status: 'succeeded', result: { sourceId: direct.sourceId, wikiCardDrafts: [draft] } })
+      expect(source?.frontmatterJson).toMatchObject({ wikiCardDrafts: job?.result?.['wikiCardDrafts'] })
+    } finally {
+      dispose()
+    }
   })
 })

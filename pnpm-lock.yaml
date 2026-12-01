@@ -333,6 +333,9 @@ importers:
       '@zhizhi/db':
         specifier: workspace:*
         version: link:../../infra/db
+      '@zhizhi/domain-wiki':
+        specifier: workspace:*
+        version: link:../../domain/wiki
       '@zhizhi/errors':
         specifier: workspace:*
         version: link:../../shared/errors
