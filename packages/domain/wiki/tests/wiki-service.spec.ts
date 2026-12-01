@@ -140,29 +140,34 @@ describe('WikiService', () => {
     const addedId = mintSourceId()
     const distinctUrl = { url: 'https://example.com/distinct', title: '另一条链接' }
     const distinctId = { sourceId: mintSourceId(), title: '另一个来源编号' }
+    const partialId = { sourceId: mintSourceId(), title: '只有来源编号' }
+    const partialUrl = { url: 'https://example.com/partial', title: '只有链接', excerpt: '原文摘录' }
     const incoming = [
-      { sourceId: idOnly.sourceId, url: urlOnly.url, title: '同时匹配两个独立来源' },
       { sourceId: idOnly.sourceId, url: addedUrl, title: '后来的标题', excerpt: '覆盖尝试' },
       { sourceId: idOnly.sourceId, url: distinctUrl.url, title: '冲突链接' },
       { sourceId: distinctId.sourceId, url: addedUrl, title: '冲突编号' },
       { ...urlOnly, sourceId: addedId, excerpt: '补齐的摘录' },
       { sourceId: addedId, title: '按补齐的编号再次匹配' },
+      { sourceId: idOnly.sourceId, url: urlOnly.url, title: '同时匹配两个互相冲突的来源' },
+      { sourceId: partialId.sourceId, url: partialUrl.url, title: '同时匹配两份可以合并的出处' },
       distinctUrl,
       distinctId,
     ]
-    await wiki.updateCard(tenant, target.id, { sourceRefs: [idOnly, urlOnly] })
+    const targetRefs = [idOnly, urlOnly, partialId, partialUrl]
+    await wiki.updateCard(tenant, target.id, { sourceRefs: targetRefs })
     await wiki.updateCard(tenant, source.id, { sourceRefs: incoming })
     const mergeIds = { targetCardId: target.id, sourceCardId: source.id }
     const expectedRefs = [
       { ...idOnly, url: addedUrl },
       { ...urlOnly, sourceId: addedId, excerpt: '补齐的摘录' },
+      { ...partialId, url: partialUrl.url, excerpt: partialUrl.excerpt },
       distinctUrl,
       distinctId,
     ]
     const preview = await wiki.previewMerge(tenant, mergeIds)
     expect(preview.draft.sourceRefs).toEqual(expectedRefs)
     const result = await wiki.mergeCards(tenant, {
-      ...mergeIds, mergedTitle: '确认标题', mergedBodyMarkdown: '确认正文', mergedSourceRefs: [idOnly, urlOnly, ...incoming],
+      ...mergeIds, mergedTitle: '确认标题', mergedBodyMarkdown: '确认正文', mergedSourceRefs: [...targetRefs, ...incoming],
     })
     expect(result.card.sourceRefs).toEqual(expectedRefs)
   })
