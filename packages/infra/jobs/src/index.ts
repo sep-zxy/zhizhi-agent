@@ -50,6 +50,10 @@ export class DbJobQueue {
     this.dbHandle = dbHandle
   }
 
+  hasHandler(jobType: ZhizhiJobType): boolean {
+    return this.handlers.has(jobType)
+  }
+
   registerHandler(jobType: ZhizhiJobType, handler: JobHandler): () => void {
     this.handlers.set(jobType, handler)
     return () => {

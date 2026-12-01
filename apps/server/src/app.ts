@@ -31,6 +31,7 @@ import {
   PageSceneSchema,
   SourceDispositionSchema,
   SourceTypeSchema,
+  WikiMergePreviewHeader,
   type TenantContext,
 } from '@zhizhi/contracts'
 import {
@@ -41,6 +42,7 @@ import {
   withTenant,
   type DatabaseHandle,
 } from '@zhizhi/db'
+import { WikiService } from '@zhizhi/domain-wiki'
 import { isZhizhiError, ZhizhiError } from '@zhizhi/errors'
 import { IngestPipelineService } from '@zhizhi/ingest-pipeline'
 import { DbJobQueue } from '@zhizhi/jobs'
@@ -48,6 +50,7 @@ import { createDouyinPluginFromEnv } from '@zhizhi/plugin-douyin'
 import { SourcePluginRegistry } from '@zhizhi/plugin-sdk'
 import type { StorageProvider } from '@zhizhi/storage'
 import { authenticateUser, registerUser, signAccessToken, verifyAccessToken } from './auth.ts'
+import { createWikiRoutes } from './wiki-routes.ts'
 
 export interface ServerDependencies {
   readonly dbHandle: DatabaseHandle
@@ -55,6 +58,7 @@ export interface ServerDependencies {
   readonly jobs: DbJobQueue
   readonly plugins: SourcePluginRegistry
   readonly ingestPipeline: IngestPipelineService
+  readonly wiki: WikiService
   readonly tools: ZhizhiToolRegistry
   readonly jwtSecret: string
 }
@@ -95,15 +99,16 @@ const IngestSourceBodySchema = z.object({
 export function createServerApp(deps: ServerDependencies): Hono<{ Variables: AppVariables }> {
   const app = new Hono<{ Variables: AppVariables }>()
 
-  app.use('*', cors())
+  app.use('*', cors({ exposeHeaders: [WikiMergePreviewHeader] }))
 
   app.onError((err, c) => {
     if (isZhizhiError(err)) {
       return c.json({ error: err.toJSON() }, err.httpStatus as 400)
     }
+    console.error('[zhizhi-server] Unexpected request error', { name: err.name })
     const fallback = new ZhizhiError({
       code: 'INTERNAL_ERROR',
-      message: err instanceof Error ? err.message : 'Unexpected server error',
+      message: 'Unexpected server error',
     })
     return c.json({ error: fallback.toJSON() }, 500)
   })
@@ -411,6 +416,7 @@ export function createServerApp(deps: ServerDependencies): Hono<{ Variables: App
     return c.json({ job })
   })
 
+  protectedApi.route('/wiki', createWikiRoutes(deps.wiki))
   app.route('/api/v1', protectedApi)
   return app
 }
@@ -462,6 +468,7 @@ export function createDefaultDependencies(
     jobs,
     plugins,
     ingestPipeline,
+    wiki: new WikiService({ dbHandle, jobs }),
     tools: createDefaultToolRegistry(),
     jwtSecret,
   }

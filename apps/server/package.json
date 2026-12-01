@@ -15,6 +15,7 @@
     "@zhizhi/cap-media-frames": "workspace:*",
     "@zhizhi/contracts": "workspace:*",
     "@zhizhi/db": "workspace:*",
+    "@zhizhi/domain-wiki": "workspace:*",
     "@zhizhi/errors": "workspace:*",
     "@zhizhi/ingest-pipeline": "workspace:*",
     "@zhizhi/jobs": "workspace:*",

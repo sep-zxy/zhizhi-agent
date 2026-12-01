@@ -71,6 +71,9 @@ importers:
       '@zhizhi/db':
         specifier: workspace:*
         version: link:../../packages/infra/db
+      '@zhizhi/domain-wiki':
+        specifier: workspace:*
+        version: link:../../packages/domain/wiki
       '@zhizhi/errors':
         specifier: workspace:*
         version: link:../../packages/shared/errors
@@ -192,6 +195,33 @@ importers:
       '@zhizhi/contracts':
         specifier: workspace:*
         version: link:../../shared/contracts
+      zod:
+        specifier: ^4.6.7
+        version: 4.6.7
+
+  packages/domain/wiki:
+    dependencies:
+      '@zhizhi/agent-runtime':
+        specifier: workspace:*
+        version: link:../../agent/runtime
+      '@zhizhi/brand':
+        specifier: workspace:*
+        version: link:../../shared/brand
+      '@zhizhi/contracts':
+        specifier: workspace:*
+        version: link:../../shared/contracts
+      '@zhizhi/db':
+        specifier: workspace:*
+        version: link:../../infra/db
+      '@zhizhi/errors':
+        specifier: workspace:*
+        version: link:../../shared/errors
+      '@zhizhi/jobs':
+        specifier: workspace:*
+        version: link:../../infra/jobs
+      drizzle-orm:
+        specifier: ^0.45.4
+        version: 0.45.4(@electric-sql/pglite@0.6.0)(postgres@4.1.1)
       zod:
         specifier: ^4.6.7
         version: 4.6.7
