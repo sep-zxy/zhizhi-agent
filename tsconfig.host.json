@@ -16,6 +16,8 @@
     "packages/ingest/*/tests/**/*.ts",
     "packages/agent/*/src/**/*.ts",
     "packages/agent/*/tests/**/*.ts",
+    "packages/domain/*/src/**/*.ts",
+    "packages/domain/*/tests/**/*.ts",
     "apps/server/src/**/*.ts",
     "apps/server/tests/**/*.ts",
     "scripts/**/*.ts"
