@@ -122,9 +122,9 @@ describe('WikiService', () => {
     expect(await wiki.listVersions(tenant, target.id)).toHaveLength(1)
     await expect(wiki.previewMerge(tenant, { targetCardId: target.id, sourceCardId: target.id }))
       .rejects.toMatchObject({ code: 'VALIDATION_FAILED' })
-    await expect(wiki.mergeCards(tenant, { ...mergeIds, mergedTitle: '确认标题', mergedBodyMarkdown: '   ' }))
+    await expect(wiki.mergeCards(tenant, { ...mergeIds, mergedTitle: '确认标题', mergedBodyMarkdown: '   ' }, preview.revision))
       .rejects.toMatchObject({ code: 'VALIDATION_FAILED' })
-    const result = await wiki.mergeCards(tenant, { ...mergeIds, mergedTitle: '确认标题', mergedBodyMarkdown: '确认正文' })
+    const result = await wiki.mergeCards(tenant, { ...mergeIds, mergedTitle: '确认标题', mergedBodyMarkdown: '确认正文' }, preview.revision)
     expect(result).toMatchObject({ deletedSourceCardId: source.id, card: {
       id: target.id, sourceRefs: [shared, extra], bodyMarkdown: '确认正文', currentVersionNo: 2,
     } })
@@ -168,7 +168,7 @@ describe('WikiService', () => {
     expect(preview.draft.sourceRefs).toEqual(expectedRefs)
     const result = await wiki.mergeCards(tenant, {
       ...mergeIds, mergedTitle: '确认标题', mergedBodyMarkdown: '确认正文', mergedSourceRefs: [...targetRefs, ...incoming],
-    })
+    }, preview.revision)
     expect(result.card.sourceRefs).toEqual(expectedRefs)
   })
 
@@ -227,7 +227,9 @@ describe('WikiService', () => {
       () => wiki.setCardTopics(stranger, id, { topicIds: [ownTopic.id] }),
       () => wiki.setCardTopics(stranger, ownCard.id, { topicIds: [topic.id] }),
       () => wiki.previewMerge(stranger, { targetCardId: ownCard.id, sourceCardId: source.id }),
-      () => wiki.mergeCards(stranger, { targetCardId: ownCard.id, sourceCardId: source.id, mergedTitle: '测试', mergedBodyMarkdown: '正文' }),
+      () => wiki.mergeCards(stranger, {
+        targetCardId: ownCard.id, sourceCardId: source.id, mergedTitle: '测试', mergedBodyMarkdown: '正文',
+      }, '0'.repeat(64)),
       () => wiki.createCard(stranger, { title: '跨租户主题', bodyMarkdown: '正文', topicIds: [topic.id] }),
       () => wiki.createTopic(stranger, { title: '跨租户子主题', parentTopicId: topic.id }),
       () => wiki.updateTopic(stranger, topic.id, { title: '越权' }),

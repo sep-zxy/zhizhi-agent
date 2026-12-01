@@ -16,6 +16,8 @@ import {
   DeleteCardImpactSchema,
   MergePreviewResultSchema,
   MergeWikiCardsResultSchema,
+  WikiMergePreviewHeader,
+  WikiMergePreviewRevisionSchema,
   WikiCardDetailSchema,
   WikiCardSummarySchema,
   WikiCardVersionSchema,
@@ -124,10 +126,13 @@ describe('Wiki HTTP API', () => {
     return { tenant: { userId: user.userId, role: 'user' }, token: accessToken }
   }
 
-  function request(account: Account, method: Method, route: string, input?: object) {
+  function request(account: Account, method: Method, route: string, input?: object, previewRevision?: string) {
     return app.request(`/api/v1/wiki${route}`, {
       method,
-      headers: { authorization: `Bearer ${account.token}`, 'content-type': 'application/json' },
+      headers: {
+        authorization: `Bearer ${account.token}`, 'content-type': 'application/json',
+        ...(previewRevision === undefined ? {} : { [WikiMergePreviewHeader]: previewRevision }),
+      },
       ...(input === undefined ? {} : { body: JSON.stringify(input) }),
     })
   }
@@ -304,9 +309,11 @@ describe('Wiki HTTP API', () => {
     const targetBefore = await readCardState(owner.tenant, target.id)
     const logsBefore = await readJson(await request(owner, 'GET', '/logs'), 200, LogsBody)
 
-    const preview = await readJson(await request(owner, 'POST', '/cards/merge-preview', {
+    const previewResponse = await request(owner, 'POST', '/cards/merge-preview', {
       ...selection, mergeInstruction: '合并并保留两段信息',
-    }), 200, MergePreviewResultSchema)
+    })
+    const revision = WikiMergePreviewRevisionSchema.parse(previewResponse.headers.get(WikiMergePreviewHeader))
+    const preview = await readJson(previewResponse, 200, MergePreviewResultSchema)
     expect(preview).toMatchObject({
       draft: { ...draft, sourceRefs: [sharedRef, extraRef] }, isFaux: false,
       impact: { questionCount: 2, wrongBookCount: 1, attemptCount: 1, topicCount: 2, edgeCount: 4 },
@@ -325,7 +332,7 @@ describe('Wiki HTTP API', () => {
     expect(await readJson(await request(owner, 'GET', '/logs'), 200, LogsBody)).toEqual(logsBefore)
 
     const confirmed = { ...selection, mergedTitle: '确认标题', mergedBodyMarkdown: '## 确认正文' }
-    const merged = await readJson(await request(owner, 'POST', '/cards/merge', confirmed), 200, MergeWikiCardsResultSchema)
+    const merged = await readJson(await request(owner, 'POST', '/cards/merge', confirmed, revision), 200, MergeWikiCardsResultSchema)
     expect(merged).toMatchObject({
       deletedSourceCardId: source.id,
       card: { id: target.id, title: confirmed.mergedTitle, bodyMarkdown: confirmed.mergedBodyMarkdown,
@@ -345,6 +352,37 @@ describe('Wiki HTTP API', () => {
     expect(after.edges.find(edge => edge.fromCardId === other.id)).toMatchObject({ id: existingEdgeId, toCardId: target.id })
     const { logs } = await readJson(await request(owner, 'GET', `/logs?targetId=${target.id}`), 200, LogsBody)
     expect(logs).toContainEqual(expect.objectContaining({ action: 'card_merged' }))
+  })
+
+  it('rejects stale merge previews without discarding a concurrent card edit', async () => {
+    const owner = await login('merge-preview-revision')
+    const target = await createCard(owner, { title: '目标卡', bodyMarkdown: '目标正文' })
+    const source = await createCard(owner, { title: '来源卡', bodyMarkdown: '来源原文' })
+    const selection = { targetCardId: target.id, sourceCardId: source.id }
+    const confirmed = { ...selection, mergedTitle: '确认标题', mergedBodyMarkdown: '确认正文' }
+    async function previewRevision() {
+      const response = await request(owner, 'POST', '/cards/merge-preview', selection)
+      expect(response.headers.get('Access-Control-Expose-Headers')).toContain(WikiMergePreviewHeader)
+      await readJson(response, 200, MergePreviewResultSchema)
+      return WikiMergePreviewRevisionSchema.parse(response.headers.get(WikiMergePreviewHeader))
+    }
+
+    const initial = await previewRevision()
+    await readJson(await request(owner, 'PATCH', `/cards/${source.id}`, { bodyMarkdown: '他处重新保存的新正文' }), 200, CardBody)
+    await expectError(await request(owner, 'POST', '/cards/merge', confirmed), 400, 'VALIDATION_FAILED')
+    await expectError(await request(owner, 'POST', '/cards/merge', confirmed, initial), 409, 'CONFLICT')
+
+    const next = await previewRevision()
+    await readJson(await request(owner, 'PATCH', `/cards/${target.id}`, { personalNote: '他处重新保存的备注' }), 200, CardBody)
+    await expectError(await request(owner, 'POST', '/cards/merge', confirmed, next), 409, 'CONFLICT')
+    const { card: keptSource } = await readJson(await request(owner, 'GET', `/cards/${source.id}`), 200, CardBody)
+    const { card: keptTarget } = await readJson(await request(owner, 'GET', `/cards/${target.id}`), 200, CardBody)
+    expect(keptSource).toMatchObject({ bodyMarkdown: '他处重新保存的新正文', currentVersionNo: 2 })
+    expect(keptTarget).toMatchObject({ personalNote: '他处重新保存的备注', currentVersionNo: 1 })
+
+    const current = await previewRevision()
+    const merged = await readJson(await request(owner, 'POST', '/cards/merge', confirmed, current), 200, MergeWikiCardsResultSchema)
+    expect(merged.deletedSourceCardId).toBe(source.id)
   })
 
   it('updates topic trees and card assignments, and deletes a topic without deleting its cards', async () => {
@@ -511,7 +549,8 @@ describe('Wiki HTTP API', () => {
       }])
     }
     for (const [method, route, input] of forbidden) {
-      await expectError(await request(other, method, route, input), 404, 'NOT_FOUND')
+      const revision = route === '/cards/merge' ? '0'.repeat(64) : undefined
+      await expectError(await request(other, method, route, input, revision), 404, 'NOT_FOUND')
     }
     expect(runSubLoop).toHaveBeenCalledTimes(mergeCalls)
 

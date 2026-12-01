@@ -12,6 +12,8 @@ import {
   UpdateWikiCardInputSchema,
   UpdateWikiTopicInputSchema,
   WikiCardIdSchema,
+  WikiMergePreviewHeader,
+  WikiMergePreviewRevisionSchema,
   WikiTopicIdSchema,
   type TenantContext,
 } from '@zhizhi/contracts'
@@ -57,12 +59,15 @@ export function createWikiRoutes(wiki: WikiService) {
 
   routes.post('/cards/merge-preview', async (c) => {
     const input = await parseJson(MergePreviewInputSchema, c.req)
-    return c.json(await wiki.previewMerge(c.get('tenant'), input))
+    const { revision, ...preview } = await wiki.previewMerge(c.get('tenant'), input)
+    c.header(WikiMergePreviewHeader, revision)
+    return c.json(preview)
   })
 
   routes.post('/cards/merge', async (c) => {
     const input = await parseJson(MergeWikiCardsInputSchema, c.req)
-    return c.json(await wiki.mergeCards(c.get('tenant'), input))
+    const revision = parseInput(WikiMergePreviewRevisionSchema, c.req.header(WikiMergePreviewHeader))
+    return c.json(await wiki.mergeCards(c.get('tenant'), input, revision))
   })
 
   routes.get('/cards/:id', async (c) => {

@@ -124,6 +124,9 @@ export const MergePreviewResultSchema = z.object({
 })
 export type MergePreviewResult = z.infer<typeof MergePreviewResultSchema>
 
+export const WikiMergePreviewHeader = 'X-Wiki-Merge-Preview'
+export const WikiMergePreviewRevisionSchema = z.string().regex(/^[0-9a-f]{64}$/)
+
 export const MergeWikiCardsInputSchema = MergeCardIdsSchema.extend({
   mergedTitle: TitleSchema,
   mergedBodyMarkdown: MarkdownBodySchema,

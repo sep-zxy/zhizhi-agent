@@ -1,6 +1,6 @@
 import { and, asc, eq, inArray, or } from 'drizzle-orm'
 import { mintAttemptId, mintQuestionId, mintUserId, mintWikiEdgeId, mintWrongBookId, type CardId, type WikiEdgeId } from '@zhizhi/brand'
-import type { TenantContext } from '@zhizhi/contracts'
+import { McqQuestionPayloadSchema, type TenantContext } from '@zhizhi/contracts'
 import { cardQuestions, quizAttempts, users, wikiEdges, withTenant, wrongBook, type DatabaseHandle } from '@zhizhi/db'
 
 export async function createTenant(dbHandle: DatabaseHandle): Promise<TenantContext> {
@@ -13,13 +13,19 @@ export async function createTenant(dbHandle: DatabaseHandle): Promise<TenantCont
   return tenant
 }
 
+export const fixtureQuestionPayload = McqQuestionPayloadSchema.parse({
+  kind: 'mcq', stem: '哪一项符合知识卡正文？',
+  options: [{ key: 'A', text: '正文内容' }, { key: 'B', text: '无关内容' }],
+  correctKeys: ['A'], explanation: '正解来自卡片正文。',
+})
+
 export async function seedPractice(dbHandle: DatabaseHandle, tenant: TenantContext, cardId: CardId, versionNo: number) {
   const questions = [mintQuestionId(), mintQuestionId()]
   const activeQuestionId = mintQuestionId()
   await withTenant(dbHandle, tenant, async (db) => {
     await db.insert(cardQuestions).values([...questions, activeQuestionId].map(id => ({
       id, userId: tenant.userId, cardId, cardVersionNo: versionNo, toolType: 'mcq',
-      dimension: 'understanding', coverageSummary: '测试覆盖', questionJson: { title: '测试题' },
+      dimension: 'understanding', coverageSummary: '测试覆盖', questionJson: fixtureQuestionPayload,
     })))
     await db.insert(wrongBook).values([activeQuestionId, ...questions].map((questionId, index) => ({
       id: mintWrongBookId(), userId: tenant.userId, questionId, cardId, cardVersionNo: versionNo,

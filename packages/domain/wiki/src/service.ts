@@ -1,3 +1,4 @@
+import { createHash } from 'node:crypto'
 import { and, asc, desc, eq } from 'drizzle-orm'
 import { runPiSubLoopTask, type ModelRouteSpec } from '@zhizhi/agent-runtime'
 import { asBrand, mintCardId, mintTopicId, type CardId, type CardVersionId, type TopicId } from '@zhizhi/brand'
@@ -46,6 +47,14 @@ export interface WikiServiceDeps {
 
 type QuizHook = { jobType: 'card_auto_quiz'; cardId: CardId; versionNo: number }
   | { jobType: 'card_diff_quiz'; cardId: CardId; fromVersionNo: number; toVersionNo: number }
+
+type MergeCardContent = Pick<WikiCardDetail, 'id' | 'currentVersionNo' | 'title' | 'bodyMarkdown' | 'personalNote' | 'sourceRefs'>
+
+function mergeRevision(tenant: TenantContext, target: MergeCardContent, source: MergeCardContent): string {
+  const content = ({ id, currentVersionNo, title, bodyMarkdown, personalNote, sourceRefs }: MergeCardContent) =>
+    [id, currentVersionNo, title, bodyMarkdown, personalNote, sourceRefs] as const
+  return createHash('sha256').update(JSON.stringify([tenant.userId, content(target), content(source)])).digest('hex')
+}
 
 export class WikiService {
   private readonly runSubLoop: typeof runPiSubLoopTask
@@ -148,7 +157,7 @@ export class WikiService {
     })
   }
 
-  async previewMerge(tenant: TenantContext, input: MergePreviewInput): Promise<MergePreviewResult> {
+  async previewMerge(tenant: TenantContext, input: MergePreviewInput): Promise<MergePreviewResult & { revision: string }> {
     const parsed = MergePreviewInputSchema.safeParse(input)
     if (!parsed.success) {
       throw new ZhizhiError({ code: 'VALIDATION_FAILED', message: 'Invalid Wiki merge preview input', cause: parsed.error })
@@ -167,10 +176,10 @@ export class WikiService {
       return { target, source, impact, modelRoute }
     })
     const result = await generateMergeDraft(this.runSubLoop, target, source, modelRoute, mergeInstruction)
-    return { ...result, impact }
+    return { ...result, impact, revision: mergeRevision(tenant, target, source) }
   }
 
-  mergeCards(tenant: TenantContext, input: MergeWikiCardsInput): Promise<MergeWikiCardsResult> {
+  mergeCards(tenant: TenantContext, input: MergeWikiCardsInput, expectedRevision: string): Promise<MergeWikiCardsResult> {
     return this.write(tenant, async (tx) => {
       const parsed = MergeWikiCardsInputSchema.safeParse(input)
       if (!parsed.success) {
@@ -178,13 +187,21 @@ export class WikiService {
       }
       const { targetCardId, sourceCardId, mergedTitle, mergedBodyMarkdown, mergedPersonalNote, mergedSourceRefs } = parsed.data
       const { target, source } = await lockMergeCards(tx, tenant, targetCardId, sourceCardId)
+      const targetRefs = parseSourceRefs(target.sourceRefsJson)
+      const sourceRefs = parseSourceRefs(source.sourceRefsJson)
+      const revision = mergeRevision(
+        tenant,
+        { ...target, id: targetCardId, sourceRefs: targetRefs },
+        { ...source, id: sourceCardId, sourceRefs },
+      )
+      if (expectedRevision !== revision) {
+        throw new ZhizhiError({ code: 'CONFLICT', message: 'Wiki cards changed after preview. Generate a new merge preview.' })
+      }
       const next = { title: mergedTitle, bodyMarkdown: mergedBodyMarkdown, currentVersionNo: target.currentVersionNo + 1 }
-      const sourceRefs = mergeSourceRefs(mergedSourceRefs ?? [
-        ...parseSourceRefs(target.sourceRefsJson), ...parseSourceRefs(source.sourceRefsJson),
-      ])
       const summary = parsed.data.changeSummary ?? `合并「${source.title}」到「${target.title}」`
       await tx.update(wikiCards).set({
-        ...next, sourceRefsJson: sourceRefs, personalNote: mergedPersonalNote, updatedAt: new Date(),
+        ...next, sourceRefsJson: mergeSourceRefs(mergedSourceRefs ?? [...targetRefs, ...sourceRefs]),
+        personalNote: mergedPersonalNote, updatedAt: new Date(),
       }).where(ownedCard(tenant, targetCardId))
       await insertCardVersion(tx, tenant, targetCardId, next, summary)
       const migrated = await migrateCardRelations(tx, tenant, targetCardId, sourceCardId)

@@ -31,6 +31,7 @@ import {
   PageSceneSchema,
   SourceDispositionSchema,
   SourceTypeSchema,
+  WikiMergePreviewHeader,
   type TenantContext,
 } from '@zhizhi/contracts'
 import {
@@ -98,7 +99,7 @@ const IngestSourceBodySchema = z.object({
 export function createServerApp(deps: ServerDependencies): Hono<{ Variables: AppVariables }> {
   const app = new Hono<{ Variables: AppVariables }>()
 
-  app.use('*', cors())
+  app.use('*', cors({ exposeHeaders: [WikiMergePreviewHeader] }))
 
   app.onError((err, c) => {
     if (isZhizhiError(err)) {

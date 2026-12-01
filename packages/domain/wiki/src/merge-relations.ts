@@ -1,7 +1,7 @@
-import { and, asc, eq } from 'drizzle-orm'
+import { and, asc, eq, sql } from 'drizzle-orm'
 import { asBrand, type CardId, type WikiEdgeId } from '@zhizhi/brand'
 import type { DeleteCardImpact, TenantContext } from '@zhizhi/contracts'
-import { cardQuestions, quizAttempts, wikiCardTopics, wikiEdges, wrongBook } from '@zhizhi/db'
+import { cardQuestions, quizAttempts, wikiCardTopics, wikiCardVersions, wikiEdges, wrongBook } from '@zhizhi/db'
 import { incidentEdges, type WikiTransaction } from './wiki-store.ts'
 
 async function migrateEdges(tx: WikiTransaction, tenant: TenantContext, targetCardId: CardId, sourceCardId: CardId): Promise<number> {
@@ -29,9 +29,24 @@ async function migrateEdges(tx: WikiTransaction, tenant: TenantContext, targetCa
 export async function migrateCardRelations(
   tx: WikiTransaction, tenant: TenantContext, targetCardId: CardId, sourceCardId: CardId,
 ): Promise<DeleteCardImpact> {
-  const questions = await tx.update(cardQuestions).set({ cardId: targetCardId })
-    .where(and(eq(cardQuestions.userId, tenant.userId), eq(cardQuestions.cardId, sourceCardId)))
-    .returning()
+  const originalSnapshot = tx.select({
+    content: sql`jsonb_build_object('title', ${wikiCardVersions.title}, 'bodyMarkdown', ${wikiCardVersions.bodyMarkdown})`,
+  }).from(wikiCardVersions).where(and(
+    eq(wikiCardVersions.userId, tenant.userId), eq(wikiCardVersions.cardId, sourceCardId),
+    eq(wikiCardVersions.versionNo, cardQuestions.cardVersionNo),
+  ))
+  const questions = await tx.update(cardQuestions).set({
+    cardId: targetCardId,
+    // A null snapshot records missing history without attributing a later card's version to this question.
+    questionJson: sql`
+      CASE WHEN jsonb_typeof(${cardQuestions.questionJson}) = 'object'
+        AND NOT (${cardQuestions.questionJson} ? 'wikiOrigin')
+      THEN ${cardQuestions.questionJson} || jsonb_build_object('wikiOrigin', jsonb_build_object(
+        'cardId', ${cardQuestions.cardId}, 'versionNo', ${cardQuestions.cardVersionNo}, 'snapshot', (${originalSnapshot})
+      ))
+      ELSE ${cardQuestions.questionJson} END
+    `,
+  }).where(and(eq(cardQuestions.userId, tenant.userId), eq(cardQuestions.cardId, sourceCardId))).returning()
   const wrongEntries = await tx.update(wrongBook).set({ cardId: targetCardId })
     .where(and(eq(wrongBook.userId, tenant.userId), eq(wrongBook.cardId, sourceCardId)))
     .returning()

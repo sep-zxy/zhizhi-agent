@@ -1,10 +1,10 @@
-import { sql } from 'drizzle-orm'
+import { and, eq, sql } from 'drizzle-orm'
 import { afterAll, beforeAll, expect, it, vi } from 'vitest'
 import { ListWikiLogsQuerySchema } from '@zhizhi/contracts'
-import { createDatabase, userMemories, withTenant, type DatabaseHandle } from '@zhizhi/db'
+import { createDatabase, userMemories, wikiCardVersions, withTenant, type DatabaseHandle } from '@zhizhi/db'
 import { DbJobQueue } from '@zhizhi/jobs'
 import { WikiService } from '../src/index.ts'
-import { createTenant, readEdges, readPractice, seedEdge, seedPractice } from './fixtures.ts'
+import { createTenant, fixtureQuestionPayload, readEdges, readPractice, seedEdge, seedPractice } from './fixtures.ts'
 
 let dbHandle: DatabaseHandle
 
@@ -17,7 +17,7 @@ afterAll(async () => {
   await dbHandle?.close()
 })
 
-it('rolls back all merge writes after a late log failure, then moves all relations on retry', async () => {
+it('rolls back all merge writes after a late log failure, then preserves original practice snapshots across successful merges', async () => {
   const tenant = await createTenant(dbHandle)
   const neighborTenant = await createTenant(dbHandle)
   const wiki = new WikiService({ dbHandle, jobs: new DbJobQueue(dbHandle) })
@@ -31,10 +31,10 @@ it('rolls back all merge writes after a late log failure, then moves all relatio
   })
   const other = await wiki.createCard(tenant, { title: '关联卡', bodyMarkdown: '关联内容' })
   const foreign = await wiki.createCard(neighborTenant, { title: '其他用户的卡', bodyMarkdown: '自己的内容' })
-  await wiki.updateCard(tenant, source.id, { bodyMarkdown: '来源 v2' })
-  await wiki.updateCard(tenant, source.id, { bodyMarkdown: '来源 v3' })
+  const origin = await wiki.updateCard(tenant, source.id, { title: '出处 v2 标题', bodyMarkdown: '出处 v2 正文' })
   await seedPractice(dbHandle, tenant, target.id, 1)
-  await seedPractice(dbHandle, tenant, source.id, 3)
+  await seedPractice(dbHandle, tenant, source.id, origin.currentVersionNo)
+  await wiki.updateCard(tenant, source.id, { title: '出处 v3 标题', bodyMarkdown: '出处 v3 正文' })
   const targetEdge = await seedEdge(dbHandle, tenant, target.id, other.id)
   await seedEdge(dbHandle, tenant, source.id, other.id)
   const movedForward = await seedEdge(dbHandle, tenant, source.id, other.id, 'supplement')
@@ -50,14 +50,15 @@ it('rolls back all merge writes after a late log failure, then moves all relatio
   const beforeEdges = await readEdges(dbHandle, tenant, affected)
   const beforeLogs = await wiki.listLogs(tenant, logsQuery)
   const mergeIds = { targetCardId: target.id, sourceCardId: source.id }
-  expect(await wiki.previewMerge(tenant, mergeIds)).toMatchObject({
+  const preview = await wiki.previewMerge(tenant, mergeIds)
+  expect(preview).toMatchObject({
     impact: { questionCount: 3, wrongBookCount: 2, attemptCount: 1, topicCount: 2, edgeCount: 5 },
   })
   const confirmed = {
     ...mergeIds, mergedTitle: '确认标题', mergedBodyMarkdown: '只保存人工确认的正文', mergedPersonalNote: null,
     mergedSourceRefs: [{ title: '编辑后', url: 'https://example.com/edit' }, { title: '重复', url: 'https://example.com/edit' }],
   }
-  await expect(wiki.mergeCards(neighborTenant, confirmed)).rejects.toMatchObject({ code: 'NOT_FOUND' })
+  await expect(wiki.mergeCards(neighborTenant, confirmed, preview.revision)).rejects.toMatchObject({ code: 'NOT_FOUND' })
 
   try {
     await withTenant(dbHandle, tenant, async (db) => {
@@ -65,7 +66,7 @@ it('rolls back all merge writes after a late log failure, then moves all relatio
         ALTER TABLE wiki_logs ADD CONSTRAINT wiki_test_reject_merge CHECK (action <> 'card_merged')
       `)
     })
-    await expect(wiki.mergeCards(tenant, confirmed)).rejects.toMatchObject({
+    await expect(wiki.mergeCards(tenant, confirmed, preview.revision)).rejects.toMatchObject({
       cause: { code: '23514', constraint: 'wiki_test_reject_merge' },
     })
     expect(await wiki.listCards(tenant, {})).toEqual(beforeCards)
@@ -80,7 +81,7 @@ it('rolls back all merge writes after a late log failure, then moves all relatio
     })
   }
 
-  const result = await wiki.mergeCards(tenant, confirmed)
+  const result = await wiki.mergeCards(tenant, confirmed, preview.revision)
   expect(result).toMatchObject({
     card: {
       id: target.id, title: confirmed.mergedTitle, bodyMarkdown: confirmed.mergedBodyMarkdown, currentVersionNo: 2,
@@ -92,7 +93,17 @@ it('rolls back all merge writes after a late log failure, then moves all relatio
   expect(new Set(result.card.topicIds)).toEqual(new Set([t1.id, t2.id]))
   const afterPractice = await readPractice(dbHandle, tenant, affected)
   const withMovedCard = <T extends { cardId: string }>(rows: T[]) => rows.map(row => ({ ...row, cardId: target.id }))
-  expect(afterPractice.questions).toEqual(withMovedCard(beforePractice.questions))
+  const originalQuestionPayload = {
+    ...fixtureQuestionPayload,
+    wikiOrigin: {
+      cardId: source.id, versionNo: origin.currentVersionNo,
+      snapshot: { title: origin.title, bodyMarkdown: origin.bodyMarkdown },
+    },
+  }
+  expect(afterPractice.questions).toEqual(beforePractice.questions.map(question => ({
+    ...question, cardId: target.id,
+    questionJson: question.cardId === source.id ? originalQuestionPayload : question.questionJson,
+  })))
   expect(afterPractice.attempts).toEqual(withMovedCard(beforePractice.attempts))
   expect(afterPractice.wrongEntries).toEqual(withMovedCard(beforePractice.wrongEntries))
   const afterEdges = await readEdges(dbHandle, tenant, affected)
@@ -109,7 +120,64 @@ it('rolls back all merge writes after a late log failure, then moves all relatio
     action: 'card_merged',
   }])
   const [mergeLog] = await wiki.listLogs(tenant, { limit: 1, targetId: target.id })
-  expect(mergeLog?.summary).toContain('来源卡')
+  expect(mergeLog?.summary).toContain('出处 v3 标题')
+
+  await expect(wiki.mergeCards(tenant, confirmed, preview.revision)).rejects.toMatchObject({ code: 'NOT_FOUND' })
+  expect(await wiki.listVersions(tenant, target.id)).toHaveLength(2)
+
+  const remergeIds = { targetCardId: other.id, sourceCardId: target.id }
+  const remergePreview = await wiki.previewMerge(tenant, remergeIds)
+  const remerged = await wiki.mergeCards(tenant, {
+    ...remergeIds, mergedTitle: '再次确认标题', mergedBodyMarkdown: '再次确认正文',
+  }, remergePreview.revision)
+  expect(remerged.card.currentVersionNo).toBe(2)
+  await expect(wiki.getCard(tenant, target.id)).rejects.toMatchObject({ code: 'NOT_FOUND' })
+  const finalPractice = await readPractice(dbHandle, tenant, [...affected, other.id])
+  expect(finalPractice.questions).toEqual(afterPractice.questions.map(question => ({
+    ...question, cardId: other.id,
+    questionJson: question.cardVersionNo === origin.currentVersionNo ? question.questionJson : {
+      ...fixtureQuestionPayload,
+      wikiOrigin: { cardId: target.id, versionNo: 1, snapshot: { title: target.title, bodyMarkdown: target.bodyMarkdown } },
+    },
+  })))
+  expect(finalPractice.attempts).toEqual(afterPractice.attempts.map(attempt => ({ ...attempt, cardId: other.id })))
+  expect(finalPractice.wrongEntries).toEqual(afterPractice.wrongEntries.map(entry => ({ ...entry, cardId: other.id })))
+  for (const practice of [...finalPractice.attempts, ...finalPractice.wrongEntries]) {
+    if (practice.cardVersionNo !== origin.currentVersionNo) continue
+    const question = finalPractice.questions.find(candidate => candidate.id === practice.questionId)
+    expect(question?.questionJson).toEqual(originalQuestionPayload)
+  }
+})
+
+it('marks a missing original snapshot without substituting another card version on a later merge', async () => {
+  const tenant = await createTenant(dbHandle)
+  const wiki = new WikiService({ dbHandle, jobs: new DbJobQueue(dbHandle) })
+  const source = await wiki.createCard(tenant, { title: '缺少历史的来源卡', bodyMarkdown: '来源 v1' })
+  const target = await wiki.createCard(tenant, { title: '第一次目标卡', bodyMarkdown: '不同内容的 v1' })
+  const final = await wiki.createCard(tenant, { title: '第二次目标卡', bodyMarkdown: '另一张卡的正文' })
+  await seedPractice(dbHandle, tenant, source.id, source.currentVersionNo)
+  await wiki.updateCard(tenant, source.id, { bodyMarkdown: '仍在的来源 v2' })
+  // Simulate missing legacy history after creating valid cards and quiz records.
+  await withTenant(dbHandle, tenant, async (db) => {
+    await db.delete(wikiCardVersions).where(and(
+      eq(wikiCardVersions.userId, tenant.userId), eq(wikiCardVersions.cardId, source.id),
+      eq(wikiCardVersions.versionNo, source.currentVersionNo),
+    ))
+  })
+  const draft = { mergedTitle: '确认标题', mergedBodyMarkdown: '确认正文' }
+  const firstIds = { targetCardId: target.id, sourceCardId: source.id }
+  const firstPreview = await wiki.previewMerge(tenant, firstIds)
+  await wiki.mergeCards(tenant, { ...draft, ...firstIds }, firstPreview.revision)
+  const first = await readPractice(dbHandle, tenant, [target.id])
+  expect(first.questions.map(question => question.questionJson)).toEqual(Array.from({ length: 3 }, () => ({
+    ...fixtureQuestionPayload,
+    wikiOrigin: { cardId: source.id, versionNo: source.currentVersionNo, snapshot: null },
+  })))
+  const finalIds = { targetCardId: final.id, sourceCardId: target.id }
+  const finalPreview = await wiki.previewMerge(tenant, finalIds)
+  await wiki.mergeCards(tenant, { ...draft, ...finalIds }, finalPreview.revision)
+  const last = await readPractice(dbHandle, tenant, [final.id])
+  expect(last.questions).toEqual(first.questions.map(question => ({ ...question, cardId: final.id })))
 })
 
 it('enqueues only registered quiz hooks after commit and keeps queue payloads scoped to the tenant', async () => {
@@ -198,9 +266,14 @@ it('keeps versions and the topic tree consistent across concurrent service calls
 
   const source = await wiki.createCard(tenant, { title: '合并来源', bodyMarkdown: '测试', sourceRefs: [{ title: '原出处' }] })
   const body = { mergedTitle: '确认', mergedBodyMarkdown: '确认正文', mergedSourceRefs: [] }
+  const forward = { targetCardId: card.id, sourceCardId: source.id }
+  const reverse = { targetCardId: source.id, sourceCardId: card.id }
+  const [forwardPreview, reversePreview] = await Promise.all([
+    wiki.previewMerge(tenant, forward), concurrent.previewMerge(tenant, reverse),
+  ])
   const merges = await Promise.allSettled([
-    wiki.mergeCards(tenant, { ...body, targetCardId: card.id, sourceCardId: source.id }),
-    concurrent.mergeCards(tenant, { ...body, targetCardId: source.id, sourceCardId: card.id }),
+    wiki.mergeCards(tenant, { ...body, ...forward }, forwardPreview.revision),
+    concurrent.mergeCards(tenant, { ...body, ...reverse }, reversePreview.revision),
   ])
   expect(merges.filter(result => result.status === 'fulfilled')).toHaveLength(1)
   expect(merges.find(result => result.status === 'fulfilled')).toMatchObject({ value: { card: { sourceRefs: [] } } })
