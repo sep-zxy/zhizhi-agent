@@ -147,6 +147,7 @@ export const PAGE_SCENES: readonly PageSceneMeta[] = [
 export {
   ZhizhiApiClient,
   ZhizhiApiError,
+  parseAuthSession,
   type AuthSession,
   type ClientApiConfig,
   type ClientJobItem,
@@ -155,5 +156,6 @@ export {
   type IngestSourceResponse,
   type PluginHealthItem,
   type SourceJobResult,
+  type UploadSourceRequest,
   type WikiCardDraftSummary,
 } from './api.ts'

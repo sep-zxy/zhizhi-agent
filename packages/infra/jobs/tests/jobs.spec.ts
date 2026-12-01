@@ -78,4 +78,28 @@ describe('DbJobQueue background worker', () => {
     const crossRead = await queue.getByIdForTenant(tenantA, jobB)
     expect(crossRead).toBeNull()
   })
+
+  it('cancels a running job and retries it without accepting its previous result', async () => {
+    const tenant = await seedUser()
+    const queue = new DbJobQueue(dbHandle)
+    let signalStarted = (): void => { throw new Error('Test start notifier is unavailable') }
+    const started = new Promise<void>((resolve) => { signalStarted = resolve })
+    queue.registerHandler('ingest_sub_loop', async (job, _tenant, _progress, signal) => {
+      if (job.attempts === 1) {
+        await new Promise<void>((resolve) => {
+          signal.addEventListener('abort', () => resolve(), { once: true })
+          signalStarted()
+        })
+        return { discarded: true }
+      }
+      return { retried: true }
+    })
+    const jobId = await queue.enqueue(tenant, { jobType: 'ingest_sub_loop', payload: {} })
+    const job = queue.runNextForTenant(tenant, jobId)
+    await started
+    expect(await queue.cancel(tenant, jobId)).toMatchObject({ status: 'cancelled' })
+    expect(await job).toMatchObject({ status: 'cancelled', result: null })
+    expect(await queue.retry(tenant, jobId)).toMatchObject({ status: 'queued', attempts: 1, progress: 0 })
+    expect(await queue.runNextForTenant(tenant, jobId)).toMatchObject({ status: 'succeeded', attempts: 2, result: { retried: true } })
+  })
 })

@@ -174,7 +174,31 @@ describe('FfmpegKeyframeExtractor', () => {
     )
     expect(fs.readFile).not.toHaveBeenCalled()
     expect(fs.rm).toHaveBeenCalledWith('/virtual/zhizhi-frames-test', { recursive: true, force: true })
-    expect(fetchImpl).toHaveBeenCalledExactlyOnceWith(fallbackCoverUrl, undefined)
+    expect(fetchImpl).toHaveBeenCalledExactlyOnceWith(fallbackCoverUrl, { redirect: 'manual' })
+  })
+
+  it('disables remote video redirects and rejects a cover redirect to another origin', async () => {
+    const videoUrl = 'https://media.example.test/video.mp4'
+    const headers = { Referer: 'https://media.example.test/' }
+    const fetchImpl = vi.fn<typeof fetch>().mockResolvedValueOnce(new Response(null, {
+      status: 302, headers: { location: 'https://other.example.test/cover.png' },
+    }))
+    const extractor = new FfmpegKeyframeExtractor({ ffmpegPath, fetchImpl })
+
+    await expect(extractor.extractKeyframes({
+      ...request,
+      media: { kind: 'video', durationSec: 10, remoteUrl: videoUrl, downloadHeaders: headers },
+      fallbackCoverHeaders: headers,
+    })).resolves.toEqual([])
+    expect(execFile).toHaveBeenCalledExactlyOnceWith(
+      ffmpegPath,
+      ['-hide_banner', '-loglevel', 'error', '-y', '-protocol_whitelist', 'http,https,tcp,tls',
+        '-max_redirects', '0', '-headers', 'Referer: https://media.example.test/\r\n',
+        '-ss', '5', '-i', videoUrl, '-frames:v', '1', '-q:v', '4', expect.any(String)],
+      expect.any(Object),
+      expect.any(Function),
+    )
+    expect(fetchImpl).toHaveBeenCalledExactlyOnceWith(fallbackCoverUrl, { headers, redirect: 'manual' })
   })
 
   it.each([
@@ -192,6 +216,6 @@ describe('FfmpegKeyframeExtractor', () => {
       expect.any(Object),
       expect.any(Function),
     )
-    expect(fetchImpl).toHaveBeenCalledExactlyOnceWith(fallbackCoverUrl, undefined)
+    expect(fetchImpl).toHaveBeenCalledExactlyOnceWith(fallbackCoverUrl, { redirect: 'manual' })
   })
 })

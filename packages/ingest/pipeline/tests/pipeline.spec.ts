@@ -3,12 +3,12 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { eq } from 'drizzle-orm'
 import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest'
-import { runPiSubLoopTask } from '@zhizhi/agent-runtime'
+import { runPiSubAgentLoop, runPiSubLoopTask } from '@zhizhi/agent-runtime'
 import { mintPluginId, mintUserId } from '@zhizhi/brand'
 import type { AsrProvider, TranscriptSegment } from '@zhizhi/cap-asr'
 import type { KeyframeExtractor } from '@zhizhi/cap-media-frames'
 import { StandardMarkdownDocumentSchema, type TenantContext } from '@zhizhi/contracts'
-import { createDatabase, todoItems, userApiKeys, users, wikiCards, withTenant, type DatabaseHandle } from '@zhizhi/db'
+import { chatMessages, createDatabase, todoItems, userApiKeys, users, wikiCards, withTenant, type DatabaseHandle } from '@zhizhi/db'
 import { DbJobQueue } from '@zhizhi/jobs'
 import {
   SourcePluginRegistry,
@@ -121,7 +121,7 @@ describe('IngestPipelineService', () => {
     plugins = new SourcePluginRegistry()
   })
 
-  it('补齐字幕和关键帧，落盘后走真实 Pi faux 子循环并写入标准文档', async () => {
+  it('补齐字幕和关键帧，Pi 子循环使用预定附件地址并在归档时落盘', async () => {
     const segments: TranscriptSegment[] = [{ startSec: 2, endSec: 5, text: '先理解基础概念。' }]
     const asr: AsrProvider = {
       providerId: 'test-asr',
@@ -151,8 +151,9 @@ describe('IngestPipelineService', () => {
       expect(params.userPrompt).toContain('视频作者')
       expect(params.userPrompt).toContain(videoBundle.originLabel)
       const assetKey = params.userPrompt.match(/asset:\/\/(u\/[^)]+)\)/)?.[1]
-      if (!assetKey) throw new Error('解析子循环未收到已落盘的关键帧引用')
-      expect(await storage.get(tenant.userId, assetKey)).toEqual(imageBytes)
+      if (!assetKey) throw new Error('解析子循环未收到预定的关键帧引用')
+      expect(assetKey).toBe(storage.describe(tenant.userId, 'frame.jpg', imageBytes, 'image/jpeg').key)
+      await expect(storage.get(tenant.userId, assetKey)).rejects.toMatchObject({ code: 'NOT_FOUND' })
       return runPiSubLoopTask(params)
     })
     const service = new IngestPipelineService({
@@ -277,7 +278,7 @@ describe('IngestPipelineService', () => {
     expect(await service.listSourcesByTenant(tenant)).toEqual([expect.objectContaining({
       id: queued.sourceId,
       disposition: 'wiki_card',
-      frontmatterJson: draft.document.frontmatter,
+      frontmatterJson: { ...draft.document.frontmatter, wikiCardDrafts: draft.wikiCardDrafts },
     })])
     await withTenant(dbHandle, tenant, async (db) => {
       const todos = await db.select().from(todoItems).where(eq(todoItems.userId, tenant.userId))
@@ -335,8 +336,30 @@ describe('IngestPipelineService', () => {
     }
   })
 
-  it('按用户及场景选择模型配置，未配置的租户使用默认路由', async () => {
-    plugins.register(createPlugin({ needsSubLoop: true }))
+  it('按租户和场景分别解密模型与 B 站凭证，离线租户用默认路由且原文不写入对话', async () => {
+    const secrets = new Map<
+      string,
+      { readonly tenant: TenantContext; readonly scene: 'sub_loop' | 'bilibili_cookie'; readonly plaintext: string }
+    >([
+      ['cipher-model', { tenant, scene: 'sub_loop', plaintext: 'test-key' }],
+      ['cipher-bilibili', { tenant, scene: 'bilibili_cookie', plaintext: '{"sessdata":"bili-test-key"}' }],
+    ])
+    const decryptSecret = vi.fn<NonNullable<ConstructorParameters<typeof IngestPipelineService>[0]['decryptSecret']>>(
+      (ciphertext, context, scene) => {
+        const expected = secrets.get(ciphertext)
+        expect(expected).toMatchObject({ tenant: context, scene })
+        if (!expected) throw new Error('未配置的测试密文')
+        return expected.plaintext
+      },
+    )
+    const receivedSecrets: (string | undefined)[] = []
+    plugins.register(createPlugin({
+      needsSubLoop: true,
+      async extract(_input, _context, runtime) {
+        receivedSecrets.push(await runtime?.resolveIntegrationSecret?.('bilibili_cookie'))
+        return textBundle
+      },
+    }))
     const subLoopRunner = vi.fn<typeof runPiSubLoopTask>(async () => ({
       text: '```markdown\n# 整理结果\n```',
       modelId: 'test-model',
@@ -361,11 +384,21 @@ describe('IngestPipelineService', () => {
           provider: 'test-provider',
           modelId: 'test-model',
           baseUrl: 'https://example.com/v1',
-          encryptedSecret: 'test-key',
+          encryptedSecret: 'cipher-model',
+        },
+        {
+          id: `${tenant.userId}-bilibili`,
+          userId: tenant.userId,
+          scene: 'bilibili_cookie',
+          provider: 'bilibili',
+          modelId: 'bilibili',
+          encryptedSecret: 'cipher-bilibili',
         },
       ])
     })
-    const service = new IngestPipelineService({ dbHandle, storage, plugins, subLoopRunner, defaultSubLoopModelRoute: fauxRoute })
+    const service = new IngestPipelineService({
+      dbHandle, storage, plugins, subLoopRunner, decryptSecret, defaultSubLoopModelRoute: fauxRoute,
+    })
 
     const result = await service.run({ tenant, input: textInput, disposition: 'archive_only' })
     await service.run({ tenant: otherTenant, input: textInput, disposition: 'archive_only' })
@@ -374,9 +407,63 @@ describe('IngestPipelineService', () => {
       modelRoute: { provider: 'test-provider', modelId: 'test-model', baseUrl: 'https://example.com/v1', apiKey: 'test-key' },
     }))
     expect(subLoopRunner).toHaveBeenNthCalledWith(2, expect.objectContaining({ modelRoute: fauxRoute }))
+    expect(receivedSecrets).toEqual(['{"sessdata":"bili-test-key"}', undefined])
+    expect(decryptSecret).toHaveBeenCalledTimes(2)
     expect(result.document.bodyMarkdown).toBe('# 整理结果')
     expect(result.document.frontmatter.parseTrace).toMatchObject({ subLoopModel: 'test-model', tokensUsed: 12 })
     expect(JSON.stringify(result)).not.toContain('test-key')
+    expect(JSON.stringify(result)).not.toContain('cipher-model')
+    await withTenant(dbHandle, tenant, async (db) => {
+      expect(await db.select().from(chatMessages).where(eq(chatMessages.userId, tenant.userId))).toEqual([])
+    })
+  })
+
+  it('长文档在新 Pi 子代理中归并，保留多个候选卡、锚点和有效附件并落库', async () => {
+    const first = `${'第一章详细说明。'.repeat(575)}\n\n![内嵌图片](asset://image.png)`
+    const second = `${'第二章专项示例。'.repeat(575)}\n\n![跨租户](asset://u/wrong-user/assets/secret.png)`
+    plugins.register(createPlugin({
+      supportedTypes: ['local_file'],
+      needsSubLoop: true,
+      async extract(input) {
+        const firstSection = input.titleHint === '短文档' ? '简短的第一章' : first
+        const secondSection = input.titleHint === '短文档' ? '简短的第二章' : second
+        return {
+          ...textBundle,
+          rawBody: `${firstSection}\n\n${secondSection}`,
+          chunks: [
+            { chunkIndex: 0, headingPath: ['第一章'], anchorLabel: 'P1', markdown: firstSection },
+            { chunkIndex: 1, headingPath: ['第二章'], anchorLabel: 'P2', markdown: secondSection },
+          ],
+          binaryAssets: [{ name: 'image.png', contentType: 'image/png', data: imageBytes }],
+        }
+      },
+    }))
+    const subLoopRunner = vi.fn(runPiSubLoopTask)
+    const subAgentRunner = vi.fn(runPiSubAgentLoop)
+    const service = new IngestPipelineService({
+      dbHandle, storage, plugins, defaultSubLoopModelRoute: fauxRoute, subLoopRunner, subAgentRunner,
+    })
+    const result = await service.run({ tenant, input: { sourceType: 'local_file' }, disposition: 'wiki_card' })
+    expect(subLoopRunner).toHaveBeenCalledTimes(2)
+    expect(subLoopRunner.mock.calls.every(([call]) => call.userPrompt.length <= 5_000)).toBe(true)
+    expect(subAgentRunner).toHaveBeenCalledOnce()
+    expect(result.wikiCardDrafts).toMatchObject([
+      { title: '第一章', excerptAnchor: 'P1', requiresUserSave: true },
+      { title: '第二章', excerptAnchor: 'P2', requiresUserSave: true },
+    ])
+    const [firstDraft] = result.wikiCardDrafts
+    expect(result.wikiCardDraft).toEqual({
+      title: firstDraft?.title, bodyMarkdown: firstDraft?.bodyMarkdown, sourceId: result.sourceId, requiresUserSave: true,
+    })
+    expect(firstDraft?.bodyMarkdown).toContain(result.document.frontmatter.assets[0]?.url)
+    expect(JSON.stringify(result)).not.toContain('wrong-user')
+    const persisted = await service.getSourceByTenant(tenant, result.sourceId)
+    expect(persisted?.frontmatterJson).toMatchObject({ sourceId: result.sourceId, wikiCardDrafts: result.wikiCardDrafts })
+
+    const explicitSplit = await service.run({
+      tenant, input: { sourceType: 'local_file', titleHint: '短文档' }, disposition: 'wiki_card', draftSplit: true,
+    })
+    expect(explicitSplit.wikiCardDrafts.map(draft => draft.title)).toEqual(['第一章', '第二章'])
   })
 
   it('双租户不可跨读来源和资产，同内容可在不同租户各自归档', async () => {

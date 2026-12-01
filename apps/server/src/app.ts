@@ -7,17 +7,14 @@ import {
   createDefaultToolRegistry,
   inspectPiAgentRuntime,
   runPiAgentTurn,
+  runPiSubLoopTask,
   type ModelRouteSpec,
   type ZhizhiToolRegistry,
 } from '@zhizhi/agent-runtime'
 import {
-  asBrand,
   mintMessageId,
-  mintPluginId,
   mintSessionId,
   mintSlotId,
-  type JobId,
-  type SourceId,
 } from '@zhizhi/brand'
 import {
   DisabledAsrProvider,
@@ -25,12 +22,11 @@ import {
   type AsrProvider,
 } from '@zhizhi/cap-asr'
 import { FfmpegKeyframeExtractor } from '@zhizhi/cap-media-frames'
+import { LlamaIndexTsDocumentParser } from '@zhizhi/cap-doc-parser'
 import {
   CanvasSlotStateSchema,
   ChatTurnRequestSchema,
   PageSceneSchema,
-  SourceDispositionSchema,
-  SourceTypeSchema,
   WikiMergePreviewHeader,
   type TenantContext,
 } from '@zhizhi/contracts'
@@ -47,9 +43,15 @@ import { isZhizhiError, ZhizhiError } from '@zhizhi/errors'
 import { IngestPipelineService } from '@zhizhi/ingest-pipeline'
 import { DbJobQueue } from '@zhizhi/jobs'
 import { createDouyinPluginFromEnv } from '@zhizhi/plugin-douyin'
+import { createBilibiliPlugin } from '@zhizhi/plugin-bilibili'
+import { createDocumentPlugin } from '@zhizhi/plugin-document'
 import { SourcePluginRegistry } from '@zhizhi/plugin-sdk'
 import type { StorageProvider } from '@zhizhi/storage'
 import { authenticateUser, registerUser, signAccessToken, verifyAccessToken } from './auth.ts'
+import { createSecretCipher, type SecretCipher } from './crypto.ts'
+import { createSourceRoutes } from './routes/sources.ts'
+import { createSettingsRoutes } from './routes/settings.ts'
+import { createBilibiliRoutes } from './routes/bilibili.ts'
 import { createWikiRoutes } from './wiki-routes.ts'
 
 export interface ServerDependencies {
@@ -61,6 +63,10 @@ export interface ServerDependencies {
   readonly wiki: WikiService
   readonly tools: ZhizhiToolRegistry
   readonly jwtSecret: string
+  readonly secrets: SecretCipher
+  readonly modelBaseOrigins: ReadonlySet<string>
+  readonly testModelConnection: typeof runPiSubLoopTask
+  readonly bilibiliFetch: typeof fetch
 }
 
 type AppVariables = {
@@ -82,18 +88,6 @@ const SaveCanvasStateBodySchema = z.object({
   pageScene: PageSceneSchema,
   sessionId: z.string().min(1).default('default'),
   slots: z.array(CanvasSlotStateSchema),
-})
-
-const IngestSourceBodySchema = z.object({
-  sourceType: SourceTypeSchema.default('video_note'),
-  titleHint: z.string().min(1).max(200).optional(),
-  url: z.string().url().optional(),
-  rawText: z.string().min(1).optional(),
-  mimeType: z.string().optional(),
-  disposition: SourceDispositionSchema.default('archive_only'),
-  pluginId: z.string().min(1).optional(),
-  maxKeyframes: z.number().int().min(1).max(8).optional(),
-  runNow: z.boolean().default(false),
 })
 
 export function createServerApp(deps: ServerDependencies): Hono<{ Variables: AppVariables }> {
@@ -286,7 +280,7 @@ export function createServerApp(deps: ServerDependencies): Hono<{ Variables: App
       return {
         provider: cfg.provider,
         modelId: cfg.modelId,
-        apiKey: cfg.encryptedSecret,
+        apiKey: deps.secrets.decrypt(cfg.encryptedSecret, tenant, 'main_loop'),
         ...(cfg.baseUrl !== null ? { baseUrl: cfg.baseUrl } : {}),
       }
     })
@@ -321,66 +315,9 @@ export function createServerApp(deps: ServerDependencies): Hono<{ Variables: App
     return c.json({ plugins })
   })
 
-  // 投递来源采集任务至持久化异步队列（ADR-02 + ADR-03，严禁阻塞写库）
-  protectedApi.post('/sources/ingest', async (c) => {
-    const tenant = c.get('tenant')
-    const raw: unknown = await c.req.json()
-    const parsed = IngestSourceBodySchema.safeParse(raw)
-    if (!parsed.success) {
-      throw new ZhizhiError({
-        code: 'VALIDATION_FAILED',
-        message: 'Invalid source ingest payload',
-        details: { issues: parsed.error.issues },
-      })
-    }
-
-    const input = {
-      sourceType: parsed.data.sourceType,
-      ...(parsed.data.titleHint !== undefined ? { titleHint: parsed.data.titleHint } : {}),
-      ...(parsed.data.url !== undefined ? { url: parsed.data.url } : {}),
-      ...(parsed.data.rawText !== undefined ? { rawText: parsed.data.rawText } : {}),
-      ...(parsed.data.mimeType !== undefined ? { mimeType: parsed.data.mimeType } : {}),
-    }
-    const targetPlugin =
-      parsed.data.pluginId !== undefined
-        ? deps.plugins.get(mintPluginId(parsed.data.pluginId))
-        : deps.plugins.resolveForInput(input)
-    const preflight = await targetPlugin.preflight(input, tenant)
-
-    const jobId = await deps.jobs.enqueue(tenant, {
-      jobType: 'ingest_sub_loop',
-      payload: {
-        input,
-        disposition: parsed.data.disposition,
-        pluginId: targetPlugin.pluginId,
-        ...(parsed.data.maxKeyframes !== undefined ? { maxKeyframes: parsed.data.maxKeyframes } : {}),
-      },
-    })
-
-    if (parsed.data.runNow) {
-      const completed = await deps.jobs.runNextForTenant(tenant)
-      return c.json({ jobId, pluginId: targetPlugin.pluginId, preflight, job: completed }, 200)
-    }
-
-    return c.json({ jobId, pluginId: targetPlugin.pluginId, preflight, status: 'queued' }, 202)
-  })
-
-  // 查询当前租户沉淀的 StandardMarkdown 来源列表与详情
-  protectedApi.get('/sources', async (c) => {
-    const tenant = c.get('tenant')
-    const sources = await deps.ingestPipeline.listSourcesByTenant(tenant)
-    return c.json({ sources })
-  })
-
-  protectedApi.get('/sources/:id', async (c) => {
-    const tenant = c.get('tenant')
-    const sourceId = asBrand<SourceId>(c.req.param('id'))
-    const source = await deps.ingestPipeline.getSourceByTenant(tenant, sourceId)
-    if (!source) {
-      throw new ZhizhiError({ code: 'NOT_FOUND', message: `Source "${sourceId}" not found` })
-    }
-    return c.json({ source })
-  })
+  protectedApi.route('/', createSourceRoutes(deps))
+  protectedApi.route('/settings', createSettingsRoutes(deps))
+  protectedApi.route('/integrations/bilibili', createBilibiliRoutes(deps))
 
   // 读取当前租户落盘的二进制资产（用于 Markdown 中的 asset://u/{userId}/assets/... 图片直接渲染）
   protectedApi.get('/assets', async (c) => {
@@ -396,24 +333,9 @@ export function createServerApp(deps: ServerDependencies): Hono<{ Variables: App
     return c.body(body, 200, {
       'Content-Type': contentType,
       'Cache-Control': 'private, max-age=3600',
+      'X-Content-Type-Options': 'nosniff',
+      'Content-Security-Policy': "default-src 'none'; sandbox",
     })
-  })
-
-  // 查询当前账号异步任务队列（解析子循环 + 入库默认 2 题任务）
-  protectedApi.get('/jobs', async (c) => {
-    const tenant = c.get('tenant')
-    const jobs = await deps.jobs.listByTenant(tenant)
-    return c.json({ jobs })
-  })
-
-  protectedApi.get('/jobs/:id', async (c) => {
-    const tenant = c.get('tenant')
-    const jobId = asBrand<JobId>(c.req.param('id'))
-    const job = await deps.jobs.getByIdForTenant(tenant, jobId)
-    if (!job) {
-      throw new ZhizhiError({ code: 'NOT_FOUND', message: `Job "${jobId}" not found` })
-    }
-    return c.json({ job })
   })
 
   protectedApi.route('/wiki', createWikiRoutes(deps.wiki))
@@ -450,15 +372,20 @@ export function createDefaultDependencies(
   env: NodeJS.ProcessEnv = process.env,
 ): ServerDependencies {
   const jobs = new DbJobQueue(dbHandle)
+  const secrets = createSecretCipher(jwtSecret, env)
   const plugins = new SourcePluginRegistry()
   plugins.register(createDouyinPluginFromEnv(env))
+  if (env['ZHIZHI_DISABLE_BILIBILI'] !== '1') plugins.register(createBilibiliPlugin())
+  if (env['ZHIZHI_DISABLE_DOCUMENT'] !== '1') plugins.register(createDocumentPlugin())
 
   const ingestPipeline = new IngestPipelineService({
     dbHandle,
     storage,
     plugins,
     asr: createAsrProviderFromEnv(env),
+    ...(env['ZHIZHI_DISABLE_DOCUMENT'] !== '1' ? { docParser: new LlamaIndexTsDocumentParser() } : {}),
     keyframes: new FfmpegKeyframeExtractor(),
+    decryptSecret: secrets.decrypt,
   })
   ingestPipeline.registerJobHandler(jobs)
 
@@ -468,8 +395,14 @@ export function createDefaultDependencies(
     jobs,
     plugins,
     ingestPipeline,
-    wiki: new WikiService({ dbHandle, jobs }),
+    wiki: new WikiService({ dbHandle, jobs, decryptSecret: secrets.decrypt }),
     tools: createDefaultToolRegistry(),
     jwtSecret,
+    secrets,
+    modelBaseOrigins: new Set(['https://api.openai.com', 'https://api.deepseek.com',
+      ...(env['ZHIZHI_MODEL_BASE_URLS'] ?? '').split(',').map(value => value.trim()).filter(Boolean),
+    ]),
+    testModelConnection: runPiSubLoopTask,
+    bilibiliFetch: globalThis.fetch,
   }
 }

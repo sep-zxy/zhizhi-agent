@@ -43,7 +43,7 @@ describe('OpenAiCompatibleAsrProvider', () => {
     })
 
     expect(fetchImpl).toHaveBeenCalledTimes(2)
-    expect(fetchImpl).toHaveBeenNthCalledWith(1, mediaUrl, { headers: downloadHeaders })
+    expect(fetchImpl).toHaveBeenNthCalledWith(1, mediaUrl, { headers: downloadHeaders, redirect: 'manual' })
     const [url, init] = fetchImpl.mock.calls[1] ?? []
     expect(url).toBe(`${baseUrl}/audio/transcriptions`)
     expect(init?.method).toBe('POST')
@@ -66,6 +66,7 @@ describe('OpenAiCompatibleAsrProvider', () => {
 
   it('builds fullText from segments when the response has no top-level text', async () => {
     const fetchImpl = vi.fn<typeof fetch>()
+      .mockResolvedValueOnce(new Response(null, { status: 302, headers: { location: '/lesson.mp3' } }))
       .mockResolvedValueOnce(audioResponse())
       .mockResolvedValueOnce(Response.json({
         segments: [
@@ -77,6 +78,20 @@ describe('OpenAiCompatibleAsrProvider', () => {
 
     await expect(provider.transcribe({ media: { kind: 'audio', remoteUrl: mediaUrl } }))
       .resolves.toMatchObject({ fullText: '第一段 第二段' })
+    expect(fetchImpl).toHaveBeenNthCalledWith(2, 'https://media.example.test/lesson.mp3', { redirect: 'manual' })
+  })
+
+  it('rejects a media redirect outside the original origin without issuing another request', async () => {
+    const fetchImpl = vi.fn<typeof fetch>().mockResolvedValueOnce(new Response(null, {
+      status: 302, headers: { location: 'https://other.example.test/audio.mp3' },
+    }))
+    const provider = new OpenAiCompatibleAsrProvider({ baseUrl, apiKey: 'test-key', model: 'test-whisper', fetchImpl })
+
+    await expect(provider.transcribe({ media: { kind: 'audio', remoteUrl: mediaUrl } })).rejects.toMatchObject({
+      code: 'PLUGIN_UNAVAILABLE',
+      message: 'Remote media redirected outside its origin',
+    })
+    expect(fetchImpl).toHaveBeenCalledExactlyOnceWith(mediaUrl, { redirect: 'manual' })
   })
 
   it('rejects a blank API key before any media download or transcription request', async () => {

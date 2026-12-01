@@ -1,10 +1,26 @@
 import {
+  ApiKeySummarySchema,
+  BilibiliPollSchema,
+  BilibiliQrCodeSchema,
+  BilibiliStatusSchema,
+  CreateWikiCardInputSchema,
+  ModelKeyInputSchema,
+  RawSourceIdSchema,
   SourceDispositionSchema,
+  SourceJobIdSchema,
+  SourceOwnerIdSchema,
+  SourcesFrontmatterSchema,
+  SourceTodoIdSchema,
   SourceTypeSchema,
-  StandardMarkdownFrontmatterSchema,
+  SourceUpdateSchema,
+  WikiCardDetailSchema,
+  WikiCardDraftItemSchema,
+  type CreateWikiCardInput,
+  type ModelKeyInput,
+  type ModelKeyScene,
   type SourceDisposition,
   type SourceType,
-  type StandardMarkdownFrontmatter,
+  type SourceUpdate,
 } from '@zhizhi/contracts'
 import { z } from 'zod'
 
@@ -13,14 +29,7 @@ export interface ClientApiConfig {
   readonly fetchImpl?: typeof fetch
 }
 
-export interface AuthSession {
-  readonly accessToken: string
-  readonly user: {
-    readonly userId: string
-    readonly role: 'user' | 'admin'
-    readonly displayName: string
-  }
-}
+export type AuthSession = z.infer<typeof AuthSessionSchema>
 
 export interface PluginHealthItem {
   readonly pluginId: string
@@ -32,44 +41,11 @@ export interface PluginHealthItem {
   readonly detail?: string
 }
 
-export interface WikiCardDraftSummary {
-  readonly title: string
-  readonly bodyMarkdown: string
-  readonly sourceId: string
-  readonly requiresUserSave: true
-}
-
-export interface SourceJobResult {
-  readonly sourceId?: string
-  readonly disposition?: SourceDisposition
-  readonly warnings?: readonly string[]
-  readonly wikiCardDraft?: WikiCardDraftSummary
-}
-
-export interface ClientJobItem {
-  readonly id: string
-  readonly jobType: string
-  readonly status: string
-  readonly progress: number
-  readonly payload: Record<string, unknown>
-  readonly result: SourceJobResult | null
-  readonly errorText: string | null
-  readonly attempts: number
-}
-
-export interface ClientSourceItem {
-  readonly id: string
-  readonly userId: string
-  readonly pluginId: string
-  readonly sourceType: SourceType
-  readonly title: string
-  readonly disposition: SourceDisposition
-  readonly contentHash: string
-  readonly frontmatterJson: StandardMarkdownFrontmatter
-  readonly standardMarkdown: string
-  readonly createdAt: string
-  readonly updatedAt: string
-}
+export type WikiCardDraftSummary = z.infer<typeof WikiCardDraftSchema>
+export type SourceJobResult = z.infer<typeof SourceJobResultSchema>
+export type ClientJobItem = z.infer<typeof ClientJobItemSchema>
+export type ClientSourceItem = z.infer<typeof ClientSourceItemSchema>
+export type IngestSourceResponse = z.infer<typeof IngestSourceResponseSchema>
 
 export interface IngestSourceRequest {
   readonly sourceType?: SourceType
@@ -79,19 +55,16 @@ export interface IngestSourceRequest {
   readonly disposition?: SourceDisposition
   readonly pluginId?: string
   readonly maxKeyframes?: number
+  readonly splitCards?: boolean
   readonly runNow?: boolean
 }
 
-export interface IngestSourceResponse {
-  readonly jobId: string
-  readonly pluginId: string
-  readonly status?: string
-  readonly preflight: {
-    readonly estimatedChars: number
-    readonly requiresSubLoop: boolean
-    readonly warningMessage?: string
-  }
-  readonly job?: ClientJobItem | null
+export interface UploadSourceRequest {
+  readonly file: Blob
+  readonly fileName: string
+  readonly titleHint?: string
+  readonly disposition?: SourceDisposition
+  readonly splitCards?: boolean
 }
 
 const ErrorEnvelopeSchema = z.object({
@@ -104,7 +77,7 @@ const ErrorEnvelopeSchema = z.object({
 const AuthSessionSchema = z.object({
   accessToken: z.string().min(1),
   user: z.object({
-    userId: z.string().min(1),
+    userId: SourceOwnerIdSchema,
     role: z.enum(['user', 'admin']).default('user'),
     displayName: z.string().min(1),
   }),
@@ -123,19 +96,20 @@ const PluginHealthItemSchema = z.object({
 const WikiCardDraftSchema = z.object({
   title: z.string(),
   bodyMarkdown: z.string(),
-  sourceId: z.string(),
+  sourceId: RawSourceIdSchema,
   requiresUserSave: z.literal(true),
 })
 
 const SourceJobResultSchema = z.object({
-  sourceId: z.string().optional(),
+  sourceId: RawSourceIdSchema.optional(),
   disposition: SourceDispositionSchema.optional(),
   warnings: z.array(z.string()).optional(),
   wikiCardDraft: WikiCardDraftSchema.optional(),
+  wikiCardDrafts: z.array(WikiCardDraftItemSchema).optional(),
 })
 
 const ClientJobItemSchema = z.object({
-  id: z.string().min(1),
+  id: SourceJobIdSchema,
   jobType: z.string().min(1),
   status: z.string().min(1),
   progress: z.number(),
@@ -146,21 +120,23 @@ const ClientJobItemSchema = z.object({
 })
 
 const ClientSourceItemSchema = z.object({
-  id: z.string().min(1),
-  userId: z.string().min(1),
+  id: RawSourceIdSchema,
+  userId: SourceOwnerIdSchema,
   pluginId: z.string().min(1),
   sourceType: SourceTypeSchema,
   title: z.string(),
   disposition: SourceDispositionSchema,
   contentHash: z.string(),
-  frontmatterJson: StandardMarkdownFrontmatterSchema,
+  frontmatterJson: SourcesFrontmatterSchema,
+  originAssetKey: z.string().nullable().optional(),
+  todoId: SourceTodoIdSchema.optional(),
   standardMarkdown: z.string(),
   createdAt: z.string(),
   updatedAt: z.string(),
 })
 
 const IngestSourceResponseSchema = z.object({
-  jobId: z.string().min(1),
+  jobId: SourceJobIdSchema,
   pluginId: z.string().min(1),
   status: z.string().optional(),
   preflight: z.object({
@@ -170,6 +146,11 @@ const IngestSourceResponseSchema = z.object({
   }),
   job: ClientJobItemSchema.nullable().optional(),
 })
+
+export function parseAuthSession(value: unknown): AuthSession | null {
+  const result = AuthSessionSchema.safeParse(value)
+  return result.success ? result.data : null
+}
 
 export class ZhizhiApiError extends Error {
   readonly code: string
@@ -245,20 +226,7 @@ export class ZhizhiApiClient {
       accessToken,
       body: payload,
     })
-    const parsed = parseOrThrow(IngestSourceResponseSchema, raw, 'Invalid ingest response')
-    return {
-      jobId: parsed.jobId,
-      pluginId: parsed.pluginId,
-      ...(parsed.status !== undefined ? { status: parsed.status } : {}),
-      preflight: {
-        estimatedChars: parsed.preflight.estimatedChars,
-        requiresSubLoop: parsed.preflight.requiresSubLoop,
-        ...(parsed.preflight.warningMessage !== undefined
-          ? { warningMessage: parsed.preflight.warningMessage }
-          : {}),
-      },
-      ...(parsed.job !== undefined ? { job: parsed.job ? toClientJob(parsed.job) : null } : {}),
-    }
+    return parseOrThrow(IngestSourceResponseSchema, raw, 'Invalid ingest response')
   }
 
   async listJobs(accessToken: string): Promise<ClientJobItem[]> {
@@ -268,7 +236,7 @@ export class ZhizhiApiClient {
       raw,
       'Invalid jobs response',
     )
-    return parsed.jobs.map(toClientJob)
+    return parsed.jobs
   }
 
   async getJob(accessToken: string, jobId: string): Promise<ClientJobItem> {
@@ -278,7 +246,7 @@ export class ZhizhiApiClient {
       raw,
       'Invalid job detail response',
     )
-    return toClientJob(parsed.job)
+    return parsed.job
   }
 
   async listSources(accessToken: string): Promise<ClientSourceItem[]> {
@@ -289,6 +257,102 @@ export class ZhizhiApiClient {
       'Invalid sources response',
     )
     return parsed.sources
+  }
+
+  async uploadSourceFile(accessToken: string, request: UploadSourceRequest): Promise<IngestSourceResponse> {
+    const form = new FormData()
+    form.set('file', request.file, request.fileName)
+    if (request.titleHint !== undefined) form.set('titleHint', request.titleHint)
+    if (request.disposition !== undefined) form.set('disposition', request.disposition)
+    if (request.splitCards !== undefined) form.set('splitCards', String(request.splitCards))
+    const raw = await this.requestJson('/api/v1/sources/upload', { method: 'POST', accessToken, form })
+    return parseOrThrow(IngestSourceResponseSchema, raw, 'Invalid source upload response')
+  }
+
+  async updateSource(accessToken: string, id: ClientSourceItem['id'], input: SourceUpdate): Promise<ClientSourceItem> {
+    const raw = await this.requestJson(`/api/v1/sources/${encodeURIComponent(id)}`, {
+      method: 'PATCH', accessToken, body: parseOrThrow(SourceUpdateSchema, input, 'Invalid source update input'),
+    })
+    return parseOrThrow(z.object({ source: ClientSourceItemSchema }), raw, 'Invalid source update response').source
+  }
+
+  async retryJob(accessToken: string, id: ClientJobItem['id']): Promise<ClientJobItem> {
+    return this.changeJob(accessToken, id, 'retry')
+  }
+
+  async cancelJob(accessToken: string, id: ClientJobItem['id']): Promise<ClientJobItem> {
+    return this.changeJob(accessToken, id, 'cancel')
+  }
+
+  private async changeJob(accessToken: string, id: ClientJobItem['id'], action: 'retry' | 'cancel'): Promise<ClientJobItem> {
+    const raw = await this.requestJson(`/api/v1/jobs/${encodeURIComponent(id)}/${action}`, { method: 'POST', accessToken })
+    return parseOrThrow(z.object({ job: ClientJobItemSchema }), raw, 'Invalid job action response').job
+  }
+
+  async createWikiCard(accessToken: string, input: CreateWikiCardInput) {
+    const raw = await this.requestJson('/api/v1/wiki/cards', {
+      method: 'POST', accessToken, body: parseOrThrow(CreateWikiCardInputSchema, input, 'Invalid Wiki card input'),
+    })
+    return parseOrThrow(z.object({ card: WikiCardDetailSchema }), raw, 'Invalid Wiki card response').card
+  }
+
+  async getWikiCard(accessToken: string, id: string) {
+    const raw = await this.requestJson(`/api/v1/wiki/cards/${encodeURIComponent(id)}`, { accessToken })
+    return parseOrThrow(z.object({ card: WikiCardDetailSchema }), raw, 'Invalid Wiki card response').card
+  }
+
+  async listApiKeys(accessToken: string) {
+    const raw = await this.requestJson('/api/v1/settings/api-keys', { accessToken })
+    return parseOrThrow(z.object({ keys: ApiKeySummarySchema.array() }), raw, 'Invalid API keys response').keys
+  }
+
+  async putApiKey(accessToken: string, input: ModelKeyInput) {
+    const raw = await this.requestJson('/api/v1/settings/api-keys', {
+      method: 'PUT', accessToken, body: parseOrThrow(ModelKeyInputSchema, input, 'Invalid API key input'),
+    })
+    return parseOrThrow(z.object({ key: ApiKeySummarySchema }), raw, 'Invalid API key response').key
+  }
+
+  async deleteApiKey(accessToken: string, scene: ModelKeyScene): Promise<void> {
+    await this.requestJson(`/api/v1/settings/api-keys?${new URLSearchParams({ scene })}`, { method: 'DELETE', accessToken })
+  }
+
+  async testApiKey(accessToken: string, input: ModelKeyInput): Promise<void> {
+    await this.requestJson('/api/v1/settings/api-keys/test', {
+      method: 'POST', accessToken, body: parseOrThrow(ModelKeyInputSchema, input, 'Invalid API key input'),
+    })
+  }
+
+  async createBilibiliQrCode(accessToken: string) {
+    const raw = await this.requestJson('/api/v1/integrations/bilibili/qrcode', { method: 'POST', accessToken })
+    return parseOrThrow(BilibiliQrCodeSchema, raw, 'Invalid Bilibili QR code response')
+  }
+
+  async pollBilibiliQrCode(accessToken: string, qrcodeKey: string) {
+    const raw = await this.requestJson(`/api/v1/integrations/bilibili/qrcode/poll?${new URLSearchParams({ qrcodeKey })}`, { accessToken })
+    return parseOrThrow(BilibiliPollSchema, raw, 'Invalid Bilibili poll response')
+  }
+
+  async getBilibiliStatus(accessToken: string) {
+    const raw = await this.requestJson('/api/v1/integrations/bilibili/status', { accessToken })
+    return parseOrThrow(BilibiliStatusSchema, raw, 'Invalid Bilibili status response')
+  }
+
+  async disconnectBilibili(accessToken: string): Promise<void> {
+    await this.requestJson('/api/v1/integrations/bilibili/session', { method: 'DELETE', accessToken })
+  }
+
+  async fetchAsset(accessToken: string, assetUrlOrKey: string, signal?: AbortSignal): Promise<Blob> {
+    const key = assetUrlOrKey.trim().replace(/^asset:\/\//, '')
+    if (!/^u\/[\w-]+\/assets\/[\w.-]+$/.test(key)) {
+      throw new ZhizhiApiError('VALIDATION_FAILED', 'Invalid source asset key', 400)
+    }
+    const response = await this.fetchImpl(`${this.baseUrl}/api/v1/assets?${new URLSearchParams({ key })}`, {
+      headers: { Authorization: `Bearer ${accessToken}` },
+      ...(signal ? { signal } : {}),
+    })
+    if (!response.ok) await readResponse(response)
+    return response.blob()
   }
 
   /**
@@ -305,9 +369,10 @@ export class ZhizhiApiClient {
   private async requestJson(
     path: string,
     options: {
-      readonly method?: 'GET' | 'POST' | 'PUT' | 'DELETE'
+      readonly method?: 'GET' | 'POST' | 'PUT' | 'PATCH' | 'DELETE'
       readonly accessToken?: string
       readonly body?: unknown
+      readonly form?: FormData
     } = {},
   ): Promise<Record<string, unknown>> {
     const headers: Record<string, string> = {}
@@ -321,53 +386,35 @@ export class ZhizhiApiClient {
     const res = await this.fetchImpl(`${this.baseUrl}${path}`, {
       method: options.method ?? 'GET',
       headers,
-      ...(options.body !== undefined ? { body: JSON.stringify(options.body) } : {}),
+      ...(options.form ? { body: options.form } : options.body !== undefined ? { body: JSON.stringify(options.body) } : {}),
     })
-
-    const text = await res.text()
-    let data: unknown = {}
-    if (text.trim().length > 0) {
-      try {
-        data = JSON.parse(text)
-      } catch (_err) {
-        throw new ZhizhiApiError('INVALID_JSON', `Unexpected non-JSON response (HTTP ${res.status})`, res.status)
-      }
-    }
-
-    if (!res.ok) {
-      const errParsed = ErrorEnvelopeSchema.safeParse(data)
-      if (errParsed.success) {
-        throw new ZhizhiApiError(errParsed.data.error.code, errParsed.data.error.message, res.status)
-      }
-      throw new ZhizhiApiError('HTTP_ERROR', `Request failed with HTTP ${res.status}`, res.status)
-    }
-
-    if (data === null || typeof data !== 'object' || Array.isArray(data)) {
-      throw new ZhizhiApiError('SCHEMA_INVALID', 'Expected JSON object response', res.status)
-    }
-    return data as Record<string, unknown>
+    return readResponse(res)
   }
 }
 
-function toClientJob(raw: z.infer<typeof ClientJobItemSchema>): ClientJobItem {
-  const result = raw.result
-    ? {
-      ...(raw.result.sourceId !== undefined ? { sourceId: raw.result.sourceId } : {}),
-      ...(raw.result.disposition !== undefined ? { disposition: raw.result.disposition } : {}),
-      ...(raw.result.warnings !== undefined ? { warnings: raw.result.warnings } : {}),
-      ...(raw.result.wikiCardDraft !== undefined ? { wikiCardDraft: raw.result.wikiCardDraft } : {}),
+async function readResponse(res: Response): Promise<Record<string, unknown>> {
+  const text = await res.text()
+  let data: unknown = {}
+  if (text.trim().length > 0) {
+    try {
+      data = JSON.parse(text)
+    } catch (_err) {
+      throw new ZhizhiApiError('INVALID_JSON', `Unexpected non-JSON response (HTTP ${res.status})`, res.status)
     }
-    : null
-  return {
-    id: raw.id,
-    jobType: raw.jobType,
-    status: raw.status,
-    progress: raw.progress,
-    payload: raw.payload,
-    result,
-    errorText: raw.errorText,
-    attempts: raw.attempts,
   }
+
+  if (!res.ok) {
+    const errParsed = ErrorEnvelopeSchema.safeParse(data)
+    if (errParsed.success) {
+      throw new ZhizhiApiError(errParsed.data.error.code, errParsed.data.error.message, res.status)
+    }
+    throw new ZhizhiApiError('HTTP_ERROR', `Request failed with HTTP ${res.status}`, res.status)
+  }
+
+  if (data === null || typeof data !== 'object' || Array.isArray(data)) {
+    throw new ZhizhiApiError('SCHEMA_INVALID', 'Expected JSON object response', res.status)
+  }
+  return data as Record<string, unknown>
 }
 
 function parseOrThrow<T>(schema: z.ZodType<T>, value: unknown, fallbackMessage: string): T {

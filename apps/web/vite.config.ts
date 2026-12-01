@@ -21,7 +21,7 @@ export default defineConfig({
     port: Number(process.env['WEB_PORT'] ?? '5300'),
     strictPort: false,
     proxy: {
-      '/api': 'http://127.0.0.1:3080',
+      '/api': process.env['ZHIZHI_DEV_API_ORIGIN'] ?? 'http://127.0.0.1:3080',
     },
   },
 })

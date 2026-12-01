@@ -1,5 +1,6 @@
-import { Agent, type AgentEvent, type AgentMessage } from '@earendil-works/pi-agent-core'
-import { PI_AI_VERSION, type AssistantMessage, type TextContent } from '@earendil-works/pi-ai'
+import { Agent, type AgentEvent, type AgentMessage, type AgentTool } from '@earendil-works/pi-agent-core'
+import { PI_AI_VERSION, fauxAssistantMessage, fauxToolCall, type AssistantMessage, type TextContent } from '@earendil-works/pi-ai'
+import { IngestSubAgentOutputSchema, type IngestSubAgentOutput } from '@zhizhi/contracts'
 import type {
   ChatTurnRequest,
   PageScene,
@@ -9,6 +10,7 @@ import type {
 import { ZhizhiError } from '@zhizhi/errors'
 import {
   createPiStreamFn,
+  createDeterministicFauxProvider,
   resolvePiModelTarget,
   type ModelRouteSpec,
   type ResolvedModelTarget,
@@ -195,7 +197,7 @@ export async function runPiAgentTurn(params: RunAgentTurnParams): Promise<RunAge
     await agent.prompt(params.request.message)
     await agent.waitForIdle()
   } catch (err) {
-    const message = err instanceof Error ? err.message : String(err)
+    const message = redactModelKey(err instanceof Error ? err.message : String(err), target.apiKey)
     params.emit({ type: 'error', code: 'LLM_PROVIDER_ERROR', message })
     throw new ZhizhiError({
       code: 'LLM_PROVIDER_ERROR',
@@ -211,7 +213,7 @@ export async function runPiAgentTurn(params: RunAgentTurnParams): Promise<RunAge
     .find((m): m is AssistantMessage => m.role === 'assistant')
 
   if (finalAssistant?.stopReason === 'error') {
-    const errText = finalAssistant.errorMessage ?? 'Model stream returned error'
+    const errText = redactModelKey(finalAssistant.errorMessage ?? 'Model stream returned error', target.apiKey)
     params.emit({ type: 'error', code: 'LLM_PROVIDER_ERROR', message: errText })
   }
 
@@ -242,11 +244,17 @@ function extractAssistantText(message: AssistantMessage | undefined): string {
     .join('')
 }
 
+function redactModelKey(text: string, apiKey: string | undefined): string {
+  if (!apiKey) return text
+  return text.replaceAll(apiKey, '[redacted]')
+}
+
 export interface SubLoopTaskParams {
   readonly systemPrompt: string
   readonly userPrompt: string
   readonly modelRoute?: ModelRouteSpec
   readonly maxTokens?: number
+  readonly signal?: AbortSignal
 }
 
 export interface SubLoopTaskResult {
@@ -263,6 +271,7 @@ export interface SubLoopTaskResult {
  * 与主循环对话上下文完全隔离。
  */
 export async function runPiSubLoopTask(params: SubLoopTaskParams): Promise<SubLoopTaskResult> {
+  params.signal?.throwIfAborted()
   const target = resolvePiModelTarget(params.modelRoute)
   const response = await target.models.completeSimple(
     target.model,
@@ -279,13 +288,16 @@ export async function runPiSubLoopTask(params: SubLoopTaskParams): Promise<SubLo
     {
       ...(target.apiKey !== undefined ? { apiKey: target.apiKey } : {}),
       ...(params.maxTokens !== undefined ? { maxTokens: params.maxTokens } : {}),
+      ...(params.signal !== undefined ? { signal: params.signal } : {}),
+      cacheRetention: 'none',
     },
   )
 
-  if (response.stopReason === 'error') {
+  params.signal?.throwIfAborted()
+  if (response.stopReason === 'error' || response.stopReason === 'aborted') {
     throw new ZhizhiError({
       code: 'LLM_PROVIDER_ERROR',
-      message: response.errorMessage ?? 'Pi AI sub-loop task failed',
+      message: redactModelKey(response.errorMessage ?? 'Pi AI sub-loop task failed', target.apiKey),
     })
   }
 
@@ -294,6 +306,123 @@ export async function runPiSubLoopTask(params: SubLoopTaskParams): Promise<SubLo
     modelId: target.model.id,
     provider: target.model.provider,
     tokensUsed: response.usage.totalTokens,
+    isFaux: target.isFaux,
+  }
+}
+
+export interface SubAgentLoopParams extends SubLoopTaskParams {
+  readonly maxTurns?: number
+  readonly fauxOutput: IngestSubAgentOutput
+}
+
+export interface SubAgentLoopResult extends IngestSubAgentOutput, Omit<SubLoopTaskResult, 'text'> {}
+
+/** 每次 Reduce 使用一个空消息历史的 Agent，唯一工具只在内存中交付结果。 */
+export async function runPiSubAgentLoop(params: SubAgentLoopParams): Promise<SubAgentLoopResult> {
+  const { signal } = params
+  signal?.throwIfAborted()
+  const target = resolvePiModelTarget(params.modelRoute)
+  const finalizeName = 'finalize_standard_markdown'
+  if (target.isFaux) {
+    const faux = createDeterministicFauxProvider()
+    const { standardMarkdown, drafts } = params.fauxOutput
+    faux.setResponses([fauxAssistantMessage([fauxToolCall(finalizeName, {
+      standardMarkdown,
+      drafts: drafts.map(({ excerptAnchor, ...draft }) => ({ ...draft, ...(excerptAnchor !== undefined ? { excerptAnchor } : {}) })),
+    })])])
+    target.models.setProvider(faux.provider)
+  }
+
+  let finalized: IngestSubAgentOutput | undefined
+  const finalize: AgentTool = {
+    name: finalizeName,
+    label: '交付来源 Markdown 与候选知识卡',
+    description: '在内存中交付整理后的归档正文及候选知识卡草稿。',
+    parameters: {
+      type: 'object',
+      properties: {
+        standardMarkdown: { type: 'string' },
+        drafts: {
+          type: 'array',
+          items: {
+            type: 'object',
+            properties: {
+              title: { type: 'string' },
+              bodyMarkdown: { type: 'string' },
+              candidateTopics: { type: 'array', items: { type: 'string' } },
+              excerptAnchor: { type: 'string' },
+            },
+            required: ['title', 'bodyMarkdown', 'candidateTopics'],
+          },
+        },
+      },
+      required: ['standardMarkdown', 'drafts'],
+    },
+    execute(_toolCallId, args) {
+      const parsed = IngestSubAgentOutputSchema.safeParse(args)
+      if (!parsed.success) {
+        throw new ZhizhiError({ code: 'SCHEMA_INVALID', message: '候选知识卡或归档 Markdown 格式无效' })
+      }
+      finalized ??= parsed.data
+      return Promise.resolve({ content: [{ type: 'text', text: '结果已收录' }], details: {} })
+    },
+  }
+
+  const maxTurns = Math.min(4, Math.max(1, params.maxTurns ?? 3))
+  let turnCount = 0
+  const stream = createPiStreamFn(target)
+  const agent = new Agent({
+    streamFn: (model, context, options) => stream(model, context, {
+      ...options,
+      ...(params.maxTokens !== undefined ? { maxTokens: params.maxTokens } : {}),
+      cacheRetention: 'none',
+    }),
+    initialState: {
+      systemPrompt: `${params.systemPrompt}\n完成后请调用 ${finalizeName} 工具。`,
+      model: target.model,
+      thinkingLevel: 'off',
+      messages: [],
+      tools: [finalize],
+    },
+    toolExecution: 'sequential',
+    beforeToolCall(context) {
+      return Promise.resolve(context.toolCall.name === finalizeName && !finalized
+        ? undefined
+        : { block: true, reason: '此子循环只允许一次归档交付' })
+    },
+    finishTurn() {
+      turnCount += 1
+      if (finalized || turnCount >= maxTurns) return { action: 'end' }
+      return undefined
+    },
+  })
+
+  const abort = () => agent.abort()
+  signal?.addEventListener('abort', abort, { once: true })
+  try {
+    await agent.prompt(params.userPrompt)
+    await agent.waitForIdle()
+    signal?.throwIfAborted()
+  } catch (cause) {
+    signal?.throwIfAborted()
+    throw new ZhizhiError({ code: 'LLM_PROVIDER_ERROR', message: 'Pi Agent 归档子循环失败', cause })
+  } finally {
+    signal?.removeEventListener('abort', abort)
+  }
+
+  const replies = agent.state.messages.filter((message): message is AssistantMessage => message.role === 'assistant')
+  const lastReply = replies.at(-1)
+  if (lastReply?.stopReason === 'error' || lastReply?.stopReason === 'aborted') {
+    throw new ZhizhiError({ code: 'LLM_PROVIDER_ERROR', message: '归档模型未正常完成' })
+  }
+  if (!finalized || (params.fauxOutput.drafts.length > 0 && finalized.drafts.length === 0)) {
+    throw new ZhizhiError({ code: 'SCHEMA_INVALID', message: '归档子循环未提交有效结果' })
+  }
+  return {
+    ...finalized,
+    modelId: target.model.id,
+    provider: target.model.provider,
+    tokensUsed: replies.reduce((sum, reply) => sum + reply.usage.totalTokens, 0),
     isFaux: target.isFaux,
   }
 }

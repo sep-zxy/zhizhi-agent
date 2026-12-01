@@ -7,6 +7,31 @@ import { z } from 'zod'
 import { ZhizhiError } from '@zhizhi/errors'
 
 const execFileAsync = promisify(execFile)
+const MEDIA_REDIRECT_STATUSES = new Set([301, 302, 303, 307, 308])
+const MAX_MEDIA_REDIRECTS = 3
+
+export async function fetchRemoteMedia(url: string, fetchImpl: typeof fetch, options: RequestInit = {}): Promise<Response> {
+  const origin = URL.parse(url)
+  if (!origin || !['http:', 'https:'].includes(origin.protocol) || origin.username || origin.password) {
+    throw new ZhizhiError({ code: 'VALIDATION_FAILED', message: 'Invalid remote media URL' })
+  }
+
+  let target = url
+  for (let hops = 0; ; hops += 1) {
+    const response = await fetchImpl(target, { ...options, redirect: 'manual' })
+    if (!MEDIA_REDIRECT_STATUSES.has(response.status)) return response
+    await response.body?.cancel()
+    const location = response.headers.get('location')
+    const next = location === null ? null : URL.parse(location, target)
+    if (!next || next.origin !== origin.origin || next.protocol !== origin.protocol || next.username || next.password) {
+      throw new ZhizhiError({ code: 'PLUGIN_UNAVAILABLE', message: 'Remote media redirected outside its origin' })
+    }
+    if (hops >= MAX_MEDIA_REDIRECTS) {
+      throw new ZhizhiError({ code: 'PLUGIN_UNAVAILABLE', message: 'Remote media exceeded the redirect limit' })
+    }
+    target = next.href
+  }
+}
 
 export interface TranscriptSegment {
   readonly startSec: number
@@ -236,11 +261,12 @@ async function loadMediaBytes(
   }
 
   if (media.remoteUrl) {
-    const res = await fetchImpl(media.remoteUrl, {
+    const res = await fetchRemoteMedia(media.remoteUrl, fetchImpl, {
       ...(media.downloadHeaders ? { headers: media.downloadHeaders } : {}),
       ...(signal ? { signal } : {}),
     })
     if (!res.ok) {
+      await res.body?.cancel()
       throw new ZhizhiError({
         code: 'PLUGIN_UNAVAILABLE',
         message: `Failed to download media for ASR (HTTP ${res.status})`,
@@ -295,6 +321,8 @@ async function extractAudioTrackIfPossible(
         '-loglevel',
         'error',
         '-y',
+        '-protocol_whitelist',
+        'file',
         '-i',
         inPath,
         '-vn',

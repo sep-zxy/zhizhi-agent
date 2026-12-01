@@ -3,7 +3,9 @@ import {
   asBrand,
   type CardId,
   type CardVersionId,
+  type DraftId,
   type SourceId,
+  type TodoId,
   type TopicId,
   type WikiLogId,
 } from '@zhizhi/brand'
@@ -39,10 +41,12 @@ export const CreateWikiCardInputSchema = z.object({
   personalNote: TextSchema.nullable().optional(),
   topicIds: SetCardTopicsInputSchema.shape.topicIds.optional(),
   changeSummary: TextSchema.optional(),
+  todoId: IdSchema.transform(asBrand<TodoId>).optional(),
+  sourceDraftId: IdSchema.transform(asBrand<DraftId>).optional(),
 })
 export type CreateWikiCardInput = z.infer<typeof CreateWikiCardInputSchema>
 
-export const UpdateWikiCardInputSchema = CreateWikiCardInputSchema.partial().extend({
+export const UpdateWikiCardInputSchema = CreateWikiCardInputSchema.omit({ todoId: true, sourceDraftId: true }).partial().extend({
   masteryLevel: MasteryLevelSchema.optional(),
 })
 export type UpdateWikiCardInput = z.infer<typeof UpdateWikiCardInputSchema>

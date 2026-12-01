@@ -1,10 +1,11 @@
 import { createHash } from 'node:crypto'
-import { and, asc, desc, eq } from 'drizzle-orm'
+import { and, asc, desc, eq, inArray } from 'drizzle-orm'
 import { runPiSubLoopTask, type ModelRouteSpec } from '@zhizhi/agent-runtime'
 import { asBrand, mintCardId, mintTopicId, type CardId, type CardVersionId, type TopicId } from '@zhizhi/brand'
 import {
   MergePreviewInputSchema,
   MergeWikiCardsInputSchema,
+  SourcesFrontmatterSchema,
   WikiLogSchema,
   type CreateWikiCardInput,
   type CreateWikiTopicInput,
@@ -27,7 +28,7 @@ import {
   type WikiTopic,
 } from '@zhizhi/contracts'
 import {
-  userApiKeys, userMemories, users, wikiCards, wikiCardTopics, wikiCardVersions, wikiLogs, wikiTopics, withTenant,
+  rawSources, todoItems, userApiKeys, userMemories, users, wikiCards, wikiCardTopics, wikiCardVersions, wikiLogs, wikiTopics, withTenant,
   type DatabaseHandle,
 } from '@zhizhi/db'
 import { ZhizhiError } from '@zhizhi/errors'
@@ -43,6 +44,7 @@ export interface WikiServiceDeps {
   readonly dbHandle: DatabaseHandle
   readonly jobs: DbJobQueue
   readonly runSubLoop?: typeof runPiSubLoopTask
+  readonly decryptSecret?: (secret: string, tenant: TenantContext, scene: 'sub_loop') => string
 }
 
 type QuizHook = { jobType: 'card_auto_quiz'; cardId: CardId; versionNo: number }
@@ -65,17 +67,37 @@ export class WikiService {
 
   async createCard(tenant: TenantContext, input: CreateWikiCardInput): Promise<WikiCardDetail> {
     const cardId = mintCardId()
-    const card = await this.write(tenant, async (tx) => {
+    const { card, created } = await this.write(tenant, async (tx) => {
+      const draft = await readSourceDraft(tx, tenant, input)
+      if (draft?.savedCardId !== undefined) {
+        return { card: await readCardDetail(tx, tenant, draft.savedCardId), created: false }
+      }
       const initial = { title: input.title, bodyMarkdown: input.bodyMarkdown, currentVersionNo: 1 }
       await tx.insert(wikiCards).values({
         id: cardId, userId: tenant.userId, ...initial, sourceRefsJson: input.sourceRefs ?? [], personalNote: input.personalNote ?? null,
       })
       await insertCardVersion(tx, tenant, cardId, initial, input.changeSummary)
       if (input.topicIds !== undefined) await replaceCardTopics(tx, tenant, cardId, input.topicIds)
+      if (input.todoId !== undefined) {
+        const [todo] = await tx.update(todoItems)
+          .set({ status: 'promoted', draftCardId: cardId })
+          .where(and(eq(todoItems.userId, tenant.userId), eq(todoItems.id, input.todoId), inArray(todoItems.status, ['pending', 'learning'])))
+          .returning()
+        if (!todo) throw new ZhizhiError({ code: 'NOT_FOUND', message: '待学项不存在或已保存为知识卡' })
+      }
+      if (draft) {
+        await tx.update(rawSources).set({
+          frontmatterJson: {
+            ...draft.frontmatter,
+            wikiCardDrafts: draft.frontmatter.wikiCardDrafts?.map(item => item.draftId === input.sourceDraftId
+              ? { ...item, savedCardId: cardId } : item),
+          },
+        }).where(and(eq(rawSources.userId, tenant.userId), eq(rawSources.id, draft.sourceId)))
+      }
       await insertWikiLog(tx, tenant, 'card_created', { type: 'card', id: cardId }, input.changeSummary ?? `创建「${input.title}」`)
-      return readCardDetail(tx, tenant, cardId)
+      return { card: await readCardDetail(tx, tenant, cardId), created: true }
     })
-    this.scheduleQuizJob(tenant, { jobType: 'card_auto_quiz', cardId, versionNo: card.currentVersionNo })
+    if (created) this.scheduleQuizJob(tenant, { jobType: 'card_auto_quiz', cardId, versionNo: card.currentVersionNo })
     return card
   }
 
@@ -169,8 +191,13 @@ export class WikiService {
       const impact = await readDeleteImpact(tx, tenant, sourceCardId)
       const [config] = await tx.select().from(userApiKeys)
         .where(and(eq(userApiKeys.userId, tenant.userId), eq(userApiKeys.scene, 'sub_loop')))
+      const { decryptSecret } = this.deps
+      if (config && !decryptSecret) {
+        throw new ZhizhiError({ code: 'INTERNAL_ERROR', message: 'Model credential decryption is unavailable' })
+      }
       const modelRoute: ModelRouteSpec | undefined = config && {
-        provider: config.provider, modelId: config.modelId, apiKey: config.encryptedSecret,
+        provider: config.provider, modelId: config.modelId,
+        ...(decryptSecret ? { apiKey: decryptSecret(config.encryptedSecret, tenant, 'sub_loop') } : {}),
         ...(config.baseUrl === null ? {} : { baseUrl: config.baseUrl }),
       }
       return { target, source, impact, modelRoute }
@@ -318,6 +345,20 @@ export class WikiService {
     const versionNo = hook.jobType === 'card_auto_quiz' ? hook.versionNo : hook.toVersionNo
     await jobs.enqueue(tenant, { jobType, payload, dedupeKey: `${jobType}:${hook.cardId}:${versionNo}` })
   }
+}
+
+async function readSourceDraft(tx: WikiTransaction, tenant: TenantContext, input: CreateWikiCardInput) {
+  if (input.sourceDraftId === undefined) return undefined
+  const sourceId = input.sourceRefs?.[0]?.sourceId
+  if (!sourceId) throw new ZhizhiError({ code: 'VALIDATION_FAILED', message: '保存候选卡时需要来源引用' })
+  const [row] = await tx.select({ frontmatter: rawSources.frontmatterJson }).from(rawSources)
+    .where(and(eq(rawSources.userId, tenant.userId), eq(rawSources.id, sourceId)))
+  if (!row) throw new ZhizhiError({ code: 'NOT_FOUND', message: '候选卡来源不存在' })
+  const parsed = SourcesFrontmatterSchema.safeParse(row.frontmatter)
+  if (!parsed.success) throw new ZhizhiError({ code: 'SCHEMA_INVALID', message: '来源元数据无效', cause: parsed.error })
+  const draft = parsed.data.wikiCardDrafts?.find(item => item.draftId === input.sourceDraftId)
+  if (!draft) throw new ZhizhiError({ code: 'NOT_FOUND', message: '候选卡不存在' })
+  return { sourceId, frontmatter: parsed.data, savedCardId: draft.savedCardId }
 }
 
 function toTopic(row: typeof wikiTopics.$inferSelect, cardCount: number): WikiTopic {

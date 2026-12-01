@@ -6,10 +6,10 @@
 
 | 架构层 | 对应包 / 应用 | 核心职责 |
 | :--- | :--- | :--- |
-| **L1 展示与多页情境层** | `apps/web` + `packages/client/core` | 6 个预设情境独立页（问答/搜索/来源/Wiki/地图雷达/独立错题）、页内受控卡片槽 + Pin 钉住、零 DOM 状态与 SSE 客户端 |
-| **L2 接入与多租户鉴权层** | `apps/server` | Hono HTTP + SSE 协议网关、JWT/PAT 鉴权中间件、`TenantContext(userId)` 注入 |
+| **L1 展示与多页情境层** | `apps/web` + `packages/client/core` | Green Glass 四入口导航、来源工作台、任务与设置入口、页内受控卡片槽与 Pin、零 DOM API 客户端 |
+| **L2 接入与多租户鉴权层** | `apps/server` | Hono HTTP + SSE 网关、租户上下文注入、来源上传与编辑、模型和 B 站凭证管理 |
 | **L3-A Agent 主循环层** | `packages/agent/runtime` | 封装 `@earendil-works/pi-agent-core` + `@earendil-works/pi-ai`；按 UI 开关动态裁剪 Tool 白名单；桥接 SSE 与 `canvas_op` |
-| **L3-B 公共能力与插槽解析层** | `packages/capabilities/*` + `packages/ingest/*` | 公共能力（`@zhizhi/cap-mcp-client`、`cap-asr`、`cap-media-frames`）、可拆卸 `SourcePlugin` 注册表（含私有化进程内插件 `plugin-douyin`）、通用 `ingest-pipeline` 与 `StandardMarkdown` 强校验 |
+| **L3-B 公共能力与插槽解析层** | `packages/capabilities/*` + `packages/ingest/*` | MCP、ASR、截帧与文档解析能力，抖音、B 站和本地文档进程内插件，采集子循环与 `StandardMarkdown` 校验 |
 | **L3 Wiki 业务域** | `packages/domain/wiki`（`@zhizhi/domain-wiki`） | 知识卡、快照与回退、主题树、删除预检、两步合卡、变更日志和出题入队钩子。由 L2 的 16 个受保护 `/api/v1/wiki/*` 路由调用 |
 | **L4 基础设施与存储层** | `packages/infra/{db,storage,jobs}` | Drizzle ORM（PGlite 零 Docker / PostgreSQL 双驱动 + RLS 事务钩子）、LocalFs/S3 对象存储、基于 `async_jobs` 表的持久化队列 |
 | **共享契约层** | `packages/shared/{brand,errors,contracts}` | 品牌 ID、结构化 `ZhizhiError` 和 Wiki 等跨端 Zod 契约（零外部业务依赖，Host 与 Client 共用） |
@@ -17,8 +17,8 @@
 ## 2. 核心设计铁律（ADR 摘要）
 
 1. **ADR-01 原生多人隔离**：所有数据表与对象键强绑定 `user_id`，本地单人通过默认单账号复用同一套底座。
-2. **ADR-02 插槽式来源插件**：抖音解析在服务端进程内运行，无需独立容器；保留外部 MCP Server 扩展缝隙，卸载任一插件不阻断主干运行。
-3. **ADR-03 统一 Markdown 中间层 + AI 子循环**：原始输入禁止直入主循环，先经异步子循环转为通过 `StandardMarkdownSchema` 校验的干净文档。
+2. **ADR-02 插槽式来源插件**：抖音、B 站和本地文档解析在服务端进程内运行。B 站优先取字幕，缺字幕时使用音频转写。本地文档通过 `DocumentParserProvider` 读取切片、页码或章节锚点与内嵌附件。插件注册表保留外部 MCP 扩展缝隙。
+3. **ADR-03 统一 Markdown 中间层 + AI 子循环**：原始输入先经异步子循环转为通过契约校验的 Markdown。长素材分批提炼后在独立 Pi Agent 内归并，候选知识卡随来源保存，由用户明确确认入库。
 4. **ADR-04 Git 剥离代码片段**：跨端采集器与子循环仅沉淀架构级抽象 Markdown，脱离原仓库代码快照。
 5. **ADR-05 统一问答入口 + 动态工具裁剪**：`kb_search` / `web_search` 常驻自主路由；`draft_wiki_card` 与各类 `quiz_generate_*` 工具由 UI 开关在每轮请求前硬裁剪。
 6. **ADR-06 预设情境多页 + 页内有限调整**：按功能分页固定情境骨架，页内卡片槽仅允许白名单预设卡片，支持 Pin 钉住防覆写，记忆表按 `user_id × page_scene` 持久化。

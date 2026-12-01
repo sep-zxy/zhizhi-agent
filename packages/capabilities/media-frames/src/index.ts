@@ -3,7 +3,7 @@ import fs from 'node:fs/promises'
 import os from 'node:os'
 import path from 'node:path'
 import { promisify } from 'node:util'
-import type { AsrMediaSource, TranscriptSegment } from '@zhizhi/cap-asr'
+import { fetchRemoteMedia, type AsrMediaSource, type TranscriptSegment } from '@zhizhi/cap-asr'
 import { ZhizhiError } from '@zhizhi/errors'
 
 const execFileAsync = promisify(execFile)
@@ -27,6 +27,7 @@ export interface KeyframeExtractionRequest {
   readonly transcript?: readonly TranscriptSegment[]
   readonly targets?: readonly KeyframeTarget[]
   readonly fallbackCoverUrl?: string
+  readonly fallbackCoverHeaders?: Readonly<Record<string, string>>
   readonly maxFrames?: number
   readonly signal?: AbortSignal
 }
@@ -216,7 +217,7 @@ export class FfmpegKeyframeExtractor implements KeyframeExtractor {
 
     // L3 封面兜底
     if (request.fallbackCoverUrl) {
-      const cover = await this.fetchCoverAsset(request.fallbackCoverUrl, request.signal)
+      const cover = await this.fetchCoverAsset(request.fallbackCoverUrl, request.signal, request.fallbackCoverHeaders)
       if (cover) {
         return [cover]
       }
@@ -233,6 +234,10 @@ export class FfmpegKeyframeExtractor implements KeyframeExtractor {
   ): Promise<ExtractedKeyframeAsset[]> {
     const inputSource = media.localPath ?? media.remoteUrl
     if (!inputSource) return []
+    if (!media.localPath) {
+      const remote = URL.parse(inputSource)
+      if (!remote || !['http:', 'https:'].includes(remote.protocol) || remote.username || remote.password) return []
+    }
 
     const tmpDir = await fs.mkdtemp(path.join(os.tmpdir(), 'zhizhi-frames-'))
     const results: ExtractedKeyframeAsset[] = []
@@ -248,11 +253,17 @@ export class FfmpegKeyframeExtractor implements KeyframeExtractor {
         const outFile = path.join(tmpDir, `frame_${i + 1}.jpg`)
         const args: string[] = ['-hide_banner', '-loglevel', 'error', '-y']
 
-        if (!media.localPath && media.downloadHeaders && Object.keys(media.downloadHeaders).length > 0) {
-          const headerLines = Object.entries(media.downloadHeaders)
-            .map(([k, v]) => `${k}: ${v}`)
-            .join('\r\n')
-          args.push('-headers', `${headerLines}\r\n`)
+        if (media.localPath) {
+          args.push('-protocol_whitelist', 'file')
+        } else {
+          // FFmpeg cannot validate each Location header before following it.
+          args.push('-protocol_whitelist', 'http,https,tcp,tls', '-max_redirects', '0')
+          if (media.downloadHeaders && Object.keys(media.downloadHeaders).length > 0) {
+            const headerLines = Object.entries(media.downloadHeaders)
+              .map(([k, v]) => `${k}: ${v}`)
+              .join('\r\n')
+            args.push('-headers', `${headerLines}\r\n`)
+          }
         }
 
         args.push(
@@ -296,10 +307,15 @@ export class FfmpegKeyframeExtractor implements KeyframeExtractor {
   private async fetchCoverAsset(
     coverUrl: string,
     signal?: AbortSignal,
+    headers?: Readonly<Record<string, string>>,
   ): Promise<ExtractedKeyframeAsset | null> {
     try {
-      const res = await this.fetchImpl(coverUrl, signal ? { signal } : undefined)
-      if (!res.ok) return null
+      const options = { ...(signal ? { signal } : {}), ...(headers ? { headers } : {}) }
+      const res = await fetchRemoteMedia(coverUrl, this.fetchImpl, options)
+      if (!res.ok) {
+        await res.body?.cancel()
+        return null
+      }
       const ab = await res.arrayBuffer()
       if (ab.byteLength === 0) return null
       const contentType = res.headers.get('content-type') ?? 'image/jpeg'

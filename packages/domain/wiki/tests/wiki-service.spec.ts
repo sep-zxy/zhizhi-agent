@@ -188,14 +188,16 @@ describe('WikiService', () => {
       text: '```json\n{"title":"模型标题","bodyMarkdown":"模型正文","personalNote":null,"changeSummary":"整合"}\n```',
       isFaux: false, modelId: 'fake', provider: 'fake', tokensUsed: 42,
     }))
-    const injected = new WikiService({ dbHandle, jobs: new DbJobQueue(dbHandle), runSubLoop })
+    const decryptSecret = vi.fn(() => 'decrypted-key')
+    const injected = new WikiService({ dbHandle, jobs: new DbJobQueue(dbHandle), runSubLoop, decryptSecret })
     const mergeIds = { targetCardId: target.id, sourceCardId: source.id }
     expect(await injected.previewMerge(tenant, { ...mergeIds, mergeInstruction: '保留完整示例' })).toMatchObject({
       isFaux: false, draft: { title: '模型标题', bodyMarkdown: '模型正文', personalNote: null },
     })
     expect(runSubLoop).toHaveBeenCalledWith(expect.objectContaining({
-      modelRoute: { provider: 'fake', modelId: tenant.userId, baseUrl: 'https://example.invalid', apiKey: 'placeholder' },
+      modelRoute: { provider: 'fake', modelId: tenant.userId, baseUrl: 'https://example.invalid', apiKey: 'decrypted-key' },
     }))
+    expect(decryptSecret).toHaveBeenCalledWith('placeholder', tenant, 'sub_loop')
     expect(runSubLoop.mock.calls[0]?.[0].userPrompt).toContain('保留完整示例')
     runSubLoop.mockResolvedValueOnce({ text: '{"title":3}', isFaux: false, modelId: 'fake', provider: 'fake', tokensUsed: 42 })
     expect(await injected.previewMerge(tenant, mergeIds)).toMatchObject({

@@ -17,6 +17,8 @@ export interface StoredAsset {
  */
 export interface StorageProvider {
   readonly driver: 'local' | 's3'
+  /** 若实现，必须返回同参数 put() 所使用的对象键，且不得执行 I/O。 */
+  describe?(userId: UserId, relativeName: string, data: Uint8Array, contentType: string): StoredAsset
   put(userId: UserId, relativeName: string, data: Uint8Array, contentType: string): Promise<StoredAsset>
   get(userId: UserId, key: string): Promise<Uint8Array>
   delete(userId: UserId, key: string): Promise<void>
@@ -40,24 +42,30 @@ export class LocalFsStorageProvider implements StorageProvider {
     this.rootDir = path.resolve(rootDir)
   }
 
-  async put(
+  describe(
     userId: UserId,
     relativeName: string,
     data: Uint8Array,
     contentType: string,
-  ): Promise<StoredAsset> {
+  ): StoredAsset {
     const ext = path.extname(relativeName).replace(/[^a-zA-Z0-9.]/g, '') || '.bin'
     const digest = crypto.createHash('sha256').update(data).digest('hex').slice(0, 24)
-    const key = `u/${userId}/assets/${digest}${ext}`
-    const fullPath = path.resolve(this.rootDir, key)
-    await fs.mkdir(path.dirname(fullPath), { recursive: true })
-    await fs.writeFile(fullPath, data)
+    const scope = relativeName.startsWith('originals/') ? 'originals' : 'assets'
+    const key = `u/${userId}/${scope}/${digest}${ext}`
     return {
       key,
       assetUrl: `asset://${key}`,
       byteLength: data.byteLength,
       contentType,
     }
+  }
+
+  async put(userId: UserId, relativeName: string, data: Uint8Array, contentType: string): Promise<StoredAsset> {
+    const asset = this.describe(userId, relativeName, data, contentType)
+    const fullPath = path.resolve(this.rootDir, asset.key)
+    await fs.mkdir(path.dirname(fullPath), { recursive: true })
+    await fs.writeFile(fullPath, data)
+    return asset
   }
 
   async get(userId: UserId, key: string): Promise<Uint8Array> {
@@ -80,8 +88,8 @@ export class LocalFsStorageProvider implements StorageProvider {
     const fullPath = path.resolve(this.rootDir, key)
     try {
       await fs.unlink(fullPath)
-    } catch (_err) {
-      // Deleting an already-absent file is idempotent by design.
+    } catch (err) {
+      if (!(err instanceof Error && 'code' in err && err.code === 'ENOENT')) throw err
     }
   }
 }
