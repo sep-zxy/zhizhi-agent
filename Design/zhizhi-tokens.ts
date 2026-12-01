@@ -1,6 +1,6 @@
 /*
  * AUTO-GENERATED FILE — DO NOT EDIT DIRECTLY.
- * Source: tokens/zhizhi.tokens.json
+ * Source: Design/zhizhi.tokens.json
  * Figma:  https://www.figma.com/design/rD3fYZVSpzQV52atQPNhky/
  * Command: node scripts/build-tokens.mjs
  */

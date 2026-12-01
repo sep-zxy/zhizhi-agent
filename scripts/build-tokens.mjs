@@ -2,9 +2,9 @@
 /**
  * 知枝（Zhizhi）Design Token 构建与校验脚本
  *
- * 读取 tokens/zhizhi.tokens.json（W3C DTCG 格式），自动生成：
- *   1. apps/web/src/styles/zhizhi-tokens.css（全部 --zz-* CSS 变量与玻璃降级规则）
- *   2. apps/web/src/styles/zhizhi-tokens.ts （CSS 变量名映射与解析后的 Light 模式常量）
+ * 读取 Design/zhizhi.tokens.json（W3C DTCG 格式），自动生成：
+ *   1. Design/zhizhi-tokens.css（全部 --zz-* CSS 变量与玻璃降级规则）
+ *   2. Design/zhizhi-tokens.ts （CSS 变量名映射与解析后的 Light 模式常量）
  *
  * 用法：
  *   node scripts/build-tokens.mjs          生成/更新产物文件
@@ -17,9 +17,9 @@ import { fileURLToPath } from 'node:url'
 
 const __dirname = dirname(fileURLToPath(import.meta.url))
 const REPO_ROOT = resolve(__dirname, '..')
-const SOURCE_PATH = resolve(REPO_ROOT, 'tokens/zhizhi.tokens.json')
-const CSS_OUTPUT_PATH = resolve(REPO_ROOT, 'apps/web/src/styles/zhizhi-tokens.css')
-const TS_OUTPUT_PATH = resolve(REPO_ROOT, 'apps/web/src/styles/zhizhi-tokens.ts')
+const SOURCE_PATH = resolve(REPO_ROOT, 'Design/zhizhi.tokens.json')
+const CSS_OUTPUT_PATH = resolve(REPO_ROOT, 'Design/zhizhi-tokens.css')
+const TS_OUTPUT_PATH = resolve(REPO_ROOT, 'Design/zhizhi-tokens.ts')
 
 const ALIAS_RE = /^\{([a-zA-Z0-9._-]+)\}$/
 
@@ -199,7 +199,7 @@ function cssVarToCamelKey(cssVar) {
 }
 
 /**
- * 生成 apps/web/src/styles/zhizhi-tokens.css 内容
+ * 生成 Design/zhizhi-tokens.css 内容
  */
 function generateCss(resolvedList, meta) {
   const primitives = resolvedList.filter(t => t.section === 'primitives')
@@ -209,7 +209,7 @@ function generateCss(resolvedList, meta) {
   const lines = [
     '/*',
     ' * AUTO-GENERATED FILE — DO NOT EDIT DIRECTLY.',
-    ' * Source: tokens/zhizhi.tokens.json',
+    ' * Source: Design/zhizhi.tokens.json',
     ` * Figma:  ${meta?.fileUrl ?? 'rD3fYZVSpzQV52atQPNhky'}`,
     ' * Command: node scripts/build-tokens.mjs',
     ' */',
@@ -270,7 +270,7 @@ function generateCss(resolvedList, meta) {
 }
 
 /**
- * 生成 apps/web/src/styles/zhizhi-tokens.ts 内容
+ * 生成 Design/zhizhi-tokens.ts 内容
  */
 function generateTs(resolvedList, meta) {
   const semanticAndSurface = resolvedList.filter(t => t.section !== 'primitives')
@@ -291,7 +291,7 @@ function generateTs(resolvedList, meta) {
   return [
     '/*',
     ' * AUTO-GENERATED FILE — DO NOT EDIT DIRECTLY.',
-    ' * Source: tokens/zhizhi.tokens.json',
+    ' * Source: Design/zhizhi.tokens.json',
     ` * Figma:  ${meta?.fileUrl ?? 'rD3fYZVSpzQV52atQPNhky'}`,
     ' * Command: node scripts/build-tokens.mjs',
     ' */',
@@ -332,8 +332,8 @@ export function buildTokens({ check = false } = {}) {
   const tsContent = generateTs(resolvedList, figmaMeta)
 
   const outputs = [
-    { path: CSS_OUTPUT_PATH, content: cssContent, label: 'apps/web/src/styles/zhizhi-tokens.css' },
-    { path: TS_OUTPUT_PATH, content: tsContent, label: 'apps/web/src/styles/zhizhi-tokens.ts' },
+    { path: CSS_OUTPUT_PATH, content: cssContent, label: 'Design/zhizhi-tokens.css' },
+    { path: TS_OUTPUT_PATH, content: tsContent, label: 'Design/zhizhi-tokens.ts' },
   ]
 
   if (check) {
@@ -350,7 +350,7 @@ export function buildTokens({ check = false } = {}) {
     }
     if (drifted.length > 0) {
       throw new Error(
-        `Design Token 产物与 tokens/zhizhi.tokens.json 不同步：${drifted.join(', ')}。请运行 "node scripts/build-tokens.mjs" 重新生成。`,
+        `Design Token 产物与 Design/zhizhi.tokens.json 不同步：${drifted.join(', ')}。请运行 "node scripts/build-tokens.mjs" 重新生成。`,
       )
     }
     return {

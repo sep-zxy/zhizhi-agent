@@ -274,17 +274,17 @@
 ```text
 Figma Variables (Zhizhi / Primitives + Semantic)
    ↓  导出 / 同步
-tokens/zhizhi.tokens.json                 （W3C DTCG 格式，唯一总账本）
+Design/zhizhi.tokens.json                 （W3C DTCG 格式，唯一总账本）
    ↓  轻量构建脚本（scripts/build-tokens.mjs）
-apps/web/src/styles/zhizhi-tokens.css     （全部 --zz-* CSS 变量与玻璃降级规则）
-apps/web/src/styles/zhizhi-tokens.ts      （CSS 变量表达式与解析值常量）
+Design/zhizhi-tokens.css     （全部 --zz-* CSS 变量与玻璃降级规则）
+Design/zhizhi-tokens.ts      （CSS 变量表达式与解析值常量）
    ↓  组件样式消费
 apps/web/src/**                           （禁止硬编码色值，仅引用 var(--zz-*)）
 ```
 
 ### 6.2 与当前 `apps/web`（React 19 + Tailwind CSS v4）的接入策略
-- **全局入口接入**：已在 `apps/web/src/main.tsx` 中引入 `./styles/zhizhi-tokens.css`，在 `:root` 声明全部 104 个 `--zz-*` 变量与玻璃降级规则，供 Tailwind CSS v4 任意值类（如 `bg-[var(--zz-bg-color-glass)]`、`text-[var(--zz-text-color-primary)]`）与自定义样式直接消费。
-- **JS/TS 侧读取**：Canvas、知识图谱或内联样式可直接从 `apps/web/src/styles/zhizhi-tokens.ts` 导入 `zhizhiVars`（CSS 变量表达式）与 `zhizhiTokens`（Light 模式解析常量）。
+- **全局入口接入**：已在 `apps/web/src/main.tsx` 中引入 `../../../Design/zhizhi-tokens.css`，在 `:root` 声明全部 104 个 `--zz-*` 变量与玻璃降级规则，供 Tailwind CSS v4 任意值类（如 `bg-[var(--zz-bg-color-glass)]`、`text-[var(--zz-text-color-primary)]`）与自定义样式直接消费。
+- **JS/TS 侧读取**：Canvas、知识图谱或内联样式可直接从 `Design/zhizhi-tokens.ts` 导入 `zhizhiVars`（CSS 变量表达式）与 `zhizhiTokens`（Light 模式解析常量）。
 - **静态校验**：通过 `pnpm run tokens:build` 重新生成产物，`pnpm run tokens:check` 与 `scripts/build-tokens.spec.ts` 校验产物同步及 WCAG AA 对比度门禁。
 
 ### 6.3 开箱即用的 CSS Token 基准代码（`zhizhi-tokens.css`）

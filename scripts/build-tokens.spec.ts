@@ -4,7 +4,7 @@ import { dirname, join, resolve } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { describe, expect, it } from 'vitest'
 
-import { zhizhiPrimitives, zhizhiTokens, zhizhiVars } from '../apps/web/src/styles/zhizhi-tokens.ts'
+import { zhizhiPrimitives, zhizhiTokens, zhizhiVars } from '../Design/zhizhi-tokens.ts'
 
 const scriptsDir = dirname(fileURLToPath(import.meta.url))
 const repoRoot = resolve(scriptsDir, '..')
@@ -92,6 +92,6 @@ describe('Zhizhi Design Tokens', () => {
 
   it('wires zhizhi-tokens.css into apps/web/src/main.tsx', () => {
     const mainSource = readFileSync(join(repoRoot, 'apps', 'web', 'src', 'main.tsx'), 'utf8')
-    expect(mainSource).toContain("import './styles/zhizhi-tokens.css'")
+    expect(mainSource).toContain("import '../../../Design/zhizhi-tokens.css'")
   })
 })
