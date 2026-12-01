@@ -373,8 +373,8 @@ export function createServerApp(deps: ServerDependencies): Hono<{ Variables: App
     })
 
     if (parsed.data.runNow) {
-      const completed = await deps.jobs.runNextForTenant(tenant)
-      return c.json({ jobId, pluginId: targetPlugin.pluginId, preflight, job: completed }, 200)
+      const job = await deps.jobs.runNextForTenant(tenant, jobId) ?? await deps.jobs.getByIdForTenant(tenant, jobId)
+      return c.json({ jobId, pluginId: targetPlugin.pluginId, preflight, job }, 200)
     }
 
     return c.json({ jobId, pluginId: targetPlugin.pluginId, preflight, status: 'queued' }, 202)
