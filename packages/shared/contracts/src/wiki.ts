@@ -75,8 +75,8 @@ export type RollbackWikiCardInput = z.infer<typeof RollbackWikiCardInputSchema>
 export const WikiCardSummarySchema = z.object({
   id: WikiCardIdSchema,
   title: TitleSchema,
-  summary: z.string().optional(),
-  needsSplit: z.boolean().optional(),
+  summary: z.string(),
+  needsSplit: z.boolean(),
   currentVersionNo: VersionNoSchema,
   masteryLevel: MasteryLevelSchema,
   topicIds: SetCardTopicsInputSchema.shape.topicIds,
@@ -132,7 +132,7 @@ export type MergePreviewInput = z.infer<typeof MergePreviewInputSchema>
 export const MergeDraftSchema = z.object({
   title: TitleSchema,
   bodyMarkdown: MarkdownBodySchema,
-  summary: WikiSummaryTextSchema.optional(),
+  summary: WikiSummaryTextSchema,
   personalNote: TextSchema.nullable(),
   changeSummary: TextSchema,
   sourceRefs: z.array(WikiSourceRefSchema),

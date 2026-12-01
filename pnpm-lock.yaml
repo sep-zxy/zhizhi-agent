@@ -216,6 +216,9 @@ importers:
       '@zhizhi/brand':
         specifier: workspace:*
         version: link:../../shared/brand
+      '@zhizhi/cap-embedding':
+        specifier: workspace:*
+        version: link:../../capabilities/embedding
       '@zhizhi/contracts':
         specifier: workspace:*
         version: link:../../shared/contracts
