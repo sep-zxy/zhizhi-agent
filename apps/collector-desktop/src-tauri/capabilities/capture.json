@@ -5,7 +5,10 @@
   "windows": ["capture"],
   "permissions": [
     "core:window:allow-start-dragging",
-    "allow-capture",
+    "allow-begin-capture",
+    "allow-capture-chunk",
+    "allow-finish-capture",
+    "allow-abort-capture",
     "allow-show-inbox",
     "allow-hide-float"
   ]

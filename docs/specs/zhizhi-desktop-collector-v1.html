@@ -150,7 +150,7 @@
       <figure class="sample">
         <div class="sample-card">
           <div class="sample-head"><span>知枝采集</span><small>置顶 · 本机</small></div>
-          <div class="sample-zone"><strong>拖文字或文本文件到这里</strong><small>选中文字 · .txt · .md</small></div>
+          <div class="sample-zone"><strong>拖文字或文件到这里</strong><small>选中文字 · 文本文件 · 图片</small></div>
           <small>已收集「发布笔记.md」 · 打开收件箱</small>
         </div>
         <figcaption>悬浮卡片交互示意，文件名为示例。</figcaption>
@@ -193,8 +193,8 @@
               <tbody>
                 <tr><th scope="row">悬浮卡片</th><td>独立置顶小窗，有移动手柄、收集区、最近结果和「打开收件箱」。拖入时高亮、写入后才显示「已收集」。悬停或经过卡片不读取数据；不抢占正常输入焦点。</td></tr>
                 <tr><th scope="row">托盘 / 菜单栏</th><td>Windows 托盘、macOS 菜单栏提供「显示／隐藏悬浮卡片」「打开主窗口」「退出」。关闭窗口只隐藏对应窗口；关闭设置开关才取消下次启动显示浮窗。再次双击应用唤出主窗口；选择退出才停止运行。</td></tr>
-                <tr><th scope="row">主窗口</th><td>「收件箱」按时间显示本机资料，可粘贴、选择文件、查看或编辑正文；「Git 采集」选择仓库、起止提交并生成预览；「设置」管理下面的选项。</td></tr>
-                <tr><th scope="row">设置</th><td>保存悬浮卡片开关和位置、知枝 API 地址、网页地址（默认同源，分开部署可覆写）、Git 路径（可选）和默认项目别名。Git 检查在用户选择仓库、生成预览或点击检查时运行。点击「查看服务状态」会在默认浏览器打开 <code>/api/v1/health</code>，桌面应用不附令牌或资料。若保存的位置对应的显示器不可用，则移回可见屏幕。</td></tr>
+                <tr><th scope="row">主窗口</th><td>「收件箱」可粘贴、选择文件、查看本机资料和编辑正文；「Git 采集」可选择多个仓库，逐个设定提交范围、生成预览和确认上传。</td></tr>
+                <tr><th scope="row">设置</th><td>保存悬浮卡片开关和位置、知枝 API 地址、可选网页地址、本机 Git 路径、默认项目别名和批量上传开关。Git 令牌只在本次会话使用。「查看服务状态」在默认浏览器打开 <code>/api/v1/health</code>，不附令牌或资料。若保存的位置对应的显示器不可用，则移回可见屏幕。</td></tr>
               </tbody>
             </table>
           </div>
@@ -205,9 +205,9 @@
           <h2>拖放与本机收件箱</h2>
           <ol>
             <li><strong>接受明确拖入的资料。</strong> 有文件时只处理文件，不再把同一次拖放中的文件路径或文本重复收集。无文件时只取 <code>text/plain</code>。如果只有富文本或链接格式，提示粘贴纯文本；若已经有纯文本 URL，也只当文字保存，不访问链接。不监听剪贴板，只在用户发起粘贴时接收文字。</li>
-            <li><strong>按条校验。</strong> 文件扩展名限 <code>.txt</code> / <code>.md</code>（忽略大小写），支持 UTF-8 与 UTF-8 BOM。每条原始输入最多 256 KiB，每次最多 8 个文件；不扫描目录、不读压缩包、不静默截断。空白、二进制、编码错误、超限或不可读项给出原因，其他合格项照常收集。</li>
-            <li><strong>保存成功再反馈。</strong> Rust 事务写入用户应用数据目录中的 SQLite。只保存正文、标题或文件 basename、来源类型、时间和本机 ID，不保存文件绝对路径或原文件副本。读的是拖放当时的内容，原文件之后移走也不影响该条记录。</li>
-            <li><strong>资料留在收件箱。</strong> 支持关闭应用后恢复，按条删除或导出。正文的累计预算建议首版设为 100 MiB，满后提示清理，不覆盖旧资料；这不是数据库文件体积上限。本机内容默认未做应用层加密，不建议收集凭据；删除不会清除系统备份或已导出的文件。</li>
+            <li><strong>按条校验。</strong> 收 UTF-8 或 UTF-8 BOM 的 <code>.txt</code> / <code>.md</code>，以及 PNG、JPEG、WebP 图片文件。每次最多 8 个文件，不扫描目录、不读压缩包、不静默截断。空白、编码错误、文件格式不符、空间不足或不可读项给出原因，其他合格项照常收集。</li>
+            <li><strong>保存成功再反馈。</strong> Rust 分块接收和校验，在 SQLite 事务里保存完整资料。不保存文件绝对路径。长文默认显示开头，可按需编辑全文；图片只显示元数据，可原样导出。升级旧库保留记录、编号和设置，不删库重建。</li>
+            <li><strong>资料留在收件箱。</strong> 本机不设单条限额，文字和图片共用 100 MiB 总容量。满后提示清理，不覆盖旧资料；这不是数据库文件体积上限。未做应用层加密，删除不会清除系统备份或已导出的文件。</li>
           </ol>
           <h3>先在两端实测同一个窗口</h3>
           <p>首选在悬浮窗将 <code>dragDropEnabled</code> 设为 <code>false</code>，用 WebView 的 HTML5 drop 一并接收 <code>File</code> 和 <code>text/plain</code>，通过受限 IPC 将有界内容交给 Rust。Windows 上 Tauri 的内置拖放处理会取代 WebView2 的处理器，不能假定同时监听两路就能收到外部选区；macOS 的 WKWebView 也需要真机验收。</p>
@@ -217,7 +217,7 @@
         <section id="git">
           <h2>Git 采集与迁移</h2>
           <ol>
-            <li><strong>选择。</strong> 从目录选择器打开本机仓库；显示最近提交，默认对比 <code>HEAD~1</code> 和 <code>HEAD</code>（有父提交时）。支持修改起止提交和项目别名。只接受可明确解析的已提交对象，锁定两枚完整 SHA，起点必须是终点祖先。支持工作树与裸仓库；拒绝无法保证完整性的浅历史或缺失对象。</li>
+            <li><strong>选择。</strong> 从目录选择器添加一个或多个本机仓库，每个仓库可单独勾选、读取最近提交、修改别名与起止提交。默认对比 <code>HEAD~1</code> 和 <code>HEAD</code>（有父提交时）。只接受可明确解析的已提交对象，锁定两枚完整 SHA，起点必须是终点祖先。支持工作树与裸仓库；拒绝无法保证完整性的浅历史或缺失对象。</li>
             <li><strong>计算。</strong> Rust 用固定操作、独立参数和受控环境调用本机 Git，先识别两端之间变更的普通文件，再算端点净 Diff。提交说明来自 <code>from..to</code>，不采起点说明、未提交内容，也不拼接每次提交的补丁。没有可采变更时说明原因；越过预算时提示缩小范围。</li>
             <li><strong>过滤。</strong> 对齐现有 TS 的文件名规则、两端二进制属性和完整 blob 检查；排除锁文件、构建产物、依赖目录、符号链接、子模块、二进制和常见敏感文件。不运行外部 Diff、textconv 或仓库脚本，不拉取缺失对象。项目名片只取终点树的顶层名称、README 标题和 <code>package.json</code> 依赖名；不额外采集远端地址、本机路径、README 正文或依赖版本。</li>
             <li><strong>预览。</strong> 展示项目别名、完整 SHA、提交说明、项目名片、实际 Diff 和发送字节数。Rust 保留这次预览的有界快照，仅驻内存；用户改变仓库、提交范围或别名时须重新预览。确认发送的是看过的快照，不会临时重新读取仓库。过滤不能保证脱敏，提交说明和 Diff 中仍可能含有私有路径、地址或凭据。</li>
@@ -239,15 +239,15 @@
         <section id="server">
           <h2>服务端接入</h2>
           <h3>用户确认后，桌面端才发送 Git 资料</h3>
-          <p class="note">以下为 V1 接入约定。当前桌面开发版只预览，没有填写令牌或发送 Git 资料的入口。</p>
+          <p>先在桌面设置保存 API 地址并添加会话令牌。单仓库可发送已查看的预览。打开「采集后自动上传 Git」后，可勾选多个仓库并点「采集并上传」；先在本机冻结各仓库的素材，再一次核对目标和完整提交 SHA，确认后逐个发送。开关默认关闭，普通预览、启动和定时均不发送。</p>
           <dl>
             <dt>身份</dt><dd>在知枝网页领取仅限 <code>git:ingest</code> 的 PAT，再贴到桌面设置。PAT 是知枝令牌，不是 GitHub 或模型密钥。首版只在本次运行的 Rust 状态中使用，修改 API 目标或退出时清除。令牌只在 <code>Authorization: Bearer …</code> 中发送；网页签发、撤销和 Wiki 读写仍用 JWT。</dd>
             <dt>请求</dt><dd><code>POST /api/v1/ingest/git-summary</code> 接收 <code>repoLabel</code>、<code>commitRange</code>、<code>commitMessages</code>、<code>filteredDiff</code>、<code>projectBrief</code>。范围是两个完整的 40 或 64 位小写 SHA，以 <code>..</code> 相连。不另传本机路径、远端地址或租户 ID；服务端从令牌确定账号。</dd>
             <dt>上限</dt><dd>别名 120、最多 60 条提交说明、每条 300、Diff 96,000、名片 4,000；字段长度按 JS 的 UTF-16 码元核对。整个实际 UTF-8 JSON 请求最多 256 KiB。超限拒绝发送，不把 Diff 悄悄截断。</dd>
-            <dt>成功</dt><dd><code>201 { sourceId }</code> 表示已生成来源草稿，非正式知识卡。桌面显示「已生成草稿」并提供「到知枝查看」。首版可打开配置好的网页 <code>/sources</code> 并显示来源 ID；精确定位可为网页补 <code>?sourceId=…</code> 支持，继续由网页登录校验。</dd>
-            <dt>失败或中断</dt><dd>过期或撤销时提示在知枝重签；超限提示缩小范围；模型不可用提示检查服务配置。请求内的 Git 摘要限时 60 秒，客户端总超时略长并可取消等待。超时不等于未保存，先提示到来源页核对，不自动重试，也不承诺现有接口幂等。</dd>
+            <dt>成功</dt><dd><code>201 { sourceId }</code> 表示已生成来源草稿，不是正式知识卡。桌面逐仓库显示来源 ID，可通过「打开知枝来源页」在网页核对并确认存卡。</dd>
+            <dt>失败或中断</dt><dd>单个仓库校验失败不会阻止其他项；鉴权、重定向或结果不明会暂停批次。停止发送不撤回已开始的请求。客户端总超时 70 秒，超时不等于没保存；先到来源页核对，不自动重试。</dd>
           </dl>
-          <p class="warning"><strong>确认页要直说资料去向。</strong> 显示完整目标和实际发送内容；远程服务须 HTTPS，不把令牌跟随重定向发送。只有明确配置的回环开发地址可用 HTTP。知枝不把 Git 原始请求写入持久化队列、对象存储或应用日志，但云端解析模型会接收材料，其留存政策另算。代理和监控也不得采样请求体或认证头。</p>
+          <p class="warning"><strong>确认前核对资料去向。</strong> 手动发送可核对完整预览，批量确认列出 API 目标、仓库和完整提交范围。远程服务须 HTTPS，不跟随重定向；只有明确配置的数字回环地址可用 HTTP。知枝不把 Git 原始请求写入持久化队列、对象存储或应用日志，但解析模型会接收材料，其留存政策另算。代理和监控也不得记录请求体或认证头。</p>
           <h3>文本直传留给下一阶段</h3>
           <p>首版不让悬浮窗直接触发服务端解析。以后如接文本上传，单独做用户确认、受限的 <code>text:ingest</code> 令牌和文本来源入口，接 <code>local_file</code> 插件并产出经校验的标准 Markdown。现有通用采集会把输入放入持久化任务，不能把它当作一个已接好的、原文不落盘的文本入口，也不应扩大 Git 令牌权限。</p>
         </section>
@@ -263,9 +263,9 @@
     capabilities/             # 浮窗、主窗分别授权
     src/                      # SQLite、设置、窗口和 IPC</code></pre>
           <ul>
-            <li><strong>Rust 承担信任边界。</strong> 浮窗只能提交显式拖入的有界数据、查看结果、隐藏或打开收件箱；主窗可管理收件箱和预览所选仓库。计划中的 Git 上传也只从主窗确认。Tauri 按窗口标签显式限制自定义命令；不向 WebView 暴露任意文件读取、通用 shell 或任意 HTTP。仅加载内嵌前端，Markdown 首版按纯文本展示，不加载外部资源。</li>
-            <li><strong>后台任务有上限。</strong> 导入和 Git 读取不阻塞界面；限制子进程时间、输出和并发，取消任务要停止子进程。清理继承的 Git 目录覆盖、认证、跟踪与 helper 环境；拒绝网络传输、外部 diff、隐式 fetch。错误不输出启动参数、原始文件内容、Diff 或令牌。</li>
-            <li><strong>清楚区分持久与临时数据。</strong> SQLite 保存本机收件箱和普通设置，不保存 Git 原始快照、PAT 或服务端 JWT。文本数据不进入 Git 接口。切换服务目标时需重新确认并重新绑定令牌，不做后台重发。无 HTTP 本地设置服务器、无自动上传或遥测。</li>
+            <li><strong>Rust 承担信任边界。</strong> 浮窗只能导入交给它的资料、查看写入结果、隐藏或打开收件箱。读取、管理收件箱以及 Git 设置和确认发送都由主窗负责。Tauri 按窗口标签限制命令，不暴露任意文件读取、通用 shell 或通用 HTTP。不加载外部页面或资源，Markdown 按文本展示。</li>
+            <li><strong>限制本机工作量。</strong> 大资料分块收集，Git 子进程限制时间、输出和并发，可主动取消读取。清理继承的 Git 目录覆盖、认证、跟踪与 helper 环境；禁用 Git 网络传输、外部 Diff、隐式 fetch。错误不输出启动参数、原始文件内容、Diff 或令牌。</li>
+            <li><strong>区分持久与临时数据。</strong> SQLite 保存本机收件箱和普通设置，不保存 Git 快照、PAT 或服务端 JWT。收件箱不进入 Git 接口。换 API 地址后须重新绑定令牌并核对发送范围。不做后台重发或遥测。</li>
           </ul>
         </section>
 
@@ -299,10 +299,10 @@
               <caption>发版必须验证的代表场景，当前均不是验收结果。</caption>
               <thead><tr><th scope="col">验收项</th><th scope="col">通过标准</th></tr></thead>
               <tbody>
-                <tr><th scope="row">双路拖放</th><td>同一悬浮窗接收资源管理器 / Finder 的 .txt 和 .md，也接收至少一个浏览器和一个能拖出纯文本的编辑器里的选区。中英文、emoji 和换行保留；混合、无效和超限项目不误收，拖放不发网络请求。</td></tr>
-                <tr><th scope="row">窗口与收件箱</th><td>默认关闭浮窗，设置开启后置顶；托盘能恢复，重复启动不多开，多屏位置可恢复。重启有数据，删除和满额行为正确，离线粘贴可用。</td></tr>
+                <tr><th scope="row">双路拖放</th><td>同一悬浮窗接收资源管理器 / Finder 的文本文件和图片，也接收浏览器和编辑器提供的纯文本选区。中英文、emoji 和换行保留；混合、无效或空间不足时有反馈，不发网络请求。</td></tr>
+                <tr><th scope="row">窗口与收件箱</th><td>默认关闭浮窗，设置开启后置顶；托盘能恢复，重复启动不多开，多屏位置可恢复。使用合成资料验证旧库升级、长文编辑、数 MB 图片导出哈希、剩余额度、中断清理与重启留存。</td></tr>
                 <tr><th scope="row">Git 等价</th><td>SHA-1 / SHA-256、worktree、浅历史、缺失对象、非祖先、二进制属性、路径碰撞和长度边界有测试。构造未提交改动和排除项，确认不进预览；采集不写仓库、不运行外部 helper、不 fetch。</td></tr>
-                <tr><th scope="row">明确出网</th><td>默认浏览、拖放和 Git 预览无网络请求。确认页锁定目标和快照，错误令牌与跨账号请求隔离；超限、重定向、超时和模型失败不泄露原料。成功仅生成来源草稿，网页点击保存才写 Wiki。</td></tr>
+                <tr><th scope="row">明确出网</th><td>默认浏览、拖放和 Git 预览不发请求。确认页锁定目标及快照；模拟验证逐仓库结果、无效令牌、关闭批量开关、重定向不跟随及结果不明不重发。成功仅生成来源草稿，网页点击保存才写 Wiki。</td></tr>
                 <tr><th scope="row">独立安装</th><td>Win 和 Mac 各装一个桌面包，不装 Node、pnpm、Rust 或 TS CLI。没装 Git 时收件箱完整可用；有兼容 Git 时同一应用可完成 Git 采集。卸载政策、升级数据保留和签名均验证。</td></tr>
               </tbody>
             </table>
@@ -312,7 +312,7 @@
         <section id="references" class="refs">
           <h2>依据</h2>
           <ul>
-            <li>仓库：<a href="../../apps/collector-desktop/README.md">桌面开发与验收步骤</a>、<a href="../../.agents/notes/implemented/feature/2026-12-01-git-collector-preview-and-ingest.md">Git 接收与预览记录</a>、<a href="../../packages/shared/contracts/src/git-collector.ts">共享 Git 契约</a>、<a href="../../apps/collector-desktop/core/tests/collector.rs">Rust 合成仓库测试</a>。桌面源码已加入；旧 TS CLI 仅保留为迁移对照，桌面上传仍未接入。</li>
+            <li>仓库：<a href="../../apps/collector-desktop/README.md">桌面开发与验收步骤</a>、<a href="../../.agents/notes/implemented/feature/2026-12-01-git-collector-preview-and-ingest.md">Git 接收与预览记录</a>、<a href="../../packages/shared/contracts/src/git-collector.ts">共享 Git 契约</a>、<a href="../../apps/collector-desktop/core/tests/collector.rs">Rust 合成仓库测试</a>。旧 TS CLI 保留为迁移对照，桌面应用不调用它。手动与批量上传已有桌面入口，仍须完成发版验收。</li>
             <li>Tauri：<a href="https://v2.tauri.app/reference/config/#windowconfig">窗口拖放配置</a>、<a href="https://v2.tauri.app/security/capabilities/">窗口权限</a>、<a href="https://v2.tauri.app/distribute/windows-installer/">Windows 安装</a>、<a href="https://v2.tauri.app/reference/cli/">Universal 构建</a>、<a href="https://v2.tauri.app/distribute/sign/macos/">macOS 签名和公证</a>。这些是实现依据，不是本项目的兼容性证明。</li>
           </ul>
         </section>

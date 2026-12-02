@@ -19,6 +19,8 @@ pub struct SettingsInput {
     pub api_url: String,
     pub site_url: String,
     pub default_alias: String,
+    #[serde(default)]
+    pub auto_upload: bool,
 }
 
 pub fn ensure_table(db: &Connection) -> rusqlite::Result<()> {
@@ -114,6 +116,16 @@ mod tests {
         settings.position = Some([-400, 12]);
         save(&db, &settings).unwrap();
         assert_eq!(load(&db).unwrap().position, Some([-400, 12]));
+    }
+
+    #[test]
+    fn existing_settings_keep_auto_upload_disabled() {
+        let parsed: SettingsInput = serde_json::from_str(
+            r#"{"floatingEnabled":true,"apiUrl":"","siteUrl":"","defaultAlias":""}"#,
+        )
+        .unwrap();
+        assert!(parsed.floating_enabled);
+        assert!(!parsed.auto_upload);
     }
 
     #[test]

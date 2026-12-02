@@ -1,5 +1,5 @@
 import { invoke } from '@tauri-apps/api/core'
-import { useState, type ReactElement } from 'react'
+import { useRef, useState, type ReactElement } from 'react'
 import { errorMessage } from './capture.ts'
 
 interface SettingsInput {
@@ -7,11 +7,14 @@ interface SettingsInput {
   readonly apiUrl: string
   readonly siteUrl: string
   readonly defaultAlias: string
+  readonly autoUpload: boolean
 }
 
 export interface Settings {
   readonly input: SettingsInput
   readonly gitPath: string | null
+  readonly tokenConfigured: boolean
+  readonly gitGeneration: number
 }
 
 interface SettingsProps {
@@ -24,9 +27,15 @@ export function SettingsPanel({ settings, onSave }: SettingsProps): ReactElement
   const [busy, setBusy] = useState(false)
   const [notice, setNotice] = useState('')
   const [error, setError] = useState('')
+  const working = useRef(false)
+  const tokenInput = useRef<HTMLInputElement>(null)
+  const target = settings.input.apiUrl
+  const changedTarget = draft.apiUrl !== target
+  const canSetToken = target !== '' && !changedTarget
 
   async function run(action: () => Promise<void>): Promise<void> {
-    if (busy) return
+    if (working.current) return
+    working.current = true
     setBusy(true)
     setError('')
     setNotice('')
@@ -35,14 +44,21 @@ export function SettingsPanel({ settings, onSave }: SettingsProps): ReactElement
     } catch (cause) {
       setError(errorMessage(cause))
     } finally {
+      working.current = false
       setBusy(false)
     }
   }
 
+  async function setToken(token: string | null): Promise<void> {
+    await invoke('set_git_token', { target, token })
+    onSave(await invoke<Settings>('get_settings'))
+    setNotice(token === null ? '已清除本次会话的令牌。' : '令牌已加入本次会话，上传前仍需确认。')
+  }
+
   return (
     <section className="page" aria-labelledby="settings-title">
-      <header className="page-head"><div><h1 id="settings-title">设置</h1><p>管理桌面入口和本机 Git。收件箱无需登录。</p></div></header>
-      <form className="stack settings-sheet" onSubmit={(event) => {
+      <header className="page-head"><div><h1 id="settings-title">设置</h1><p>管理悬浮卡片、知枝服务和本机 Git。收件箱无需登录。</p></div></header>
+      <form className="stack settings-sheet" onSubmit={event => {
         event.preventDefault()
         void run(async () => {
           const saved = await invoke<Settings>('save_settings', { input: draft })
@@ -65,18 +81,57 @@ export function SettingsPanel({ settings, onSave }: SettingsProps): ReactElement
           <legend>知枝服务</legend>
           <label>API 地址 <span className="hint">（可选）</span><input value={draft.apiUrl} maxLength={1024} placeholder="https://zhizhi.example" onChange={event => setDraft({ ...draft, apiUrl: event.currentTarget.value })} /></label>
           <label>网页地址 <span className="hint">（与 API 地址不同时填写）</span><input value={draft.siteUrl} maxLength={1024} placeholder="https://knowledge.example" onChange={event => setDraft({ ...draft, siteUrl: event.currentTarget.value })} /></label>
-          <p className="hint">当前版本只在本地预览 Git。保存地址后可在浏览器打开知枝，不会发送资料或令牌。</p>
+          <label className="check"><input type="checkbox" checked={draft.autoUpload} onChange={event => setDraft({ ...draft, autoUpload: event.currentTarget.checked })} /> 采集后自动上传 Git</label>
+          <p className="hint">开启后可在 Git 页勾选多个仓库，点「采集并上传」，一次确认后逐个发送。不开机发送、不定时检查；收件箱资料不上传。</p>
         </fieldset>
         <div className="actions">
           <button type="submit" disabled={busy}>保存设置</button>
-          <button className="quiet-button" type="button" disabled={busy || !settings.input.apiUrl} onClick={() => {
+          <button className="quiet-button" type="button" disabled={busy || !target} onClick={() => {
             void run(async () => { await invoke('open_service_page', { page: 'health' }) })
           }}>查看服务状态</button>
-          <button className="quiet-button" type="button" disabled={busy || !(settings.input.apiUrl || settings.input.siteUrl)} onClick={() => {
+          <button className="quiet-button" type="button" disabled={busy || !(target || settings.input.siteUrl)} onClick={() => {
             void run(async () => { await invoke('open_service_page', { page: 'sources' }) })
           }}>打开知枝来源页</button>
         </div>
       </form>
+      <form className="stack settings-sheet" aria-labelledby="git-token" onSubmit={event => {
+        event.preventDefault()
+        const field = tokenInput.current
+        if (!field || !canSetToken || working.current) return
+        const token = field.value.trim()
+        field.value = ''
+        void run(() => setToken(token))
+      }}>
+        <h2 id="git-token">Git 采集令牌</h2>
+        <p className="hint path" role="status">{target ? `已保存的 API：${target}。${settings.tokenConfigured ? '本次会话已配置令牌。' : '本次会话未配置令牌。'}` : '请先保存知枝 API 地址。'}</p>
+        {changedTarget ? <p className="hint">请先保存修改后的 API 地址，再为它添加令牌。</p> : null}
+        <p className="hint" id="git-token-help">在知枝网页的「知识来源 → Git 采集 → 管理采集令牌」创建。令牌只用于当前地址，退出或更换 API 地址后清除。</p>
+        <label htmlFor="git-token-input">
+          本次会话令牌
+          <input
+            key={target}
+            id="git-token-input"
+            ref={tokenInput}
+            type="&#112;assword"
+            autoComplete="off"
+            autoCapitalize="off"
+            spellCheck={false}
+            maxLength={128}
+            required
+            disabled={busy || !canSetToken}
+            aria-describedby="git-token-help"
+          />
+        </label>
+        <div className="actions">
+          <button type="submit" disabled={busy || !canSetToken}>使用令牌</button>
+          <button className="quiet-button" type="button" disabled={busy || !settings.tokenConfigured} onClick={() => {
+            if (tokenInput.current) tokenInput.current.value = ''
+            void run(() => setToken(null))
+          }}>清除令牌</button>
+        </div>
+      </form>
+      {notice ? <p className="hint path" role="status">{notice}</p> : null}
+      {error ? <p className="error path" role="alert">{error}</p> : null}
       <section className="stack settings-sheet" aria-labelledby="git-installation">
         <h2 id="git-installation">本机 Git 程序</h2>
         <p className="hint path">{settings.gitPath ?? '自动查找可信的本机 Git 安装。建议 Git 2.45 或更新版本。'}</p>
@@ -101,8 +156,6 @@ export function SettingsPanel({ settings, onSave }: SettingsProps): ReactElement
           }}>检查 Git</button>
         </div>
       </section>
-      {notice ? <p className="hint path" role="status">{notice}</p> : null}
-      {error ? <p className="error path" role="alert">{error}</p> : null}
     </section>
   )
 }

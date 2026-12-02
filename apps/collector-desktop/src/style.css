@@ -129,6 +129,9 @@ pre { margin: 0; max-height: 34rem; overflow: auto; padding: 0.8rem; background:
 .inbox-row span { font: 400 0.82rem/1.4 var(--body); color: var(--quiet); }
 .note-body { line-height: 1.6; }
 .settings-sheet, .preview-sheet { padding: 0.9rem 1rem; border: 1px solid var(--edge); border-radius: 8px; background: var(--surface); }
+.git-row-head { flex-wrap: wrap; }
+.git-row-head .check { flex: 1 1 12rem; min-height: 44px; }
+.git-row-head input[type='checkbox'] { flex: none; }
 .commit-fields { display: grid; gap: 0.6rem; grid-template-columns: repeat(2, minmax(0, 1fr)); }
 
 @media (max-width: 680px) {

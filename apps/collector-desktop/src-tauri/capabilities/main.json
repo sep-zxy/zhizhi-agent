@@ -6,10 +6,13 @@
   "permissions": [
     "core:event:allow-listen",
     "core:event:allow-unlisten",
-    "allow-capture",
+    "allow-begin-capture",
+    "allow-capture-chunk",
+    "allow-finish-capture",
+    "allow-abort-capture",
     "allow-list-inbox",
     "allow-get-entry",
-    "allow-edit-entry",
+    "allow-read-inbox-chunk",
     "allow-delete-entry",
     "allow-export-entry",
     "allow-get-settings",
@@ -18,9 +21,14 @@
     "allow-clear-git",
     "allow-check-git",
     "allow-open-service-page",
-    "allow-choose-repository",
+    "allow-choose-repositories",
+    "allow-remove-repository",
     "allow-list-commits",
     "allow-preview-git",
+    "allow-set-git-token",
+    "allow-upload-git-preview",
+    "allow-prepare-git-batch",
+    "allow-upload-git-batch",
     "allow-cancel-git"
   ]
 }

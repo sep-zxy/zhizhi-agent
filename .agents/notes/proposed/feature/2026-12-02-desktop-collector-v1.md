@@ -2,7 +2,7 @@
 
 Status: proposed
 
-评审稿：[知枝桌面采集器](../../../../docs/specs/zhizhi-desktop-collector-v1.html)。现有基础：[Git 采集离线预览与服务端接收](../../implemented/feature/2026-12-01-git-collector-preview-and-ingest.md)。桌面代码已包含本机收件箱、设置、Git 预览和双平台打包配置；上传未接入，发版验收仍未完成。构建与验收步骤见 [桌面 README](../../../../apps/collector-desktop/README.md)。
+评审稿：[知枝桌面采集器](../../../../docs/specs/zhizhi-desktop-collector-v1.html)。现有基础：[Git 采集离线预览与服务端接收](../../implemented/feature/2026-12-01-git-collector-preview-and-ingest.md)。桌面代码包含本机收件箱、设置、多仓库 Git 预览与确认上传、双平台打包配置；跨平台发版验收仍未完成。构建与验收步骤见 [桌面 README](../../../../apps/collector-desktop/README.md)。
 
 ## Problem
 
@@ -12,10 +12,10 @@ Status: proposed
 
 - `apps/collector-desktop` 作为唯一桌面发行单元。React / TypeScript 负责界面，Rust 管理本机导入、SQLite、窗口权限、Git 子进程和远端请求。应用装好后无需 Node、pnpm、Rust 或 TypeScript CLI；知枝服务端仍独立部署。
 - 主窗口有收件箱、Git 采集和设置；浮窗默认关闭，经设置开启后置顶。托盘 / 菜单栏可显示、隐藏和退出，第二次启动唤起主窗口。保存开关、位置、服务地址、默认项目别名与可选 Git 路径。
-- 同一悬浮窗接收显式拖入的纯文本或 UTF-8 / UTF-8 BOM `.txt`、`.md` 文件，无文件时才处理文本。单条上限 256 KiB，单批最多 8 个文件，正文总预算建议 100 MiB。通过校验后写入本机 SQLite，不记原始路径，不自动读取剪贴板、抓取 URL、上传或存卡。收件箱提供预览、编辑、删除、复制与导出，断网可用。首版文本不上服务端。
+- 同一悬浮窗接收显式拖入的纯文本、UTF-8 `.txt` / `.md` 文件（可带 BOM）和 PNG、JPEG、WebP 图片文件，无文件时才处理文本。没有独立单条限额，单批最多 8 个文件，文字和图片共用 100 MiB 总容量。文件分块暂存并校验后事务写入 SQLite；旧库迁移保留原正文、编号和设置。长文按需读取，图片保留原字节供导出。收件箱不记原始路径、不监听剪贴板、不抓取 URL、不上传。
 - 先用 HTML5 drop 验证双端文件和选区；关闭浮窗的 Tauri 内置拖放处理。该路径不通过任意本机路径读取文件。如果文件或选区在任一平台无法通过，增加该平台的原生拖放适配器，Rust 校验和存储模块共用。粘贴作为第三方应用不提供选区时的补充，不替代拖文字的发版验收。
 - Git 的采集规则、过滤、预览和协议校验迁入 Rust。通过固定参数调用支持 `--attr-source` 的本机 Git（建议 2.45+），仅检查已提交对象，不写仓库或隐式下载。支持完整 SHA-1 / SHA-256、worktree 和裸仓库；对齐 TS 的净 Diff、文件过滤、项目名片和限制。TS CLI、合成 fixtures 与测试在迁移期作为对照，不作为桌面运行时依赖；清理旧 CLI 另提变更。
-- 现有 TypeScript `git-collector.ts` 是协议真源。Git 请求复用 `POST /api/v1/ingest/git-summary` 和 `git:ingest` PAT。Rust 只在会话内保存 PAT 和有界预览快照；使用冻结的、已展示的字节与确认的服务目标发送。实际 JSON body ≤ 256 KiB，限制按既有契约测试（字段按 UTF-16 码元）。远程只允许 HTTPS，HTTP 开发例外仅限明确配置的回环地址，拒绝重定向和自动重试。
+- 现有 TypeScript `git-collector.ts` 是协议真源。Git 请求复用 `POST /api/v1/ingest/git-summary` 和 `git:ingest` PAT。可选择多个仓库，分别配置范围和别名；手动发送已查看的冻结预览，或打开默认关闭的「采集后自动上传 Git」，核对目标与各仓库完整 SHA 后一次确认、逐个发送。不在启动、托盘后台、定时或普通预览时发送。Rust 只在会话内保存 PAT 与冻结材料，锁定 API 目标；每仓库实际 JSON 不超过 256 KiB，字段按 UTF-16 码元。远程只允许 HTTPS，HTTP 开发例外仅限明确配置的数字回环地址，拒绝重定向和自动重试。
 - 后端继续从 PAT 验证租户，请求内调用解析子循环，只保留校验后的 Markdown 与出处。`201 { sourceId }` 只表示生成草稿。通过配置好的知枝网页 `/sources` 进入，用户经 JWT 登录核对并确认存卡。超时或断开可能已经生成草稿，提示先核对，不把重试视为幂等。新文本入口如纳入后续版本，需独立权限、留存策略和来源插件，不复用 Git PAT。
 - 桌面原生 CI 建议基线为 Windows 11 x64 的签名 NSIS 安装包，以及 macOS 14+ 的双架构 Universal DMG（Developer ID 签名与公证）。Windows 使用 WebView2，macOS 使用 WKWebView；缺 WebView2 的 Windows 安装场景按安装器配置另外验证。不随包分发 Git，缺 Git 只影响 Git 功能。
 
@@ -28,10 +28,10 @@ Status: proposed
 
 ## Acceptance criteria
 
-- [ ] Win / Mac 同一悬浮卡片均能接收文件管理器中的 UTF-8 `.txt` / `.md` 和浏览器、编辑器提供的纯文本选区；保留中文、emoji 与换行，异常和部分失败有反馈。
-- [ ] 浮窗默认关闭，托盘能恢复，单实例和多显示器几何正确；本机收件箱重启保留，删除、额度、导出及无网络路径经验证。
+- [ ] Win / Mac 同一悬浮卡片均能接收文件管理器中的文本文件和图片，以及浏览器、编辑器的纯文本选区；保留中文、emoji 与换行，异常和部分失败有反馈。
+- [ ] 浮窗默认关闭，托盘能恢复，单实例和多显示器几何正确；使用隔离旧库验证迁移保留与失败回滚、数 MB 图片导出、超 256 KiB 长文编辑、剩余总额度与中断清理，不依赖网络。
 - [ ] 合成仓库跨语言对照覆盖 SHA-1 / SHA-256、worktree、缺失对象、浅历史、提交范围、文件改为目录、二进制属性、敏感路径和 JSON 上限。Rust 实现不依赖 TS CLI，采集不改仓库、不拉取对象。
-- [ ] 模拟服务覆盖目标锁定、PAT、超限、重定向/超时、失败与返回 `sourceId`。取得相应权限后验证真实服务草稿及网页人工存卡；原始 Git 输入不进持久化队列、附件存储或日志。
+- [ ] 模拟服务覆盖快照字节、目标、PAT、关闭开关、批量部分成功、拒绝重定向、超时不重发和来源 ID。取得相应权限后验证真实服务草稿及网页人工存卡；原始 Git 输入不进持久化队列、附件存储或日志。
 - [ ] 干净 Windows 和两种 Mac 架构各装同一平台的单个包；签名验证、无 Node/pnpm/CLI、缺 Git 降级和有 Git 完整功能、升级保留资料、实际体积均有可复核记录。
 
 ## Risks

@@ -115,7 +115,7 @@ docker compose -f deploy/docker-compose.yml up -d
 
 ### 知枝桌面采集器（开发版）
 
-[`apps/collector-desktop`](apps/collector-desktop/README.md) 是独立的 Rust + Tauri 2 应用。悬浮卡片接收拖入的文字和 `.txt` / `.md`，资料留在本机；同一个应用也能预览 Git 提交差异。Windows / macOS 实机拖放、安装与签名尚未验收，桌面暂未接 Git 上传。
+[`apps/collector-desktop`](apps/collector-desktop/README.md) 是独立的 Rust + Tauri 2 应用。悬浮卡片接收拖入的文字、`.txt` / `.md` 和 PNG、JPEG、WebP 图片，全部留在本机。收件箱没有单条限额，文字和图片共用 100 MiB 总容量。同一个应用可选择多个 Git 仓库，预览提交差异，或经确认上传。Windows / macOS 实机拖放、安装与签名尚未验收。
 
 迁移验证期间，旧 TypeScript CLI 保留为离线对照，不是桌面应用的依赖。使用支持 `--attr-source` 的 Git（建议 2.45 或更新版本），从仓库根目录运行：
 
@@ -125,7 +125,7 @@ pnpm --silent --filter @zhizhi/git-collector run collect --repo /path/to/project
 
 CLI 只读取已提交内容，输出过滤后的 JSON 供核对，不联网、不读取令牌，也不改动仓库。过滤文件名不能识别所有硬编码凭据；请在共享预览前检查 Diff、提交说明和项目摘要。
 
-在「知识来源」工作台可以管理仅限 Git 采集的 PAT，并对已生成的 Git 草稿编辑、确认存卡。桌面开发版和旧 CLI 均不上传。
+在知枝网页「知识来源」管理仅限 Git 采集的 PAT，并在桌面设置添加令牌。Git 页可上传已查看的预览；开启「采集后自动上传 Git」后，也可在一次确认后逐个发送选中的仓库。上传只生成来源草稿，正式存卡仍在网页确认。旧 CLI 不联网。
 
 服务端的 Git 接收接口独立于持久化任务队列，需要配置真实的解析子循环模型（例如通过服务端的 `DEEPSEEK_API_KEY`）。使用云模型时，接口接收的素材会发送给该模型服务，即使知枝自身不保存原始请求。共享部署必须使用 HTTPS 和独立的 `ZHIZHI_JWT_SECRET`，且不能在代理或观测系统记录采集请求体或认证头。
 

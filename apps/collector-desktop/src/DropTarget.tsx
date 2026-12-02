@@ -1,7 +1,7 @@
 import { invoke } from '@tauri-apps/api/core'
 import { useRef, useState, type ReactElement } from 'react'
 import { BrandMark } from './brand.tsx'
-import { collectDrop, collectFiles, collectText, errorMessage, type CaptureResult } from './capture.ts'
+import { acceptedFiles, collectDrop, collectFiles, collectText, errorMessage, type CaptureResult } from './capture.ts'
 
 export function DropTarget({ floating = false }: { readonly floating?: boolean }): ReactElement {
   const [dragging, setDragging] = useState(false)
@@ -69,10 +69,10 @@ export function DropTarget({ floating = false }: { readonly floating?: boolean }
         <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.7" aria-hidden="true">
           <path d="M12 3v11m-4-4 4 4 4-4M4 15v5h16v-5" strokeLinecap="round" strokeLinejoin="round" />
         </svg>
-        <div><strong>{busy ? '正在保存到本机…' : dragging ? '松开即可收集' : '拖文字或文件到这里'}</strong><p>选中文字 · .txt · .md</p></div>
+        <div><strong>{busy ? '正在保存到本机…' : dragging ? '松开即可收集' : '拖文字或文件到这里'}</strong><p>{floating ? '文字、文本文件、图片' : '文字、TXT、MD、PNG、JPEG、WebP'}</p></div>
         {!floating ? (
           <>
-            <input ref={fileInput} hidden type="file" accept=".txt,.md" multiple onChange={(event) => {
+            <input ref={fileInput} hidden type="file" accept={acceptedFiles} multiple onChange={(event) => {
               const files = Array.from(event.currentTarget.files ?? [])
               event.currentTarget.value = ''
               if (files.length) void run(() => collectFiles(files))
@@ -83,7 +83,7 @@ export function DropTarget({ floating = false }: { readonly floating?: boolean }
       </div>
       <div className="capture-footer">
         <p className={status?.skipped ? 'error' : 'hint'} role="status" title={status?.message}>
-          {status?.message ?? (floating ? '也可粘贴文字 · 仅在本机保存' : '也可粘贴文字。每条最多 256 KiB。')}
+          {status?.message ?? (floating ? '也可粘贴文字 · 仅在本机保存' : '也可粘贴文字。收件箱总容量 100 MiB。')}
         </p>
         {floating ? <button className="quiet-button" type="button" onClick={() => windowAction('show_inbox')}>收件箱</button> : null}
       </div>
