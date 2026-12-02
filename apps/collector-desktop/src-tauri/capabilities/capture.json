@@ -1,0 +1,12 @@
+{
+  "$schema": "../gen/schemas/desktop-schema.json",
+  "identifier": "collector-float",
+  "description": "Floating drop surface: receive explicit content and control its own visibility.",
+  "windows": ["capture"],
+  "permissions": [
+    "core:window:allow-start-dragging",
+    "allow-capture",
+    "allow-show-inbox",
+    "allow-hide-float"
+  ]
+}

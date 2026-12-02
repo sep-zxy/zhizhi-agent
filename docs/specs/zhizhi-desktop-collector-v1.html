@@ -138,7 +138,7 @@
         </svg>
         知枝 <span class="label">产品与工程方案</span>
       </div>
-      <span class="label">V1 · 2026-12-02 · 待实现与验收</span>
+      <span class="label">V1 · 2026-12-02 · 本机开发版，待验收</span>
     </header>
 
     <div class="hero">
@@ -194,7 +194,7 @@
                 <tr><th scope="row">悬浮卡片</th><td>独立置顶小窗，有移动手柄、收集区、最近结果和「打开收件箱」。拖入时高亮、写入后才显示「已收集」。悬停或经过卡片不读取数据；不抢占正常输入焦点。</td></tr>
                 <tr><th scope="row">托盘 / 菜单栏</th><td>Windows 托盘、macOS 菜单栏提供「显示／隐藏悬浮卡片」「打开主窗口」「退出」。关闭窗口只隐藏对应窗口；关闭设置开关才取消下次启动显示浮窗。再次双击应用唤出主窗口；选择退出才停止运行。</td></tr>
                 <tr><th scope="row">主窗口</th><td>「收件箱」按时间显示本机资料，可粘贴、选择文件、查看或编辑正文；「Git 采集」选择仓库、起止提交并生成预览；「设置」管理下面的选项。</td></tr>
-                <tr><th scope="row">设置</th><td>保存悬浮卡片开关和位置、知枝 API 地址、网页地址（默认同源，分开部署可覆写）、Git 路径（可选）和默认项目别名。Git 检查在用户进入 Git 页或点击检查时运行。服务检查由用户点击，走不带令牌的 <code>GET /api/v1/health</code>，只确认服务可达。若保存的位置对应的显示器不可用，则移回可见屏幕。</td></tr>
+                <tr><th scope="row">设置</th><td>保存悬浮卡片开关和位置、知枝 API 地址、网页地址（默认同源，分开部署可覆写）、Git 路径（可选）和默认项目别名。Git 检查在用户选择仓库、生成预览或点击检查时运行。点击「查看服务状态」会在默认浏览器打开 <code>/api/v1/health</code>，桌面应用不附令牌或资料。若保存的位置对应的显示器不可用，则移回可见屏幕。</td></tr>
               </tbody>
             </table>
           </div>
@@ -239,6 +239,7 @@
         <section id="server">
           <h2>服务端接入</h2>
           <h3>用户确认后，桌面端才发送 Git 资料</h3>
+          <p class="note">以下为 V1 接入约定。当前桌面开发版只预览，没有填写令牌或发送 Git 资料的入口。</p>
           <dl>
             <dt>身份</dt><dd>在知枝网页领取仅限 <code>git:ingest</code> 的 PAT，再贴到桌面设置。PAT 是知枝令牌，不是 GitHub 或模型密钥。首版只在本次运行的 Rust 状态中使用，修改 API 目标或退出时清除。令牌只在 <code>Authorization: Bearer …</code> 中发送；网页签发、撤销和 Wiki 读写仍用 JWT。</dd>
             <dt>请求</dt><dd><code>POST /api/v1/ingest/git-summary</code> 接收 <code>repoLabel</code>、<code>commitRange</code>、<code>commitMessages</code>、<code>filteredDiff</code>、<code>projectBrief</code>。范围是两个完整的 40 或 64 位小写 SHA，以 <code>..</code> 相连。不另传本机路径、远端地址或租户 ID；服务端从令牌确定账号。</dd>
@@ -253,17 +254,16 @@
 
         <section id="architecture">
           <h2>代码与权限边界</h2>
-          <pre tabindex="0" aria-label="建议的桌面代码目录"><code>apps/collector-desktop/        # 一个桌面发布单元
+          <pre tabindex="0" aria-label="桌面开发版代码目录"><code>apps/collector-desktop/        # 一个桌面发布单元
   src/                        # React + TypeScript：卡片、收件箱、Git、设置
+  core/
+    src/git/                  # 只读 Git 与协议校验
+    tests/                    # 合成仓库和跨语言预览样例
   src-tauri/
     capabilities/             # 浮窗、主窗分别授权
-    src/capture/              # 拖放与显式导入校验
-    src/inbox/                # SQLite、本机文档与设置
-    src/git/                  # 只读 Git 适配器、过滤、契约与快照
-    src/server/               # 发送前确认、HTTP 客户端与会话 PAT
-  tests/                      # 合成仓库、契约样例与桌面回归</code></pre>
+    src/                      # SQLite、设置、窗口和 IPC</code></pre>
           <ul>
-            <li><strong>Rust 承担信任边界。</strong> 浮窗只能提交显式拖入的有界数据、查看结果、打开主窗；主窗可管理收件箱、选择仓库和发起上传。Tauri 按窗口标签显式限制自定义命令；不向 WebView 暴露任意文件读取、通用 shell 或任意 HTTP。仅加载内嵌前端，Markdown 首版按纯文本展示，不加载外部资源。</li>
+            <li><strong>Rust 承担信任边界。</strong> 浮窗只能提交显式拖入的有界数据、查看结果、隐藏或打开收件箱；主窗可管理收件箱和预览所选仓库。计划中的 Git 上传也只从主窗确认。Tauri 按窗口标签显式限制自定义命令；不向 WebView 暴露任意文件读取、通用 shell 或任意 HTTP。仅加载内嵌前端，Markdown 首版按纯文本展示，不加载外部资源。</li>
             <li><strong>后台任务有上限。</strong> 导入和 Git 读取不阻塞界面；限制子进程时间、输出和并发，取消任务要停止子进程。清理继承的 Git 目录覆盖、认证、跟踪与 helper 环境；拒绝网络传输、外部 diff、隐式 fetch。错误不输出启动参数、原始文件内容、Diff 或令牌。</li>
             <li><strong>清楚区分持久与临时数据。</strong> SQLite 保存本机收件箱和普通设置，不保存 Git 原始快照、PAT 或服务端 JWT。文本数据不进入 Git 接口。切换服务目标时需重新确认并重新绑定令牌，不做后台重发。无 HTTP 本地设置服务器、无自动上传或遥测。</li>
           </ul>
@@ -312,7 +312,7 @@
         <section id="references" class="refs">
           <h2>依据</h2>
           <ul>
-            <li>仓库：<a href="../../.agents/notes/implemented/feature/2026-12-01-git-collector-preview-and-ingest.md">现有 Git 接收与预览记录</a>、<a href="../../packages/shared/contracts/src/git-collector.ts">共享 Git 契约</a>、<a href="../../apps/git-collector/tests/collector.spec.ts">TS 行为对照测试</a>。截至撰写，这些 Git 改动在工作区，桌面端和上传尚未实现。</li>
+            <li>仓库：<a href="../../apps/collector-desktop/README.md">桌面开发与验收步骤</a>、<a href="../../.agents/notes/implemented/feature/2026-12-01-git-collector-preview-and-ingest.md">Git 接收与预览记录</a>、<a href="../../packages/shared/contracts/src/git-collector.ts">共享 Git 契约</a>、<a href="../../apps/collector-desktop/core/tests/collector.rs">Rust 合成仓库测试</a>。桌面源码已加入；旧 TS CLI 仅保留为迁移对照，桌面上传仍未接入。</li>
             <li>Tauri：<a href="https://v2.tauri.app/reference/config/#windowconfig">窗口拖放配置</a>、<a href="https://v2.tauri.app/security/capabilities/">窗口权限</a>、<a href="https://v2.tauri.app/distribute/windows-installer/">Windows 安装</a>、<a href="https://v2.tauri.app/reference/cli/">Universal 构建</a>、<a href="https://v2.tauri.app/distribute/sign/macos/">macOS 签名和公证</a>。这些是实现依据，不是本项目的兼容性证明。</li>
           </ul>
         </section>

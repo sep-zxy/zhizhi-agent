@@ -33,7 +33,7 @@ export function GitCollectorPanel({ api, accessToken, onSessionExpired }: GitCol
         <div>
           <h2 id={`${managerId}-heading`} className="text-sm font-extrabold text-[#14362a]">Git 采集</h2>
           <p className="mt-1 text-xs leading-relaxed text-[#495b53]">
-            CLI 当前仅用于离线预览，网页不上传仓库。如有已入库的 Git 来源，点击「刷新数据」即可查看。
+            网页用于管理采集令牌和审阅草稿，不上传仓库。已有 Git 来源可通过「刷新数据」查看。
           </p>
         </div>
         <button

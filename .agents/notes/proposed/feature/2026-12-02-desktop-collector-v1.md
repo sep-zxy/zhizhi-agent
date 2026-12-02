@@ -2,7 +2,7 @@
 
 Status: proposed
 
-评审稿：[知枝桌面采集器](../../../../docs/specs/zhizhi-desktop-collector-v1.html)。现有基础：[Git 采集离线预览与服务端接收](../../implemented/feature/2026-12-01-git-collector-preview-and-ingest.md)。本提案不代表桌面应用、上传或跨平台测试已实现。
+评审稿：[知枝桌面采集器](../../../../docs/specs/zhizhi-desktop-collector-v1.html)。现有基础：[Git 采集离线预览与服务端接收](../../implemented/feature/2026-12-01-git-collector-preview-and-ingest.md)。桌面代码已包含本机收件箱、设置、Git 预览和双平台打包配置；上传未接入，发版验收仍未完成。构建与验收步骤见 [桌面 README](../../../../apps/collector-desktop/README.md)。
 
 ## Problem
 

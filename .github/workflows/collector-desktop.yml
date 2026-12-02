@@ -1,0 +1,92 @@
+name: Desktop Collector
+
+on:
+  push:
+    branches: [main, feat/desktop-collector]
+    paths:
+      - 'apps/collector-desktop/**'
+      - 'apps/git-collector/**'
+      - 'packages/shared/**'
+      - 'vitest.config.ts'
+      - '.github/workflows/collector-desktop.yml'
+      - 'package.json'
+      - 'pnpm-lock.yaml'
+      - 'pnpm-workspace.yaml'
+      - 'tsconfig*.json'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  bundle:
+    name: ${{ matrix.runner }} (${{ matrix.target }})
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 45
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - runner: windows-2025
+            target: x86_64-pc-windows-msvc
+            bundle: nsis
+            extension: exe
+          - runner: macos-15
+            target: universal-apple-darwin
+            bundle: dmg
+            extension: dmg
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: pnpm/action-setup@v4
+        with:
+          version: 10.33.0
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: pnpm
+      - run: pnpm install --frozen-lockfile
+
+      - name: Set up Rust and Tauri CLI
+        shell: bash
+        run: |
+          rustup toolchain install 1.93.1 --profile minimal --component rustfmt
+          rustup default 1.93.1
+          if [[ "$RUNNER_OS" == 'macOS' ]]; then
+            rustup target add aarch64-apple-darwin x86_64-apple-darwin
+            git_binary="$(brew --prefix git)/bin/git"
+            "$git_binary" --no-lazy-fetch --attr-source=HEAD --version
+            printf 'ZHIZHI_TEST_GIT=%s\n' "$git_binary" >> "$GITHUB_ENV"
+            printf '%s\n' "$(dirname "$git_binary")" >> "$GITHUB_PATH"
+          fi
+          cargo install tauri-cli --version 2.13.0 --locked
+
+      - name: Verify the previous Git client against the shared fixture
+        run: pnpm exec vitest run apps/git-collector/tests/collector.spec.ts -t "matches the shared desktop migration fixture"
+
+      - name: Check desktop TypeScript and Rust
+        working-directory: apps/collector-desktop
+        run: |
+          pnpm exec tsc -p tsconfig.json
+          cargo fmt --all --check
+          cargo test --workspace --locked
+
+      - name: Build test installer
+        working-directory: apps/collector-desktop
+        env:
+          APPLE_SIGNING_IDENTITY: '-'
+        run: cargo tauri build --ci --target ${{ matrix.target }} --bundles ${{ matrix.bundle }} -- --locked
+
+      - name: Verify both Mac architectures are present
+        if: runner.os == 'macOS'
+        working-directory: apps/collector-desktop
+        run: lipo -verify_arch arm64 x86_64 target/universal-apple-darwin/release/zhizhi-collector
+
+      - name: Upload test installer
+        uses: actions/upload-artifact@v4
+        with:
+          name: zhizhi-collector-test-${{ matrix.target }}
+          path: apps/collector-desktop/target/${{ matrix.target }}/release/bundle/${{ matrix.bundle }}/*.${{ matrix.extension }}
+          if-no-files-found: error
+          retention-days: 7

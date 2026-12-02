@@ -1,0 +1,26 @@
+{
+  "$schema": "../gen/schemas/desktop-schema.json",
+  "identifier": "collector-main",
+  "description": "Main desk: only explicit local operations and the configured service pages.",
+  "windows": ["main"],
+  "permissions": [
+    "core:event:allow-listen",
+    "core:event:allow-unlisten",
+    "allow-capture",
+    "allow-list-inbox",
+    "allow-get-entry",
+    "allow-edit-entry",
+    "allow-delete-entry",
+    "allow-export-entry",
+    "allow-get-settings",
+    "allow-save-settings",
+    "allow-choose-git",
+    "allow-clear-git",
+    "allow-check-git",
+    "allow-open-service-page",
+    "allow-choose-repository",
+    "allow-list-commits",
+    "allow-preview-git",
+    "allow-cancel-git"
+  ]
+}

@@ -13,7 +13,9 @@
     "packages/client/*/src/**/*.ts",
     "packages/client/*/tests/**/*.ts",
     "apps/web/src/**/*.ts",
-    "apps/web/src/**/*.tsx"
+    "apps/web/src/**/*.tsx",
+    "apps/collector-desktop/src/**/*.ts",
+    "apps/collector-desktop/src/**/*.tsx"
   ],
   "exclude": ["**/node_modules/**", "**/lib/**", "**/dist/**"]
 }

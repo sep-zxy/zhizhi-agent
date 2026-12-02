@@ -1,0 +1,19 @@
+{
+  "name": "@zhizhi/collector-desktop",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "dev": "vite --host 127.0.0.1 --port 1420 --strictPort",
+    "build": "vite build"
+  },
+  "dependencies": {
+    "@tauri-apps/api": "2.13.0",
+    "@zhizhi/contracts": "workspace:*",
+    "react": "^19.1.0",
+    "react-dom": "^19.1.0"
+  },
+  "devDependencies": {
+    "vite": "^6.3.5"
+  }
+}

@@ -32,12 +32,12 @@ const FORBIDDEN_FOR_SHARED = [
  */
 export function verifyWorkspaceDeps(): GateViolation[] {
   const violations: GateViolation[] = []
-  const files = collectTsFiles(['packages/shared', 'packages/client', 'apps/web/src'])
+  const files = collectTsFiles(['packages/shared', 'packages/client', 'apps/web/src', 'apps/collector-desktop/src'])
   const importPattern = /(?:from|import)\s+['"]([^'"]+)['"]/g
 
   for (const file of files) {
     const rel = relativeFile(file)
-    const isClient = rel.startsWith('packages/client/') || rel.startsWith('apps/web/')
+    const isClient = ['packages/client/', 'apps/web/', 'apps/collector-desktop/'].some(prefix => rel.startsWith(prefix))
     const isShared = rel.startsWith('packages/shared/')
     const blocked = isClient ? FORBIDDEN_FOR_CLIENT : isShared ? FORBIDDEN_FOR_SHARED : []
     if (blocked.length === 0) continue

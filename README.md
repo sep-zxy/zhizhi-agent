@@ -113,9 +113,11 @@ docker compose -f deploy/docker-compose.yml up -d
 
 仓库已内置 GitHub Actions：`.github/workflows/ci.yml` 在每次 Push / PR 执行全套校验与构建；`.github/workflows/cd.yml` 在推送 `v*` 标签或手动触发时构建发布包并推送容器镜像至 GHCR。
 
-### Git 采集预览
+### 知枝桌面采集器（开发版）
 
-使用支持 `--attr-source` 的 Git（建议 2.45 或更新版本），从知枝仓库根目录运行（`--repo` 填要采集的仓库路径）：
+[`apps/collector-desktop`](apps/collector-desktop/README.md) 是独立的 Rust + Tauri 2 应用。悬浮卡片接收拖入的文字和 `.txt` / `.md`，资料留在本机；同一个应用也能预览 Git 提交差异。Windows / macOS 实机拖放、安装与签名尚未验收，桌面暂未接 Git 上传。
+
+迁移验证期间，旧 TypeScript CLI 保留为离线对照，不是桌面应用的依赖。使用支持 `--attr-source` 的 Git（建议 2.45 或更新版本），从仓库根目录运行：
 
 ```sh
 pnpm --silent --filter @zhizhi/git-collector run collect --repo /path/to/project --from HEAD~1 --to HEAD --label my-project
@@ -123,7 +125,7 @@ pnpm --silent --filter @zhizhi/git-collector run collect --repo /path/to/project
 
 CLI 只读取已提交内容，输出过滤后的 JSON 供核对，不联网、不读取令牌，也不改动仓库。过滤文件名不能识别所有硬编码凭据；请在共享预览前检查 Diff、提交说明和项目摘要。
 
-在「知识来源」工作台可以管理仅限 Git 采集的 PAT，并对已生成的 Git 草稿编辑、确认存卡。此版本的 CLI 不含上传功能。
+在「知识来源」工作台可以管理仅限 Git 采集的 PAT，并对已生成的 Git 草稿编辑、确认存卡。桌面开发版和旧 CLI 均不上传。
 
 服务端的 Git 接收接口独立于持久化任务队列，需要配置真实的解析子循环模型（例如通过服务端的 `DEEPSEEK_API_KEY`）。使用云模型时，接口接收的素材会发送给该模型服务，即使知枝自身不保存原始请求。共享部署必须使用 HTTPS 和独立的 `ZHIZHI_JWT_SECRET`，且不能在代理或观测系统记录采集请求体或认证头。
 
@@ -144,7 +146,8 @@ zhizhi-agent/
 │   ├── agent/runtime/          # Pi Agent 主循环、开关工具裁剪与独立子循环
 │   └── client/core/            # 零 DOM 状态机与 SSE 解析（兼容未来移动端）
 ├── apps/
-│   ├── git-collector/          # Git 提交差异的离线采集预览
+│   ├── collector-desktop/      # Rust + Tauri 2 本机采集器
+│   ├── git-collector/          # Rust 迁移验证用的旧 TypeScript CLI
 │   ├── server/                 # Hono 服务端与多租户鉴权中间件
 │   └── web/                    # React 19 + Vite + Tailwind（6 个预设情境页 + PWA）
 ├── scripts/                    # 5 条静态门禁脚本（pnpm run check）

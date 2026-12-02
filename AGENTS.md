@@ -38,6 +38,7 @@ packages/
 apps/
   server/            Hono HTTP + SSE 服务端、鉴权与租户中间件
   web/               React 19 + Vite + Tailwind（6 个预设情境独立页 + PWA 响应式骨架）
+  collector-desktop/ Tauri 2 + Rust 本机采集器，React 视图与按窗口限制的 IPC
 .agents/notes/       DSH 规范 Agent Notes（proposed / implemented / rejected / archived）
 scripts/             可执行静态门禁（pnpm run check）
 deploy/              可选 Docker Compose / 裸机部署模板
@@ -76,7 +77,7 @@ pnpm run check:all        # 推送前完整本地验证（typecheck + lint + che
 
 4. **双面隔离与零 DOM 客户端逻辑**
    - `packages/shared/*` 禁止依赖 `packages/infra/*`、`packages/agent/*`、`apps/*`。
-   - `packages/client/*` 与 `apps/web` 严禁引入任何 `packages/infra/*`、`packages/agent/*` 或 Node 内置模块（`scripts/verify-workspace-deps.ts` 校验）。
+   - `packages/client/*`、`apps/web` 与 `apps/collector-desktop/src` 严禁引入任何 `packages/infra/*`、`packages/agent/*` 或 Node 内置模块（`scripts/verify-workspace-deps.ts` 校验）。
    - 前端状态与通信逻辑沉淀在零 DOM 的 `packages/client/core`，以保障未来平滑扩展 Capacitor / React Native。
 
 5. **类型安全与错误处理（对标 DeepSeek Harness）**

@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import { execFileSync, spawnSync } from 'node:child_process'
-import { existsSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs'
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { basename, dirname, join } from 'node:path'
 import { fileURLToPath } from 'node:url'
@@ -23,6 +23,8 @@ const fixtureEnv = {
   GIT_ATTR_NOSYSTEM: '1',
   GIT_NO_LAZY_FETCH: '1',
   GIT_ALLOW_PROTOCOL: '',
+  GIT_AUTHOR_DATE: '2026-01-01T00:00:00Z',
+  GIT_COMMITTER_DATE: '2026-01-01T00:00:00Z',
 }
 
 function fixture(format = 'sha1') {
@@ -61,6 +63,18 @@ function decodePreview(json: string) {
   const data: unknown = JSON.parse(json)
   return GitSummaryIngestPayloadSchema.parse(data)
 }
+
+test('matches the shared desktop migration fixture', async () => {
+  const { repo, put, commit } = fixture()
+  put('README.md', '# Fixture project\n\nFixture README body\n')
+  put('src/main.txt', 'first line\n')
+  const from = commit('base')
+  put('src/main.txt', 'second line\n')
+  put('dist/not-in-preview.txt', 'synthetic build\n')
+  const to = commit('Set value\n\nA synthetic note.')
+  const golden = readFileSync(new URL('../../collector-desktop/core/tests/fixtures/git-preview.json', import.meta.url), 'utf8')
+  assert.deepEqual(decodePreview(await collectPreview({ repo, from, to, label: 'Fixture alias' })), decodePreview(golden))
+})
 
 test('previews only the filtered net diff and bounded metadata at the selected commits', async () => {
   const { repo, git, put, commit } = fixture()
