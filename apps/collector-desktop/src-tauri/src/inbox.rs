@@ -174,12 +174,13 @@ pub fn save(
     if size > capacity(&tx, &draft)? {
         return Err("inbox_quota_exceeded".into());
     }
-    let body = ZeroBlob(size as i32);
+    let sql_size = i32::try_from(size).map_err(|_| "inbox_quota_exceeded")?;
+    let body = ZeroBlob(sql_size);
     let item = if let Some(id) = draft.edit_id {
         tx.query_one(
             "UPDATE inbox_items SET title = ?1, size_bytes = ?2, body = ?3 WHERE id = ?4
              RETURNING id, title, kind, size_bytes, created_at",
-            params![draft.title, size, body, id],
+            params![draft.title, sql_size, body, id],
             read_item,
         )
         .map_err(lookup_error)?
@@ -192,7 +193,7 @@ pub fn save(
         tx.query_one(
             "INSERT INTO inbox_items (title, kind, size_bytes, created_at, body)
              VALUES (?1, ?2, ?3, ?4, ?5) RETURNING id, title, kind, size_bytes, created_at",
-            params![draft.title, draft.kind, size, created_at, body],
+            params![draft.title, draft.kind, sql_size, created_at, body],
             read_item,
         )
         .map_err(storage_error)?
@@ -617,7 +618,7 @@ mod tests {
         conn.execute(
             "INSERT INTO inbox_items (title, kind, size_bytes, created_at, body)
              VALUES ('Existing raster', 'png', ?1, 0, zeroblob(?1))",
-            [MAX_TOTAL_BYTES - 5],
+            [i64::try_from(MAX_TOTAL_BYTES - 5).unwrap()],
         )
         .unwrap();
         let old = add(&mut conn, None, b"old").unwrap();
