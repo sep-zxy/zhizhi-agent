@@ -1,8 +1,12 @@
+import { WIKI_EMBEDDING_DIMENSIONS } from '@zhizhi/contracts'
+
 /**
  * 基座初始化 SQL（幂等执行，PGlite 与标准 PostgreSQL 100% 通用）。
  * 后续演进迁移通过 drizzle-kit 生成增量 SQL 文件。
  */
 export const BOOTSTRAP_SQL = `
+CREATE EXTENSION IF NOT EXISTS vector;
+
 CREATE TABLE IF NOT EXISTS users (
   id TEXT PRIMARY KEY,
   email TEXT NOT NULL UNIQUE,
@@ -55,6 +59,8 @@ CREATE TABLE IF NOT EXISTS wiki_cards (
   user_id TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
   title TEXT NOT NULL,
   body_markdown TEXT NOT NULL,
+  summary TEXT NOT NULL DEFAULT '',
+  embedding vector(${WIKI_EMBEDDING_DIMENSIONS}),
   current_version_no INTEGER NOT NULL DEFAULT 1,
   source_refs_json JSONB NOT NULL DEFAULT '[]'::jsonb,
   personal_note TEXT,
@@ -81,6 +87,7 @@ CREATE TABLE IF NOT EXISTS wiki_topics (
   parent_topic_id TEXT,
   title TEXT NOT NULL,
   guide_markdown TEXT NOT NULL DEFAULT '',
+  embedding vector(${WIKI_EMBEDDING_DIMENSIONS}),
   created_at TIMESTAMPTZ NOT NULL DEFAULT now()
 );
 
@@ -211,4 +218,8 @@ CREATE INDEX IF NOT EXISTS idx_wiki_cards_user ON wiki_cards(user_id);
 CREATE INDEX IF NOT EXISTS idx_card_questions_user_card ON card_questions(user_id, card_id);
 CREATE INDEX IF NOT EXISTS idx_wrong_book_user_status ON wrong_book(user_id, status);
 CREATE INDEX IF NOT EXISTS idx_async_jobs_user_status ON async_jobs(user_id, status);
+
+ALTER TABLE wiki_cards ADD COLUMN IF NOT EXISTS summary TEXT NOT NULL DEFAULT '';
+ALTER TABLE wiki_cards ADD COLUMN IF NOT EXISTS embedding vector(${WIKI_EMBEDDING_DIMENSIONS});
+ALTER TABLE wiki_topics ADD COLUMN IF NOT EXISTS embedding vector(${WIKI_EMBEDDING_DIMENSIONS});
 `
