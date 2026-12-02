@@ -1154,8 +1154,7 @@
         touch-action: none;
         cursor: grab;
         border-radius: var(--zz-radius-sm);
-        background: radial-gradient(var(--zz-border-color-default) 1px, transparent 1px);
-        background-size: 20px 20px;
+        background: var(--zz-neutral-25);
       }
       .map-canvas:active {
         cursor: grabbing;
@@ -1172,44 +1171,142 @@
         pointer-events: none;
       }
       .map-line {
-        stroke: var(--zz-border-color-default);
-        stroke-width: 2;
+        stroke: var(--zz-neutral-500);
+        stroke-width: 1.5;
+        opacity: 0.55;
+      }
+      .map-line.membership {
+        stroke: var(--zz-neutral-300);
+        stroke-dasharray: 2 6;
+        opacity: 0.9;
       }
       .map-line.gap {
         stroke: var(--zz-brand-color);
         stroke-dasharray: 6 6;
         opacity: 0.55;
       }
+      .map-line.linked {
+        stroke: var(--zz-brand-color);
+        stroke-width: 2.5;
+        opacity: 0.85;
+      }
       .map-node {
         position: absolute;
         transform: translate(-50%, -50%);
-        width: 158px;
-        min-height: 62px;
-        padding: 10px 12px;
-        border-radius: var(--zz-radius-sm);
+        width: 126px;
+        height: 126px;
+        padding: 16px;
+        border-radius: 50%;
         border: 1px solid var(--zz-border-color-default);
         background: var(--zz-bg-color-container);
         font-size: 13px;
-        line-height: 20px;
-        text-align: left;
-        box-shadow: var(--zz-shadow-card-glass);
+        font-weight: 600;
+        line-height: 1.45;
+        text-align: center;
+        overflow-wrap: anywhere;
+        box-shadow: 0 5px 20px rgba(39, 61, 42, 0.06);
+        cursor: pointer;
+      }
+      .map-node.topic {
+        width: var(--topic-size);
+        height: var(--topic-size);
+        padding: 18px;
+        border-color: var(--zz-brand-color);
+        background: var(--zz-brand-color);
+        color: var(--zz-text-color-anti);
+        font-size: 16px;
+      }
+      .map-node.topic .caption {
+        color: var(--zz-green-100);
+      }
+      .map-node.concept {
+        background: var(--zz-green-100);
+      }
+      .map-node:hover {
+        outline: 3px solid var(--zz-green-200);
+        outline-offset: 3px;
+      }
+      .map-node:focus-visible {
+        outline: 3px solid var(--zz-brand-color);
+        outline-offset: 5px;
       }
       .map-node .caption {
         display: block;
         margin-top: 4px;
+        font-size: 11px;
+        font-weight: 400;
+        line-height: 1.35;
       }
       .map-node.active {
-        background: var(--zz-bg-color-emphasis);
-        border-color: var(--zz-bg-color-emphasis);
-        color: var(--zz-text-color-anti);
-      }
-      .map-node.active .muted {
-        color: var(--zz-text-color-anti-secondary);
+        outline: 4px solid var(--zz-brand-color-accent);
+        outline-offset: 5px;
+        z-index: 1;
       }
       .map-node.gap {
         border: 1px dashed var(--zz-brand-color);
-        background: var(--zz-brand-color-light);
-        opacity: 0.8;
+        background: var(--zz-neutral-25);
+      }
+      .map-legend {
+        display: flex;
+        flex-wrap: wrap;
+        gap: 4px 14px;
+        color: var(--zz-text-color-secondary);
+        font-size: 12px;
+      }
+      .map-legend span::before {
+        content: '';
+        display: inline-block;
+        width: 20px;
+        margin-right: 5px;
+        border-top: 2px solid var(--zz-neutral-500);
+        vertical-align: middle;
+      }
+      .map-legend .membership::before { border-top: 2px dotted var(--zz-neutral-300); }
+      .map-legend .gap::before { border-top: 2px dashed var(--zz-brand-color); }
+      .map-list summary {
+        cursor: pointer;
+        color: var(--zz-brand-color);
+        font-size: 13px;
+      }
+      .map-list .stack {
+        max-height: 220px;
+        overflow: auto;
+        margin-top: 8px;
+      }
+      .map-view-bar {
+        display: flex;
+        flex-wrap: wrap;
+        align-items: center;
+        justify-content: space-between;
+        gap: 10px;
+        padding: 12px;
+        border-radius: var(--zz-radius-sm);
+        background: var(--zz-green-100);
+      }
+      .map-view-actions {
+        display: flex;
+        flex-wrap: wrap;
+        gap: 6px;
+      }
+      .map-mobile-view {
+        display: none;
+      }
+      .map-mobile-node {
+        width: 100%;
+        text-align: left;
+      }
+      .map-mobile-focus {
+        padding: 16px;
+        border-radius: var(--zz-radius-sm);
+        background: var(--zz-brand-color);
+        color: var(--zz-text-color-anti);
+      }
+      .map-mobile-focus .caption {
+        color: var(--zz-green-100);
+      }
+      .map-related {
+        min-height: 0;
+        overflow-y: auto;
       }
       .map-controls {
         position: absolute;
@@ -1344,6 +1441,18 @@
         }
         .map-help {
           display: none;
+        }
+        .map-layout .map-canvas {
+          display: none;
+        }
+        .map-mobile-view {
+          display: flex;
+        }
+        .map-layout .map-list {
+          display: none;
+        }
+        .map-related {
+          overflow: visible;
         }
       }
       @media (max-width: 599px) {
@@ -2269,7 +2378,9 @@
         searchType: '全部',
         searchKey: null,
         radarTab: 'rec',
-        mapNodeId: 'n1',
+        mapNodeId: 'topic-engineering',
+        mapMode: 'global',
+        mapDepth: 1,
         mapZoom: 1,
         mapX: 0,
         mapY: 0,
@@ -2543,41 +2654,119 @@
           )}</div>${action('返回知识地图 ↗', 'navigate', 'map')}</div><section class="glass stack grow"><div class="row-between"><h2>下一步值得学</h2>${tag('每次补齐一个具体知识点')}</div><div class="stack grow scroll">${recommendations.map((radar) => `<article class="unit stack"><span class="eyebrow">${esc(radar.tag)}</span><h2>${esc(radar.title)}</h2><p class="small muted">${esc(radar.reason)}</p><div class="row-between recommend-footer"><span class="caption muted">${esc(radar.chain)}</span><div class="wrap">${radar.status === 'rec' ? action('延后', 'defer', radar.id) : ''}${action('采纳并预览', 'adopt', radar.id, 'btn green')}</div></div></article>`).join('') || empty('这一轮推荐已处理', '已采纳的知识点可以在首页追踪进度。')}</div></section>`
       }
 
+      function mapNodes() {
+        const positions = {
+          n1: [22, 53], n2: [8, 37], n3: [62, 15], n4: [42, 16],
+          n5: [31, 85], n6: [64, 84], n7: [84, 56],
+        }
+        const topics = [
+          { id: 'topic-engineering', title: '工程实践', x: 20, y: 16 },
+          { id: 'topic-system', title: '系统设计', x: 46, y: 60 },
+          { id: 'topic-frontend', title: '前端开发', x: 84, y: 20 },
+        ].map((topic) => {
+          const count = DATA.cards.filter((card) => card.themes.includes(topic.title)).length
+          return { ...topic, kind: 'topic', count, desc: `这个主题包含 ${count} 张知识卡。选择关联节点继续探索。` }
+        })
+        return topics.concat(DATA.mapNodes.map((node) => ({
+          ...node,
+          x: positions[node.id][0],
+          y: positions[node.id][1],
+          kind: node.isGap ? 'gap' : ['n2', 'n3'].includes(node.id) ? 'concept' : 'card',
+        })))
+      }
+
+      function mapLinks(nodes) {
+        const relations = [
+          ['n1', 'n2', 'prerequisite'], ['n1', 'n3', 'prerequisite'],
+          ['n1', 'n4', 'gap'], ['n1', 'n5', 'relation'],
+          ['n5', 'n6', 'relation'], ['n3', 'n7', 'relation'], ['n6', 'n7', 'relation'],
+        ].map(([from, to, kind]) => ({ from, to, kind }))
+        const topics = nodes.filter((node) => node.kind === 'topic')
+        const cards = nodes.filter((node) => node.kind === 'card')
+        const memberships = topics.flatMap((topic) => cards
+          .filter((node) => cardById(node.cardId)?.themes.includes(topic.title))
+          .map((node) => ({ from: topic.id, to: node.id, kind: 'membership' })))
+        return [...memberships, ...relations]
+      }
+
+      function mapDistances(rootId, links) {
+        const distances = new Map([[rootId, 0]])
+        const queue = [rootId]
+        for (let i = 0; i < queue.length; i += 1) {
+          const current = queue[i]
+          for (const link of links) {
+            const next = link.from === current ? link.to : link.to === current ? link.from : null
+            if (next && !distances.has(next)) {
+              distances.set(next, distances.get(current) + 1)
+              queue.push(next)
+            }
+          }
+        }
+        return distances
+      }
+
+      function mapRelationLabel(link, selectedId) {
+        if (link.kind === 'membership') return '主题归属'
+        if (link.kind === 'gap') return '推荐补齐'
+        if (link.kind === 'prerequisite') return link.from === selectedId ? '前置知识' : '后续知识'
+        return '相关知识'
+      }
+
       function renderMap() {
-        const selected = DATA.mapNodes.find((node) => node.id === UI.mapNodeId) ?? DATA.mapNodes[0]
-        const links = [
-          ['n1', 'n2'],
-          ['n1', 'n3'],
-          ['n1', 'n4'],
-          ['n1', 'n5'],
-          ['n5', 'n6'],
-          ['n3', 'n7'],
-          ['n6', 'n7'],
-        ]
-        return `<div class="row-between toolbar"><div class="wrap"><h2>知识地图</h2>${tag('实线 · 已有知识', 'neutral')}${tag('虚线 · 推荐补齐')}</div>${action('查看知识雷达 ↗', 'navigate', 'radar')}</div><div class="map-layout"><section class="glass stack"><p class="small muted">沿着关联探索知识；拖动平移，使用按钮缩放。</p><div class="map-canvas grow" id="map-canvas" role="region" aria-label="可拖动的知识关系图"><div class="map-stage" id="map-stage"><svg width="1000" height="540" aria-hidden="true">${links
-          .map(([from, to]) => {
-            const start = DATA.mapNodes.find((node) => node.id === from)
-            const end = DATA.mapNodes.find((node) => node.id === to)
-            return `<line class="map-line ${end.isGap ? 'gap' : ''}" x1="${start.x * 10}" y1="${start.y * 5.4}" x2="${end.x * 10}" y2="${end.y * 5.4}"/>`
+        const nodes = mapNodes()
+        const selected = nodes.find((node) => node.id === UI.mapNodeId) ?? nodes[0]
+        const links = mapLinks(nodes)
+        const label = (node) => node.title.replace('◌ 缺口：', '')
+        const kindLabel = (node) => node.kind === 'topic' ? `主题 · ${node.count} 张卡` :
+          node.kind === 'gap' ? '推荐补齐' : node.kind === 'concept' ? '相关概念' : '知识卡'
+        const connected = links.filter((link) => link.from === selected.id || link.to === selected.id)
+        const local = UI.mapMode === 'local'
+        const distances = mapDistances(selected.id, links)
+        const visibleNodes = local ? nodes.filter((node) => (distances.get(node.id) ?? Infinity) <= UI.mapDepth) : nodes
+        const visibleIds = new Set(visibleNodes.map((node) => node.id))
+        const visibleLinks = links.filter((link) => visibleIds.has(link.from) && visibleIds.has(link.to))
+        const canExpand = local && nodes.some((node) => {
+          const distance = distances.get(node.id)
+          return distance !== undefined && distance > UI.mapDepth
+        })
+        const others = visibleNodes.filter((node) => node.id !== selected.id)
+        const positions = new Map(visibleNodes.map((node) => [node.id, { x: node.x, y: node.y }]))
+        if (local) {
+          positions.set(selected.id, { x: 50, y: 50 })
+          others.forEach((node, index) => {
+            const angle = -Math.PI / 2 + index * 2 * Math.PI / others.length
+            positions.set(node.id, { x: 50 + 37 * Math.cos(angle), y: 50 + 36 * Math.sin(angle) })
           })
-          .join(
-            '',
-          )}</svg>${DATA.mapNodes.map((node) => `<button class="map-node ${node.id === selected.id ? 'active' : ''} ${node.isGap ? 'gap' : ''}" style="left:${node.x}%;top:${node.y}%" data-action="map-select" data-value="${node.id}" aria-pressed="${node.id === selected.id}">${esc(node.title.replace('◌ 缺口：', ''))}<span class="caption muted">${node.isGap ? '推荐补齐' : esc(cardById(node.cardId)?.themes[0] ?? '相关概念')}</span></button>`).join('')}</div><div class="map-controls">${action('−', 'map-zoom', '-0.15', 'icon-btn')}${action('＋', 'map-zoom', '0.15', 'icon-btn')}${action('复位', 'map-reset', '', 'btn compact')}</div><span class="caption muted map-help">选择节点查看关联</span></div></section><aside class="glass stack"><span class="eyebrow">${selected.isGap ? 'DISCOVER / 推荐知识' : 'CONCEPT / 当前概念'}</span><h2>${esc(selected.title.replace('◌ 缺口：', ''))}</h2><p class="small muted">${esc(selected.desc)}</p><div class="rule"></div><h3>相关概念</h3><div class="stack grow">${links
-          .filter((link) => link.includes(selected.id))
-          .map((link) =>
-            DATA.mapNodes.find((node) => node.id === link.find((nodeId) => nodeId !== selected.id)),
-          )
-          .map((node) =>
-            action(
-              esc(node.title.replace('◌ 缺口：', '')),
-              'map-select',
-              node.id,
-              'list-button small',
-            ),
-          )
-          .join(
-            '',
-          )}</div>${selected.isGap ? action('采纳并预览', 'adopt', 'r1', 'btn green') : ['n2', 'n3'].includes(selected.id) ? action('查找相关知识 →', 'map-search', selected.id, 'btn dark') : action('打开知识卡 →', 'open-card', selected.cardId, 'btn dark')}</aside></div>`
+        }
+        const mobileGroups = local
+          ? ['前置知识', '后续知识', '相关知识', '推荐补齐', '主题归属'].map((group) => ({
+              title: group,
+              items: connected.filter((link) => mapRelationLabel(link, selected.id) === group)
+                .map((link) => nodes.find((node) => node.id === (link.from === selected.id ? link.to : link.from))),
+            })).concat([{ title: '更多关联', items: others.filter((node) => (distances.get(node.id) ?? 0) > 1) }])
+          : ['topic', 'card', 'concept', 'gap'].map((kind) => ({
+              title: { topic: '主题', card: '知识卡', concept: '相关概念', gap: '推荐补齐' }[kind],
+              items: nodes.filter((node) => node.kind === kind),
+            }))
+        const selectedAction = selected.kind === 'topic'
+          ? action('查看主题知识 →', 'map-topic', selected.title, 'btn dark')
+          : selected.kind === 'gap' ? action('采纳并预览', 'adopt', 'r1', 'btn green')
+          : selected.kind === 'concept' ? action('查找相关知识 →', 'map-search', selected.id, 'btn dark')
+          : action('打开知识卡 →', 'open-card', selected.cardId, 'btn dark')
+        return `<div class="row-between toolbar"><div class="wrap"><h2>知识地图</h2>${tag('示例数据', 'neutral')}</div>${action('查看知识雷达 ↗', 'navigate', 'radar')}</div><div class="map-layout"><section class="glass stack"><div class="map-view-bar"><div id="map-view-status" tabindex="-1" role="status" aria-live="polite"><strong>${local ? '局部视图' : '全图视图'}</strong><p class="caption muted">${local ? `以「${esc(label(selected))}」为中心 · 已展开 ${UI.mapDepth} 层 · 隐藏 ${nodes.length - visibleNodes.length} 个节点` : `显示全部 ${nodes.length} 个示例节点 · 选择节点开始探索`}</p></div><div class="map-view-actions"><button id="map-focus-control" class="btn compact" data-action="map-focus">聚焦当前节点</button><button id="map-expand-control" class="btn compact" data-action="map-expand" ${canExpand ? '' : 'disabled'}>展开更多关联</button><button id="map-global-control" class="btn compact" data-action="map-global" ${local ? '' : 'disabled'}>返回全图</button></div></div><p class="small muted">${local ? '选择关联节点可切换探索中心；局部视图暂时隐藏其他节点。' : '选择节点，以它为中心探索关联。'}</p><div class="map-legend" aria-label="连线说明"><span class="membership">主题归属</span><span>知识关联</span><span class="gap">推荐补齐</span></div><div class="map-canvas grow" id="map-canvas" role="region" aria-label="可拖动的知识关系图"><div class="map-stage" id="map-stage"><svg width="1000" height="540" aria-hidden="true">${visibleLinks.map((link) => {
+          const start = positions.get(link.from)
+          const end = positions.get(link.to)
+          return `<line class="map-line ${link.kind} ${link.from === selected.id || link.to === selected.id ? 'linked' : ''}" x1="${start.x * 10}" y1="${start.y * 5.4}" x2="${end.x * 10}" y2="${end.y * 5.4}"/>`
+        }).join('')}</svg>${visibleNodes.map((node) => {
+          const position = positions.get(node.id)
+          const directLink = node.id === selected.id ? null : connected.find((link) => link.from === node.id || link.to === node.id)
+          const caption = local && node.id === selected.id ? '当前探索中心' : local && directLink ? mapRelationLabel(directLink, selected.id) : kindLabel(node)
+          return `<button id="map-node-${node.id}" class="map-node ${node.kind} ${node.id === selected.id ? 'active' : ''}" style="left:${position.x}%;top:${position.y}%;${node.kind === 'topic' ? `--topic-size:${Math.min(168, 138 + node.count * 10)}px` : ''}" data-action="map-select" data-value="${node.id}" aria-pressed="${node.id === selected.id}" aria-label="${esc(`${label(node)}，${caption}`)}">${esc(label(node))}<span class="caption ${node.kind === 'topic' ? '' : 'muted'}">${esc(caption)}</span></button>`
+        }).join('')}</div><div class="map-controls"><button class="icon-btn" data-action="map-zoom" data-value="-0.15" aria-label="缩小地图">−</button><button class="icon-btn" data-action="map-zoom" data-value="0.15" aria-label="放大地图">＋</button>${action('复位', 'map-reset', '', 'btn compact')}</div><span class="caption muted map-help">选择节点切换探索中心</span></div><div class="map-mobile-view stack">${local ? `<div class="map-mobile-focus"><span class="caption">当前探索中心 · ${esc(kindLabel(selected))}</span><h3>${esc(label(selected))}</h3></div>` : ''}${mobileGroups.filter((group) => group.items.length).map((group) => `<div class="stack"><h3>${group.title}</h3>${group.items.map((node) => `<button id="map-mobile-${node.id}" class="list-button small map-mobile-node" data-action="map-select" data-value="${node.id}">${esc(label(node))}<span class="caption muted"> · ${esc(kindLabel(node))}</span></button>`).join('')}</div>`).join('')}${local && others.length === 0 ? '<p class="small muted">这个节点暂时没有关联。</p>' : ''}</div><details class="map-list"><summary>以列表查看${local ? '当前视图' : '所有'}节点</summary><div class="stack">${visibleNodes.map((node) => `<button class="list-button small" data-action="map-select" data-value="${node.id}" aria-pressed="${node.id === selected.id}">${esc(label(node))} · ${esc(kindLabel(node))}</button>`).join('')}</div></details></section><aside class="glass stack"><span class="eyebrow">${esc(kindLabel(selected))}</span><h2>${esc(label(selected))}</h2><p class="small muted">${esc(selected.desc)}</p>${selected.kind === 'card' ? `<p class="small muted">学习状态：${esc(cardById(selected.cardId)?.status ?? '暂无')}</p>` : ''}<div class="rule"></div><h3>${selected.kind === 'topic' ? '主题知识' : '相关节点'}</h3><div class="stack grow map-related">${connected.map((link) => {
+          const node = nodes.find((item) => item.id === (link.from === selected.id ? link.to : link.from))
+          const relation = mapRelationLabel(link, selected.id)
+          return `<button class="list-button small" data-action="map-select" data-value="${node.id}">${esc(label(node))}<span class="caption muted"> · ${relation}</span></button>`
+        }).join('') || '<p class="small muted">暂时没有关联节点。</p>'}</div>${selectedAction}</aside></div>`
       }
 
       function fitMap() {
@@ -2588,9 +2777,9 @@
         const scale =
           (compact ? 1 : Math.min(canvas.clientWidth / 1000, canvas.clientHeight / 540)) *
           UI.mapZoom
-        const selected = DATA.mapNodes.find((node) => node.id === UI.mapNodeId)
-        const anchorX = compact && selected ? selected.x * 10 : 500
-        const anchorY = compact && selected ? selected.y * 5.4 : 270
+        const selected = mapNodes().find((node) => node.id === UI.mapNodeId)
+        const anchorX = compact && selected && UI.mapMode === 'global' ? selected.x * 10 : 500
+        const anchorY = compact && selected && UI.mapMode === 'global' ? selected.y * 5.4 : 270
         stage.style.transform = `translate(${canvas.clientWidth / 2 - anchorX * scale + UI.mapX}px,${canvas.clientHeight / 2 - anchorY * scale + UI.mapY}px) scale(${scale})`
       }
 
@@ -3269,13 +3458,52 @@
             UI.searchType = '全部'
             openSearch()
             break
-          case 'map-select':
+          case 'map-topic':
+            UI.theme = value
+            UI.wikiTab = 'cards'
+            UI.cardQuery = ''
+            navigate('wiki')
+            break
+          case 'map-select': {
+            const listWasOpen = Boolean(document.querySelector('.map-list')?.open)
             UI.mapNodeId = value
-            if (window.innerWidth < 900) {
-              UI.mapX = 0
-              UI.mapY = 0
-            }
+            UI.mapMode = 'local'
+            UI.mapDepth = 1
+            UI.mapZoom = 1
+            UI.mapX = 0
+            UI.mapY = 0
             renderApp()
+            if (listWasOpen) document.querySelector('.map-list').open = true
+            if (window.innerWidth < 900) byId('map-view-status')?.focus()
+            else byId(`map-node-${value}`)?.focus({ preventScroll: true })
+            break
+          }
+          case 'map-focus':
+            UI.mapMode = 'local'
+            UI.mapDepth = 1
+            UI.mapZoom = 1
+            UI.mapX = 0
+            UI.mapY = 0
+            renderApp()
+            byId('map-focus-control')?.focus({ preventScroll: true })
+            break
+          case 'map-expand':
+            UI.mapDepth += 1
+            UI.mapZoom = 1
+            UI.mapX = 0
+            UI.mapY = 0
+            renderApp()
+            if (!byId('map-expand-control')?.disabled) byId('map-expand-control')?.focus({ preventScroll: true })
+            else byId('map-view-status')?.focus({ preventScroll: true })
+            break
+          case 'map-global':
+            UI.mapMode = 'global'
+            UI.mapDepth = 1
+            UI.mapZoom = 1
+            UI.mapX = 0
+            UI.mapY = 0
+            renderApp()
+            byId('map-focus-control')?.focus({ preventScroll: true })
             break
           case 'map-zoom':
             UI.mapZoom = Math.max(0.65, Math.min(2.5, UI.mapZoom + Number(value)))

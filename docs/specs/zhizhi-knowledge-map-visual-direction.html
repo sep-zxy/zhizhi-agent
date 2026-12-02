@@ -1,0 +1,96 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>知枝 · 知识地图视觉方向</title>
+  <style>
+    :root { color-scheme: light; --page: #f0f2ec; --ink: #262b27; --muted: #59645b; --line: #dde3d9; --green: #276342; --lime: #b5e875; --soft: #e2f1d4; --dark: #2b2e2a; }
+    * { box-sizing: border-box; }
+    body { margin: 0; background: var(--page); color: var(--ink); font: 15px/1.7 system-ui, 'Microsoft YaHei', sans-serif; }
+    main { max-width: 1200px; margin: auto; padding: 48px 24px 72px; }
+    .eyebrow { color: var(--green); font-size: 12px; font-weight: 700; letter-spacing: .12em; }
+    h1, h2, h3, p { margin: 0; }
+    h1 { margin: 6px 0 12px; font-size: clamp(30px, 4vw, 48px); line-height: 1.2; letter-spacing: -.04em; }
+    h2 { font-size: 22px; line-height: 1.3; }
+    h3 { font-size: 16px; }
+    .lead { max-width: 780px; color: var(--muted); font-size: 17px; }
+    .panel { margin-top: 26px; border: 1px solid #fff; border-radius: 22px; background: rgba(255,255,255,.78); padding: 24px; }
+    .heading { display: flex; align-items: baseline; justify-content: space-between; flex-wrap: wrap; gap: 8px; margin-bottom: 16px; }
+    .hint, small { color: var(--muted); font-size: 13px; }
+    .preview { display: grid; grid-template-columns: minmax(0, 1fr) 230px; gap: 12px; }
+    .canvas { overflow: hidden; border-radius: 16px; background: #f7f9f3; }
+    svg { display: block; width: 100%; height: auto; }
+    svg text { font-family: system-ui, 'Microsoft YaHei', sans-serif; fill: #262b27; text-anchor: middle; }
+    .aside { border: 1px solid var(--line); border-radius: 16px; background: #fff; padding: 20px; }
+    .aside h3 { margin: 12px 0 8px; }
+    .aside p { color: var(--muted); font-size: 13px; }
+    .aside .action { margin-top: 26px; padding: 9px 12px; border-radius: 9px; background: var(--dark); color: #fff; text-align: center; font-size: 13px; }
+    .legend { display: flex; flex-wrap: wrap; gap: 10px 20px; margin-top: 16px; color: var(--muted); font-size: 13px; }
+    .dot { display: inline-block; width: 11px; height: 11px; margin-right: 6px; border-radius: 50%; vertical-align: -1px; }
+    .grid { display: grid; grid-template-columns: repeat(3, 1fr); gap: 14px; }
+    .unit { padding: 17px; border: 1px solid var(--line); border-radius: 14px; background: #fff; }
+    .unit h3 { margin-bottom: 7px; }
+    .unit p, li { color: var(--muted); font-size: 14px; }
+    ul { padding-left: 20px; margin: 10px 0 0; }
+    li + li { margin-top: 7px; }
+    .swatches { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 15px; }
+    .swatch { display: flex; align-items: center; gap: 8px; padding: 7px 10px; border: 1px solid var(--line); border-radius: 9px; background: white; font-size: 12px; }
+    .swatch i { width: 20px; height: 20px; border-radius: 6px; }
+    .notice { border-left: 3px solid var(--green); padding-left: 14px; color: var(--muted); }
+    @media (max-width: 760px) { main { padding: 28px 16px 50px; } .panel { padding: 17px; } .preview, .grid { grid-template-columns: 1fr; } .aside .action { margin-top: 14px; } }
+  </style>
+</head>
+<body>
+<main>
+  <div class="eyebrow">ZHIZHI / DESIGN EXPLORATION · 2026.12.02</div>
+  <h1>让知识地图长成一片知识群落</h1>
+  <p class="lead">借鉴参考图的圆形层次、连线与留白，用知枝的浅中性底色和绿色做成可探索的知识地图。以下是方向示意，节点、关系和数量均为示例。</p>
+
+  <section class="panel">
+    <div class="heading"><h2>视觉方向</h2><span class="hint">静态示意 · 不代表实际数据或最终布局</span></div>
+    <div class="preview">
+      <div class="canvas">
+        <svg viewBox="0 0 760 460" role="img" aria-label="知识地图示意：主题、知识卡与推荐缺口以大小不同的圆呈现，并以实线和虚线连接。">
+          <g fill="none" stroke="#ccd2c7" stroke-width="2">
+            <path d="M 249 232 L 120 145 M 249 232 L 180 346 M 249 232 L 373 138 M 249 232 L 405 291 M 405 291 L 558 228" />
+            <path d="M 558 228 L 642 340" stroke="#276342" stroke-dasharray="6 7" />
+          </g>
+          <circle cx="249" cy="232" r="101" fill="#276342" />
+          <circle cx="249" cy="232" r="107" fill="none" stroke="#b5e875" stroke-width="4" />
+          <text x="249" y="224" style="fill:#fff;font-size:19px;font-weight:700">异步任务</text><text x="249" y="250" style="fill:#e2f1d4;font-size:12px">主题 · 8 张知识卡</text>
+          <circle cx="120" cy="145" r="54" fill="#fff" stroke="#dde3d9" /><text x="120" y="142" style="font-size:14px;font-weight:600">错误边界</text><text x="120" y="163" style="font-size:11px;fill:#59645b">知识卡</text>
+          <circle cx="180" cy="346" r="54" fill="#fff" stroke="#dde3d9" /><text x="180" y="343" style="font-size:14px;font-weight:600">任务取消</text><text x="180" y="364" style="font-size:11px;fill:#59645b">知识卡</text>
+          <circle cx="373" cy="138" r="54" fill="#e2f1d4" /><text x="373" y="135" style="font-size:14px;font-weight:600">并发控制</text><text x="373" y="156" style="font-size:11px;fill:#59645b">知识卡</text>
+          <circle cx="405" cy="291" r="54" fill="#fff" stroke="#dde3d9" /><text x="405" y="288" style="font-size:14px;font-weight:600">失败重试</text><text x="405" y="309" style="font-size:11px;fill:#59645b">知识卡</text>
+          <circle cx="558" cy="228" r="65" fill="#2b2e2a" /><text x="558" y="225" style="fill:#fff;font-size:15px;font-weight:600">可靠性</text><text x="558" y="247" style="fill:#ccd2c7;font-size:11px">主题 · 5 张知识卡</text>
+          <circle cx="642" cy="340" r="52" fill="#f7f9f3" stroke="#276342" stroke-dasharray="5 5" /><text x="642" y="337" style="font-size:14px;font-weight:600">退避策略</text><text x="642" y="358" style="font-size:11px;fill:#276342">推荐补齐</text>
+        </svg>
+      </div>
+      <aside class="aside"><span class="eyebrow">TOPIC / 当前主题</span><h3>异步任务</h3><p>围绕任务执行、错误处理与取消传播整理的知识。</p><h3>包含知识</h3><p>错误边界 · 任务取消 · 并发控制 · 失败重试</p><div class="action">查看主题知识 →</div></aside>
+    </div>
+    <div class="legend"><span><i class="dot" style="background:#276342"></i>主题节点：按卡片数分档</span><span><i class="dot" style="background:white;border:1px solid #ccd2c7"></i>知识卡：固定尺寸</span><span>实线：已有归属或关系</span><span>虚线：推荐补齐</span><span>亮绿外圈：当前选择</span></div>
+  </section>
+
+  <section class="panel"><div class="heading"><h2>视觉规则</h2><span class="hint">延续现有原型色值</span></div>
+    <div class="grid">
+      <div class="unit"><h3>节点有层次</h3><p>主题是较大的圆，知识卡是中小圆；主题按卡片数量分档，卡片大小固定。避免用大小暗示未定义的重要性。</p></div>
+      <div class="unit"><h3>关系能读懂</h3><p>主题归属与卡片关系应在图例和详情中区分；推荐使用虚线与文字标识。只画有数据支持的连线，不用线粗暗示权重。</p></div>
+      <div class="unit"><h3>状态不只靠颜色</h3><p>当前选中用外圈与文字标识；掌握度可用环形标记并在详情中写明。控制重叠与长标题，避免为视觉效果牺牲可读性。</p></div>
+    </div>
+    <div class="swatches"><span class="swatch"><i style="background:#f0f2ec"></i>页面 #F0F2EC</span><span class="swatch"><i style="background:#f7f9f3"></i>画布 #F7F9F3</span><span class="swatch"><i style="background:#276342"></i>品牌绿 #276342</span><span class="swatch"><i style="background:#b5e875"></i>强调 #B5E875</span><span class="swatch"><i style="background:#2b2e2a"></i>深色 #2B2E2A</span></div>
+  </section>
+
+  <section class="panel"><div class="heading"><h2>交互与落地</h2></div>
+    <div class="grid">
+      <div class="unit"><h3>桌面端</h3><p>保留画布平移、缩放、复位和详情侧栏；选择节点后突出其直接关系，可打开知识卡或进入推荐预览。</p></div>
+      <div class="unit"><h3>移动端</h3><p>默认聚焦当前节点和邻居，详情收进底部面板；提供搜索和列表入口，以及键盘可访问的节点选择。</p></div>
+      <div class="unit"><h3>分步实现</h3><p>先用示例验证视觉与交互，再对接真实主题、知识卡、关系和推荐；节点多时按主题聚合、展开及渐进加载。</p></div>
+    </div>
+    <ul><li>无关系数据时保留孤立节点；同属一个主题并不自动等于卡片之间存在知识关系。</li><li>保证画布及列表都能访问，节点保持足够的点击区域；验证空数据、长标题、密集节点和不同屏幕。</li></ul>
+  </section>
+
+  <section class="panel"><div class="heading"><h2>待确认的产品选择</h2></div><p class="notice">建议优先确认：默认先看全局主题，还是直接看知识卡；主题圆大小是否使用卡片数量；掌握度是否需要始终显示。示意图采用「主题优先、数量分档、详情展示掌握度」作为讨论起点。</p></section>
+</main>
+</body>
+</html>
