@@ -28,6 +28,7 @@ import { FfmpegKeyframeExtractor } from '@zhizhi/cap-media-frames'
 import {
   CanvasSlotStateSchema,
   ChatTurnRequestSchema,
+  GIT_SUMMARY_INGEST_PATH,
   PageSceneSchema,
   SourceDispositionSchema,
   SourceTypeSchema,
@@ -50,6 +51,7 @@ import { createDouyinPluginFromEnv } from '@zhizhi/plugin-douyin'
 import { SourcePluginRegistry } from '@zhizhi/plugin-sdk'
 import type { StorageProvider } from '@zhizhi/storage'
 import { authenticateUser, registerUser, signAccessToken, verifyAccessToken } from './auth.ts'
+import { createGitCollectorPatRoutes, createGitSummaryRoutes, GIT_COLLECTOR_PATS_SUBPATH } from './git-collector-routes.ts'
 import { createWikiRoutes } from './wiki-routes.ts'
 
 export interface ServerDependencies {
@@ -85,7 +87,7 @@ const SaveCanvasStateBodySchema = z.object({
 })
 
 const IngestSourceBodySchema = z.object({
-  sourceType: SourceTypeSchema.default('video_note'),
+  sourceType: SourceTypeSchema.exclude(['git_summary']).default('video_note'),
   titleHint: z.string().min(1).max(200).optional(),
   url: z.string().url().optional(),
   rawText: z.string().min(1).optional(),
@@ -417,6 +419,10 @@ export function createServerApp(deps: ServerDependencies): Hono<{ Variables: App
   })
 
   protectedApi.route('/wiki', createWikiRoutes(deps.wiki))
+  protectedApi.route(GIT_COLLECTOR_PATS_SUBPATH, createGitCollectorPatRoutes(deps.dbHandle))
+
+  // The ingest route verifies a scoped PAT, not the JWT used by the rest of /api/v1.
+  app.route(GIT_SUMMARY_INGEST_PATH, createGitSummaryRoutes(deps))
   app.route('/api/v1', protectedApi)
   return app
 }

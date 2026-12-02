@@ -1,0 +1,324 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="claude:viewport-fit-sides" content="cover">
+  <title>知枝桌面采集器</title>
+  <style>
+    /* 知枝评审稿：左侧放发布导航，右侧按使用流程与验收展开；首屏用一张卡片说明日常入口。 */
+    :root {
+      color-scheme: light;
+      padding-block: env(safe-area-inset-top, 0px) env(safe-area-inset-bottom, 0px);
+      --page: #f5f4ee;
+      --surface: #fffdf9;
+      --ink: #172922;
+      --quiet: #495b53;
+      --accent: #1f5e47;
+      --attention: #804710;
+      --rule: color-mix(in srgb, var(--quiet) 27%, var(--surface));
+      --wash: color-mix(in srgb, var(--accent) 9%, var(--surface));
+      --callout: color-mix(in srgb, var(--attention) 9%, var(--surface));
+      --display: "Noto Serif SC", "Songti SC", STSong, SimSun, Georgia, serif;
+      --body: "Microsoft YaHei", "PingFang SC", "Noto Sans SC", system-ui, sans-serif;
+      --code: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+    }
+    @media (prefers-color-scheme: dark) {
+      :root:not([data-theme="light"]) {
+        color-scheme: dark;
+        --page: #17211d;
+        --surface: #202d27;
+        --ink: #edf4ee;
+        --quiet: #bacbc0;
+        --accent: #9cceb5;
+        --attention: #edc693;
+      }
+    }
+    :root[data-theme="dark"] {
+      color-scheme: dark;
+      --page: #17211d;
+      --surface: #202d27;
+      --ink: #edf4ee;
+      --quiet: #bacbc0;
+      --accent: #9cceb5;
+      --attention: #edc693;
+    }
+    * { box-sizing: border-box; }
+    body {
+      margin: 0;
+      padding-block: clamp(1.5rem, 4vw, 3rem) 3rem;
+      padding-left: max(16px, env(safe-area-inset-left, 0px));
+      padding-right: max(16px, env(safe-area-inset-right, 0px));
+      background: var(--page);
+      color: var(--ink);
+      font: 0.96rem/1.72 var(--body);
+    }
+    .shell { width: min(100%, 73rem); margin-inline: auto; display: grid; gap: 2.4rem; }
+    h1, h2, h3, p, figure, ul, ol, dl { margin: 0; }
+    h1, h2, h3 { text-wrap: balance; line-height: 1.35; }
+    h1 { font: 800 clamp(2rem, 5.6vw, 3.45rem)/1.16 var(--display); }
+    h2 { font: 750 clamp(1.35rem, 2.7vw, 1.9rem)/1.32 var(--display); }
+    h3 { font-size: 1.05rem; }
+    p, li { max-inline-size: 45rem; }
+    ul, ol { padding-inline-start: 1.4em; display: grid; gap: 0.45em; }
+    a { color: var(--accent); text-underline-offset: 0.2em; overflow-wrap: anywhere; }
+    a:focus-visible, [tabindex]:focus-visible { outline: 2px solid var(--accent); outline-offset: 4px; }
+    code { font: 0.88em/1.45 var(--code); overflow-wrap: anywhere; }
+    :not(pre) > code { padding: 0.08em 0.24em; background: var(--wash); }
+    pre {
+      margin: 0;
+      padding: 0.9rem 1rem;
+      overflow-x: auto;
+      background: var(--surface);
+      border: 1px solid var(--rule);
+      color: var(--ink);
+      font: 0.84rem/1.6 var(--code);
+    }
+    .mast, .brand, .sample-head, .meta { display: flex; flex-wrap: wrap; align-items: center; gap: 0.55rem 0.9rem; }
+    .mast { justify-content: space-between; padding-block-end: 0.8rem; border-bottom: 1px solid var(--rule); }
+    .brand { font-weight: 760; }
+    .brand svg { width: 1.75rem; height: 1.75rem; }
+    .label { color: var(--quiet); font-size: 0.78rem; font-weight: 700; letter-spacing: 0.075em; }
+    .hero { display: grid; grid-template-columns: minmax(0, 1.85fr) minmax(0, 1fr); align-items: center; gap: 1.5rem clamp(1.5rem, 5vw, 4.5rem); }
+    .intro, .stack { display: grid; gap: 0.85rem; }
+    .intro p { max-inline-size: 36rem; font-size: 1.06rem; }
+    .meta { font-size: 0.85rem; color: var(--quiet); }
+    .meta span { border: 1px solid var(--rule); padding: 0.14rem 0.5rem; }
+    .sample { display: grid; gap: 0.45rem; min-width: 0; }
+    .sample-card { display: grid; gap: 0.65rem; padding: 0.85rem; border: 1px solid var(--rule); border-radius: 0.8rem; background: var(--surface); }
+    .sample-head { justify-content: space-between; font-weight: 750; font-size: 0.88rem; }
+    .sample-zone { display: grid; gap: 0.25rem; place-content: center; min-height: 5.3rem; padding: 0.65rem; text-align: center; border: 1px dashed var(--accent); border-radius: 0.55rem; background: var(--wash); }
+    .sample-zone strong { color: var(--accent); }
+    .sample-card small, .sample figcaption { color: var(--quiet); font-size: 0.78rem; }
+    .spec { display: grid; grid-template-columns: 10.5rem minmax(0, 1fr); gap: 1.3rem clamp(1.5rem, 5vw, 4.2rem); align-items: start; }
+    .contents { display: grid; gap: 0.6rem; padding-block: 0.6rem; border-top: 1px solid var(--rule); }
+    .contents ul { padding: 0; list-style: none; gap: 0.35rem; font-size: 0.86rem; }
+    .contents a { text-decoration: none; }
+    .contents a:hover { text-decoration: underline; }
+    main { display: grid; gap: 2.1rem; min-width: 0; }
+    section { display: grid; gap: 0.85rem; padding-block-start: 1.15rem; border-top: 1px solid var(--rule); scroll-margin-top: 1rem; }
+    dl { display: grid; grid-template-columns: minmax(6.5rem, 0.25fr) minmax(0, 1fr); gap: 0.45rem 1rem; }
+    dt { font-weight: 760; }
+    dd { margin: 0; }
+    .note { background: var(--wash); padding: 0.7rem 0.9rem; }
+    .warning { background: var(--callout); padding: 0.7rem 0.9rem; }
+    .warning strong { color: var(--attention); }
+    .table-scroll { overflow-x: auto; max-width: 100%; }
+    table { width: 100%; border-collapse: collapse; background: var(--surface); font-variant-numeric: tabular-nums; }
+    caption { text-align: left; color: var(--quiet); font-size: 0.82rem; padding-block-end: 0.4rem; }
+    th, td { padding: 0.55rem 0.75rem; text-align: left; vertical-align: top; border-bottom: 1px solid var(--rule); }
+    thead { background: var(--wash); }
+    th[scope="row"] { width: 9.8rem; }
+    .matrix { min-width: 35rem; }
+    .refs { font-size: 0.88rem; }
+    footer { display: flex; justify-content: space-between; flex-wrap: wrap; gap: 0.55rem 1rem; padding-block-start: 0.8rem; border-top: 1px solid var(--rule); color: var(--quiet); font-size: 0.83rem; }
+    @media (max-width: 52rem) {
+      .spec { grid-template-columns: 1fr; }
+      .contents ul { display: flex; flex-wrap: wrap; gap: 0.35rem 0.9rem; }
+    }
+    @media (max-width: 36rem) {
+      .hero { grid-template-columns: 1fr; }
+      .sample { max-width: 24rem; }
+      dl { grid-template-columns: 1fr; gap: 0.2rem; }
+      dd + dt { padding-block-start: 0.5rem; }
+      th[scope="row"] { width: auto; }
+    }
+  </style>
+</head>
+<body>
+  <div class="shell" id="top">
+    <header class="mast">
+      <div class="brand">
+        <svg viewBox="0 0 128 128" aria-hidden="true" focusable="false">
+          <rect width="128" height="128" rx="28" fill="#0f766e"></rect>
+          <g fill="none" stroke="#f4faf8" stroke-width="7" stroke-linecap="round" stroke-linejoin="round">
+            <path d="M46 88V47M46 74H66C82 74 88 62 88 47"></path><circle cx="46" cy="96" r="9"></circle><circle cx="46" cy="36" r="9"></circle>
+          </g>
+          <path d="M84 47C72 47 65 40 65 28C77 28 84 35 84 47ZM91 39C91 27 98 20 110 20C110 32 103 39 91 39Z" fill="#f4faf8"></path>
+        </svg>
+        知枝 <span class="label">产品与工程方案</span>
+      </div>
+      <span class="label">V1 · 2026-12-02 · 待实现与验收</span>
+    </header>
+
+    <div class="hero">
+      <div class="intro">
+        <h1>知枝桌面采集器</h1>
+        <p><strong>日常资料拖进悬浮卡片，Git 复盘在同一个应用完成。</strong> Windows 和 macOS 各提供一个安装包。用户不再安装 TypeScript 采集器、Node 或 pnpm。</p>
+        <div class="meta"><span>Rust + Tauri 2</span><span>拖放只在本机</span><span>复用本机 Git</span></div>
+      </div>
+      <figure class="sample">
+        <div class="sample-card">
+          <div class="sample-head"><span>知枝采集</span><small>置顶 · 本机</small></div>
+          <div class="sample-zone"><strong>拖文字或文本文件到这里</strong><small>选中文字 · .txt · .md</small></div>
+          <small>已收集「发布笔记.md」 · 打开收件箱</small>
+        </div>
+        <figcaption>悬浮卡片交互示意，文件名为示例。</figcaption>
+      </figure>
+    </div>
+
+    <div class="spec">
+      <nav class="contents" aria-label="方案目录">
+        <span class="label">目录</span>
+        <ul>
+          <li><a href="#scope">首版交付</a></li>
+          <li><a href="#interaction">窗口与设置</a></li>
+          <li><a href="#drop">拖放与本机收件箱</a></li>
+          <li><a href="#git">Git 采集与迁移</a></li>
+          <li><a href="#server">服务端接入</a></li>
+          <li><a href="#architecture">代码与权限边界</a></li>
+          <li><a href="#release">打包与发布</a></li>
+          <li><a href="#acceptance">实施与验收</a></li>
+          <li><a href="#references">依据</a></li>
+        </ul>
+      </nav>
+
+      <main>
+        <section id="scope">
+          <h2>首版交付</h2>
+          <dl>
+            <dt>一套桌面应用</dt><dd>悬浮卡片、收件箱、Git 采集和设置共用一个进程与安装包。悬浮卡片是日常主入口，可随时隐藏或关闭。</dd>
+            <dt>日常资料</dt><dd>拖文字或文件即收集，不弹确认框。支持手动粘贴、预览、编辑、删除和导出；断网、无账号也能用。</dd>
+            <dt>Git 复盘</dt><dd>用 Rust 读取并预览指定提交范围；连上知枝后，经用户核对和确认才发送。服务端生成草稿，用户仍在知枝网页审阅和正式存卡。</dd>
+            <dt>交付边界</dt><dd>V1 文本和文件只进本机收件箱，可复制或导出。V1 不做文本直传、自动同步、自动存卡、网页抓取、PDF、OCR 或开机自启。知枝服务端独立部署，不随桌面包安装。</dd>
+          </dl>
+        </section>
+
+        <section id="interaction">
+          <h2>窗口与设置</h2>
+          <p>首次打开主窗口，在收件箱提供「开启悬浮卡片」入口。开启后记住选择和位置；不要求先在知枝登录或填写 PAT。</p>
+          <div class="table-scroll" tabindex="0" role="region" aria-label="窗口与操作">
+            <table>
+              <thead><tr><th scope="col">入口</th><th scope="col">操作与状态</th></tr></thead>
+              <tbody>
+                <tr><th scope="row">悬浮卡片</th><td>独立置顶小窗，有移动手柄、收集区、最近结果和「打开收件箱」。拖入时高亮、写入后才显示「已收集」。悬停或经过卡片不读取数据；不抢占正常输入焦点。</td></tr>
+                <tr><th scope="row">托盘 / 菜单栏</th><td>Windows 托盘、macOS 菜单栏提供「显示／隐藏悬浮卡片」「打开主窗口」「退出」。关闭窗口只隐藏对应窗口；关闭设置开关才取消下次启动显示浮窗。再次双击应用唤出主窗口；选择退出才停止运行。</td></tr>
+                <tr><th scope="row">主窗口</th><td>「收件箱」按时间显示本机资料，可粘贴、选择文件、查看或编辑正文；「Git 采集」选择仓库、起止提交并生成预览；「设置」管理下面的选项。</td></tr>
+                <tr><th scope="row">设置</th><td>保存悬浮卡片开关和位置、知枝 API 地址、网页地址（默认同源，分开部署可覆写）、Git 路径（可选）和默认项目别名。Git 检查在用户进入 Git 页或点击检查时运行。服务检查由用户点击，走不带令牌的 <code>GET /api/v1/health</code>，只确认服务可达。若保存的位置对应的显示器不可用，则移回可见屏幕。</td></tr>
+              </tbody>
+            </table>
+          </div>
+          <p class="note">置顶针对普通桌面窗口，不承诺覆盖系统安全界面或独占全屏。悬浮卡片关闭时，主窗口仍能用键盘和文件选择完成全部采集。</p>
+        </section>
+
+        <section id="drop">
+          <h2>拖放与本机收件箱</h2>
+          <ol>
+            <li><strong>接受明确拖入的资料。</strong> 有文件时只处理文件，不再把同一次拖放中的文件路径或文本重复收集。无文件时只取 <code>text/plain</code>。如果只有富文本或链接格式，提示粘贴纯文本；若已经有纯文本 URL，也只当文字保存，不访问链接。不监听剪贴板，只在用户发起粘贴时接收文字。</li>
+            <li><strong>按条校验。</strong> 文件扩展名限 <code>.txt</code> / <code>.md</code>（忽略大小写），支持 UTF-8 与 UTF-8 BOM。每条原始输入最多 256 KiB，每次最多 8 个文件；不扫描目录、不读压缩包、不静默截断。空白、二进制、编码错误、超限或不可读项给出原因，其他合格项照常收集。</li>
+            <li><strong>保存成功再反馈。</strong> Rust 事务写入用户应用数据目录中的 SQLite。只保存正文、标题或文件 basename、来源类型、时间和本机 ID，不保存文件绝对路径或原文件副本。读的是拖放当时的内容，原文件之后移走也不影响该条记录。</li>
+            <li><strong>资料留在收件箱。</strong> 支持关闭应用后恢复，按条删除或导出。正文的累计预算建议首版设为 100 MiB，满后提示清理，不覆盖旧资料；这不是数据库文件体积上限。本机内容默认未做应用层加密，不建议收集凭据；删除不会清除系统备份或已导出的文件。</li>
+          </ol>
+          <h3>先在两端实测同一个窗口</h3>
+          <p>首选在悬浮窗将 <code>dragDropEnabled</code> 设为 <code>false</code>，用 WebView 的 HTML5 drop 一并接收 <code>File</code> 和 <code>text/plain</code>，通过受限 IPC 将有界内容交给 Rust。Windows 上 Tauri 的内置拖放处理会取代 WebView2 的处理器，不能假定同时监听两路就能收到外部选区；macOS 的 WKWebView 也需要真机验收。</p>
+          <p>如果任一平台没有同时通过两路拖放，就只在该平台验证原生接收适配层：Windows OLE 接收文件列表与 Unicode 文本，macOS 用拖放 pasteboard 接收文件 URL 与纯文本。统一交给同一 Rust 校验和收件箱模块；单次拖入只走一条接收路径。原生路径入口只打开用户明确拖入的本机普通文件，不跟随符号链接、不展开目录；WebView 入口只接收系统交给页面的 <code>File</code> 对象，不从文字解析路径，也不主动发网络请求。没有提供可拖选区的第三方应用用粘贴兜底。</p>
+        </section>
+
+        <section id="git">
+          <h2>Git 采集与迁移</h2>
+          <ol>
+            <li><strong>选择。</strong> 从目录选择器打开本机仓库；显示最近提交，默认对比 <code>HEAD~1</code> 和 <code>HEAD</code>（有父提交时）。支持修改起止提交和项目别名。只接受可明确解析的已提交对象，锁定两枚完整 SHA，起点必须是终点祖先。支持工作树与裸仓库；拒绝无法保证完整性的浅历史或缺失对象。</li>
+            <li><strong>计算。</strong> Rust 用固定操作、独立参数和受控环境调用本机 Git，先识别两端之间变更的普通文件，再算端点净 Diff。提交说明来自 <code>from..to</code>，不采起点说明、未提交内容，也不拼接每次提交的补丁。没有可采变更时说明原因；越过预算时提示缩小范围。</li>
+            <li><strong>过滤。</strong> 对齐现有 TS 的文件名规则、两端二进制属性和完整 blob 检查；排除锁文件、构建产物、依赖目录、符号链接、子模块、二进制和常见敏感文件。不运行外部 Diff、textconv 或仓库脚本，不拉取缺失对象。项目名片只取终点树的顶层名称、README 标题和 <code>package.json</code> 依赖名；不额外采集远端地址、本机路径、README 正文或依赖版本。</li>
+            <li><strong>预览。</strong> 展示项目别名、完整 SHA、提交说明、项目名片、实际 Diff 和发送字节数。Rust 保留这次预览的有界快照，仅驻内存；用户改变仓库、提交范围或别名时须重新预览。确认发送的是看过的快照，不会临时重新读取仓库。过滤不能保证脱敏，提交说明和 Diff 中仍可能含有私有路径、地址或凭据。</li>
+          </ol>
+          <h3>保留什么，替换什么</h3>
+          <div class="table-scroll" tabindex="0" role="region" aria-label="TypeScript 迁移分工">
+            <table>
+              <thead><tr><th scope="col">现有 TypeScript</th><th scope="col">新的职责</th></tr></thead>
+              <tbody>
+                <tr><th scope="row">本机 Git CLI</th><td>过滤、Diff、提交范围和名片算法移植到 Rust。原代码与合成仓库测试用作行为对照；开发期保留，不随产品分发、不作为运行时兜底。双端达到等价后再单独清理旧 CLI。</td></tr>
+                <tr><th scope="row">共享契约与服务端</th><td>以 <code>packages/shared/contracts/src/git-collector.ts</code> 为协议真源。Rust 用版本化 DTO 和跨语言契约测试兼容现有 JSON；保留 Hono、PAT、摘要 Pipeline 和数据库。迭代契约先过两端测试。</td></tr>
+                <tr><th scope="row">知枝网页</th><td>保留 JWT 登录、PAT 管理、草稿预览和正式存卡。桌面前端可复用品牌样式及零 DOM 的公共逻辑，不把整站或 Node 进程装进桌面应用。</td></tr>
+              </tbody>
+            </table>
+          </div>
+          <p class="note"><strong>只装一个采集器仍不等于免装 Git。</strong> V1 使用本机可用且通过能力检查的 Git，建议 2.45 或更新版本（需支持 <code>--attr-source</code>）。优先使用用户明确配置或从可信安装目录解析出的绝对路径，不在仓库里搜程序，也不假设 Finder 启动的应用会继承终端的 PATH。缺少 Git 或能力不满足时，提示安装或选用兼容版本；不自动安装。拖放和收件箱照常使用。</p>
+        </section>
+
+        <section id="server">
+          <h2>服务端接入</h2>
+          <h3>用户确认后，桌面端才发送 Git 资料</h3>
+          <dl>
+            <dt>身份</dt><dd>在知枝网页领取仅限 <code>git:ingest</code> 的 PAT，再贴到桌面设置。PAT 是知枝令牌，不是 GitHub 或模型密钥。首版只在本次运行的 Rust 状态中使用，修改 API 目标或退出时清除。令牌只在 <code>Authorization: Bearer …</code> 中发送；网页签发、撤销和 Wiki 读写仍用 JWT。</dd>
+            <dt>请求</dt><dd><code>POST /api/v1/ingest/git-summary</code> 接收 <code>repoLabel</code>、<code>commitRange</code>、<code>commitMessages</code>、<code>filteredDiff</code>、<code>projectBrief</code>。范围是两个完整的 40 或 64 位小写 SHA，以 <code>..</code> 相连。不另传本机路径、远端地址或租户 ID；服务端从令牌确定账号。</dd>
+            <dt>上限</dt><dd>别名 120、最多 60 条提交说明、每条 300、Diff 96,000、名片 4,000；字段长度按 JS 的 UTF-16 码元核对。整个实际 UTF-8 JSON 请求最多 256 KiB。超限拒绝发送，不把 Diff 悄悄截断。</dd>
+            <dt>成功</dt><dd><code>201 { sourceId }</code> 表示已生成来源草稿，非正式知识卡。桌面显示「已生成草稿」并提供「到知枝查看」。首版可打开配置好的网页 <code>/sources</code> 并显示来源 ID；精确定位可为网页补 <code>?sourceId=…</code> 支持，继续由网页登录校验。</dd>
+            <dt>失败或中断</dt><dd>过期或撤销时提示在知枝重签；超限提示缩小范围；模型不可用提示检查服务配置。请求内的 Git 摘要限时 60 秒，客户端总超时略长并可取消等待。超时不等于未保存，先提示到来源页核对，不自动重试，也不承诺现有接口幂等。</dd>
+          </dl>
+          <p class="warning"><strong>确认页要直说资料去向。</strong> 显示完整目标和实际发送内容；远程服务须 HTTPS，不把令牌跟随重定向发送。只有明确配置的回环开发地址可用 HTTP。知枝不把 Git 原始请求写入持久化队列、对象存储或应用日志，但云端解析模型会接收材料，其留存政策另算。代理和监控也不得采样请求体或认证头。</p>
+          <h3>文本直传留给下一阶段</h3>
+          <p>首版不让悬浮窗直接触发服务端解析。以后如接文本上传，单独做用户确认、受限的 <code>text:ingest</code> 令牌和文本来源入口，接 <code>local_file</code> 插件并产出经校验的标准 Markdown。现有通用采集会把输入放入持久化任务，不能把它当作一个已接好的、原文不落盘的文本入口，也不应扩大 Git 令牌权限。</p>
+        </section>
+
+        <section id="architecture">
+          <h2>代码与权限边界</h2>
+          <pre tabindex="0" aria-label="建议的桌面代码目录"><code>apps/collector-desktop/        # 一个桌面发布单元
+  src/                        # React + TypeScript：卡片、收件箱、Git、设置
+  src-tauri/
+    capabilities/             # 浮窗、主窗分别授权
+    src/capture/              # 拖放与显式导入校验
+    src/inbox/                # SQLite、本机文档与设置
+    src/git/                  # 只读 Git 适配器、过滤、契约与快照
+    src/server/               # 发送前确认、HTTP 客户端与会话 PAT
+  tests/                      # 合成仓库、契约样例与桌面回归</code></pre>
+          <ul>
+            <li><strong>Rust 承担信任边界。</strong> 浮窗只能提交显式拖入的有界数据、查看结果、打开主窗；主窗可管理收件箱、选择仓库和发起上传。Tauri 按窗口标签显式限制自定义命令；不向 WebView 暴露任意文件读取、通用 shell 或任意 HTTP。仅加载内嵌前端，Markdown 首版按纯文本展示，不加载外部资源。</li>
+            <li><strong>后台任务有上限。</strong> 导入和 Git 读取不阻塞界面；限制子进程时间、输出和并发，取消任务要停止子进程。清理继承的 Git 目录覆盖、认证、跟踪与 helper 环境；拒绝网络传输、外部 diff、隐式 fetch。错误不输出启动参数、原始文件内容、Diff 或令牌。</li>
+            <li><strong>清楚区分持久与临时数据。</strong> SQLite 保存本机收件箱和普通设置，不保存 Git 原始快照、PAT 或服务端 JWT。文本数据不进入 Git 接口。切换服务目标时需重新确认并重新绑定令牌，不做后台重发。无 HTTP 本地设置服务器、无自动上传或遥测。</li>
+          </ul>
+        </section>
+
+        <section id="release">
+          <h2>打包与发布</h2>
+          <div class="table-scroll" tabindex="0" role="region" aria-label="平台发布矩阵">
+            <table class="matrix">
+              <caption>建议的首发验证基线；未验证的版本和架构不列为已支持。</caption>
+              <thead><tr><th scope="col">平台</th><th scope="col">交付物</th><th scope="col">发布条件</th></tr></thead>
+              <tbody>
+                <tr><th scope="row">Windows 11 x64</th><td>一个 NSIS 安装包 <code>-setup.exe</code></td><td>Windows runner 原生构建；使用 WebView2。运行时缺失可由安装器引导下载，断网安装时需预先有 WebView2 或另提供离线安装包。正式分发为应用与安装器签名。</td></tr>
+                <tr><th scope="row">macOS 14+<br>Apple Silicon / Intel</th><td>一个 Universal <code>.dmg</code>，内含一个 <code>.app</code></td><td>macOS runner 安装两个 Rust target，以 <code>universal-apple-darwin</code> 构建；使用系统 WKWebView。正式分发完成 Developer ID 签名、公证及 Gatekeeper 验证。</td></tr>
+              </tbody>
+            </table>
+          </div>
+          <p>单独建桌面 CI / Release 矩阵，不把两个平台的任务塞进现有 Web/容器 CD。锁定 Rust、Cargo 依赖与前端依赖；构建机需要 Node/pnpm、Rust 和系统 SDK，用户不需要。记录可执行文件、安装包、装后目录三类实测体积；10 MB 是轻量目标，不作为未实测的承诺。V1 先用签名安装包手动升级，验证升级保留收件箱和设置。</p>
+          <p>若后续要求<strong>没有系统 Git 也能采集</strong>，优先评估随同一个安装包提供经过验证的 Git 运行时，例如 Windows MinGit、macOS 固定版本的原生 Git 构建。除可执行文件外须验证运行时依赖、重分发许可、签名、更新与体积；不退回分发 TS CLI。改用内嵌 Git 库前，另验证 SHA-256、worktree、属性和 Diff 的行为等价。</p>
+        </section>
+
+        <section id="acceptance">
+          <h2>实施与验收</h2>
+          <ol>
+            <li><strong>先证实拖放。</strong> 用最小 Tauri 窗验证两端文件与跨应用选区，记录确切 OS / WebView / 来源应用版本。有一端不过，先完成该平台适配；不把能粘贴当成拖文字已通过。</li>
+            <li><strong>完成本机工作流。</strong> 实现窗体生命周期、托盘、设置、持久化收件箱、导出与错误反馈。先用合成文本验证，不依赖知枝或 Git。</li>
+            <li><strong>移植 Git。</strong> 用同一合成仓库跑 TS 与 Rust，对照提交范围、过滤集合、净 Diff 和 JSON 契约。Rust 路径确实独立后再做无 Node/pnpm 的安装验证。</li>
+            <li><strong>接通知枝。</strong> 先以模拟 API、合成仓库和测试令牌验证地址绑定、取消、状态及权限；实际发送和真实模型联调只在目标、数据和权限条件明确后执行。以生成草稿、回网页人工保存验证完整闭环。</li>
+            <li><strong>双平台一起发版。</strong> 各自原生打包、签名，在干净环境和真实交互桌面试装。macOS 两种架构分别过验收；任一平台核心场景缺失，不称 V1 跨平台交付完成。</li>
+          </ol>
+          <div class="table-scroll" tabindex="0" role="region" aria-label="发版验收清单">
+            <table class="matrix">
+              <caption>发版必须验证的代表场景，当前均不是验收结果。</caption>
+              <thead><tr><th scope="col">验收项</th><th scope="col">通过标准</th></tr></thead>
+              <tbody>
+                <tr><th scope="row">双路拖放</th><td>同一悬浮窗接收资源管理器 / Finder 的 .txt 和 .md，也接收至少一个浏览器和一个能拖出纯文本的编辑器里的选区。中英文、emoji 和换行保留；混合、无效和超限项目不误收，拖放不发网络请求。</td></tr>
+                <tr><th scope="row">窗口与收件箱</th><td>默认关闭浮窗，设置开启后置顶；托盘能恢复，重复启动不多开，多屏位置可恢复。重启有数据，删除和满额行为正确，离线粘贴可用。</td></tr>
+                <tr><th scope="row">Git 等价</th><td>SHA-1 / SHA-256、worktree、浅历史、缺失对象、非祖先、二进制属性、路径碰撞和长度边界有测试。构造未提交改动和排除项，确认不进预览；采集不写仓库、不运行外部 helper、不 fetch。</td></tr>
+                <tr><th scope="row">明确出网</th><td>默认浏览、拖放和 Git 预览无网络请求。确认页锁定目标和快照，错误令牌与跨账号请求隔离；超限、重定向、超时和模型失败不泄露原料。成功仅生成来源草稿，网页点击保存才写 Wiki。</td></tr>
+                <tr><th scope="row">独立安装</th><td>Win 和 Mac 各装一个桌面包，不装 Node、pnpm、Rust 或 TS CLI。没装 Git 时收件箱完整可用；有兼容 Git 时同一应用可完成 Git 采集。卸载政策、升级数据保留和签名均验证。</td></tr>
+              </tbody>
+            </table>
+          </div>
+        </section>
+
+        <section id="references" class="refs">
+          <h2>依据</h2>
+          <ul>
+            <li>仓库：<a href="../../.agents/notes/implemented/feature/2026-12-01-git-collector-preview-and-ingest.md">现有 Git 接收与预览记录</a>、<a href="../../packages/shared/contracts/src/git-collector.ts">共享 Git 契约</a>、<a href="../../apps/git-collector/tests/collector.spec.ts">TS 行为对照测试</a>。截至撰写，这些 Git 改动在工作区，桌面端和上传尚未实现。</li>
+            <li>Tauri：<a href="https://v2.tauri.app/reference/config/#windowconfig">窗口拖放配置</a>、<a href="https://v2.tauri.app/security/capabilities/">窗口权限</a>、<a href="https://v2.tauri.app/distribute/windows-installer/">Windows 安装</a>、<a href="https://v2.tauri.app/reference/cli/">Universal 构建</a>、<a href="https://v2.tauri.app/distribute/sign/macos/">macOS 签名和公证</a>。这些是实现依据，不是本项目的兼容性证明。</li>
+          </ul>
+        </section>
+      </main>
+    </div>
+    <footer><span>知枝桌面采集器 · V1 评审稿</span><a href="#top">返回顶部</a></footer>
+  </div>
+</body>
+</html>

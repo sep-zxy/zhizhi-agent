@@ -65,15 +65,3 @@ export const StandardMarkdownDocumentSchema = z.object({
   candidateTopics: z.array(z.string().min(1)).default([]),
 })
 export type StandardMarkdownDocument = z.infer<typeof StandardMarkdownDocumentSchema>
-
-/**
- * ADR-04 Git 跨端采集器推数契约（严禁携带大段原始代码，仅保留架构级抽象总结）。
- */
-export const GitSummaryIngestPayloadSchema = z.object({
-  repoLabel: z.string().min(1).max(120),
-  commitRange: z.string().min(1).max(120),
-  rawCommitMessages: z.array(z.string()).min(1).max(200),
-  archSummaryMarkdown: z.string().min(20),
-  candidateTopics: z.array(z.string()).default([]),
-})
-export type GitSummaryIngestPayload = z.infer<typeof GitSummaryIngestPayloadSchema>

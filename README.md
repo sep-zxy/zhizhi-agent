@@ -75,12 +75,12 @@
 - **已完成基座**：
   - 全栈 TypeScript pnpm Monorepo（`@zhizhi/brand`、`errors`、`contracts`、`db`、`storage`、`jobs`、`plugin-sdk`、`agent-runtime`、`client-core`、`apps/server`、`apps/web`）。
   - **Pi Agent 核心层**：接入 `@earendil-works/pi-agent-core` 与 `@earendil-works/pi-ai`，支持 DeepSeek、OpenAI 及 OpenAI 兼容接口；无密钥时自动通过官方 `fauxProvider` 跑通完整工具循环与 `beforeToolCall` 拦截。
-  - **存储与异步队列底座**：Drizzle ORM 18 张多租户表（PGlite 零 Docker 本地 / PostgreSQL 生产双驱动）、LocalFs / S3 存储抽象、基于 `async_jobs` 表的持久化队列。
+  - **存储与异步队列底座**：Drizzle ORM 多租户表（PGlite 零 Docker 本地 / PostgreSQL 生产双驱动）、LocalFs / S3 存储抽象、基于 `async_jobs` 表的持久化队列。
   - **多租户服务端与 6 页前端骨架**：Hono 鉴权与双通道 SSE `/api/v1/chat/turn`、按情境页画布记忆 `/api/v1/canvas-state`、React 19 + Tailwind v4 + PWA 骨架。
 - **并行推进中的 4 条业务线**（接口边界见 [docs/architecture.md](docs/architecture.md)）：
   1. **A 线（底座与 Wiki）**：知识卡与主题页 CRUD、预览保存与历史版本回退、中文全文检索。
   2. **B 线（插槽与中间层）**：网页/视频截帧与本地文件插件、AI 解析子循环 Worker、外部 Python MCP 插件模板。
-  3. **C 线（Git 与地图）**：Win/Mac 跨端 Git 采集器、知识地图关系图谱与掌握状态着色。
+  3. **C 线（Git 与地图）**：Git 已有离线预览与独立接收接口；Win/Mac 桌面与上传接线、知识地图图谱与掌握状态着色待补。
   4. **D 线（Agent 与知返）**：真实检索与联网工具接线、入库异步 2 题与改卡判重 Worker、独立错题页（归档/删除）与地图驱动雷达。
 
 ## 快速开始与开发
@@ -113,6 +113,20 @@ docker compose -f deploy/docker-compose.yml up -d
 
 仓库已内置 GitHub Actions：`.github/workflows/ci.yml` 在每次 Push / PR 执行全套校验与构建；`.github/workflows/cd.yml` 在推送 `v*` 标签或手动触发时构建发布包并推送容器镜像至 GHCR。
 
+### Git 采集预览
+
+使用支持 `--attr-source` 的 Git（建议 2.45 或更新版本），从知枝仓库根目录运行（`--repo` 填要采集的仓库路径）：
+
+```sh
+pnpm --silent --filter @zhizhi/git-collector run collect --repo /path/to/project --from HEAD~1 --to HEAD --label my-project
+```
+
+CLI 只读取已提交内容，输出过滤后的 JSON 供核对，不联网、不读取令牌，也不改动仓库。过滤文件名不能识别所有硬编码凭据；请在共享预览前检查 Diff、提交说明和项目摘要。
+
+在「知识来源」工作台可以管理仅限 Git 采集的 PAT，并对已生成的 Git 草稿编辑、确认存卡。此版本的 CLI 不含上传功能。
+
+服务端的 Git 接收接口独立于持久化任务队列，需要配置真实的解析子循环模型（例如通过服务端的 `DEEPSEEK_API_KEY`）。使用云模型时，接口接收的素材会发送给该模型服务，即使知枝自身不保存原始请求。共享部署必须使用 HTTPS 和独立的 `ZHIZHI_JWT_SECRET`，且不能在代理或观测系统记录采集请求体或认证头。
+
 ## 目录结构
 
 ```text
@@ -130,6 +144,7 @@ zhizhi-agent/
 │   ├── agent/runtime/          # Pi Agent 主循环、开关工具裁剪与独立子循环
 │   └── client/core/            # 零 DOM 状态机与 SSE 解析（兼容未来移动端）
 ├── apps/
+│   ├── git-collector/          # Git 提交差异的离线采集预览
 │   ├── server/                 # Hono 服务端与多租户鉴权中间件
 │   └── web/                    # React 19 + Vite + Tailwind（6 个预设情境页 + PWA）
 ├── scripts/                    # 5 条静态门禁脚本（pnpm run check）

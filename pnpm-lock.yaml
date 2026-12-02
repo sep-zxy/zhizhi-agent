@@ -48,6 +48,15 @@ importers:
         specifier: ^4.6.7
         version: 4.6.7
 
+  apps/git-collector:
+    dependencies:
+      '@zhizhi/contracts':
+        specifier: workspace:*
+        version: link:../../packages/shared/contracts
+      '@zhizhi/errors':
+        specifier: workspace:*
+        version: link:../../packages/shared/errors
+
   apps/server:
     dependencies:
       '@hono/node-server':
@@ -192,6 +201,9 @@ importers:
 
   packages/client/core:
     dependencies:
+      '@zhizhi/brand':
+        specifier: workspace:*
+        version: link:../../shared/brand
       '@zhizhi/contracts':
         specifier: workspace:*
         version: link:../../shared/contracts

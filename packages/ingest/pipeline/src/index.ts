@@ -8,6 +8,7 @@ import { FfmpegKeyframeExtractor, formatTimestampLabel, type KeyframeExtractor }
 import {
   SourceDispositionSchema,
   SourceTypeSchema,
+  type GitSummaryIngestPayload,
   type SourceDisposition,
   type StandardAssetRef,
   type StandardMarkdownDocument,
@@ -24,9 +25,12 @@ import {
   type SourcePluginRegistry,
 } from '@zhizhi/plugin-sdk'
 import type { StorageProvider } from '@zhizhi/storage'
+import { buildGitSummaryPrompts, formatGitSummaryDraft } from './git-summary.ts'
+
+const GIT_COLLECTOR_PLUGIN_ID = mintPluginId('git-collector-v1')
 
 const JobIngestInputSchema = z.object({
-  sourceType: SourceTypeSchema,
+  sourceType: SourceTypeSchema.exclude(['git_summary']),
   titleHint: z.string().optional(),
   url: z.url().optional(),
   mimeType: z.string().optional(),
@@ -128,6 +132,41 @@ export class IngestPipelineService {
     this.asr = deps.asr ?? new DisabledAsrProvider()
     this.keyframes = deps.keyframes ?? new FfmpegKeyframeExtractor()
     this.subLoopRunner = deps.subLoopRunner ?? runPiSubLoopTask
+  }
+
+  /** Git input is request-scoped. Only the validated draft and provenance are persisted. */
+  async runGitSummary(tenant: TenantContext, payload: GitSummaryIngestPayload, signal: AbortSignal): Promise<SourceId> {
+    signal.throwIfAborted()
+    const modelRoute = await this.resolveSubLoopModelRoute(tenant)
+    const result = await this.subLoopRunner({
+      ...buildGitSummaryPrompts(payload),
+      ...(modelRoute !== undefined ? { modelRoute } : {}),
+      maxTokens: Math.min(modelRoute?.maxTokens ?? 2_048, 2_048),
+      requireLiveProvider: true,
+      signal,
+    })
+    signal.throwIfAborted()
+    if (result.isFaux) {
+      throw new ZhizhiError({ code: 'PLUGIN_UNAVAILABLE', message: 'A live sub-loop model must be configured' })
+    }
+
+    const { title, bodyMarkdown } = formatGitSummaryDraft(result.text, payload)
+    const document = buildAndValidateStandardMarkdown({
+      tenant,
+      pluginId: GIT_COLLECTOR_PLUGIN_ID,
+      sourceType: 'git_summary',
+      bundle: {
+        title,
+        originKind: 'git_commit_group',
+        originLabel: payload.repoLabel,
+        anchors: [`commit:${payload.commitRange}`],
+        rawBody: '',
+      },
+      bodyMarkdown,
+      subLoopModel: result.modelId,
+      tokensUsed: result.tokensUsed,
+    })
+    return this.saveSource(tenant, document, 'wiki_card', signal)
   }
 
   async run(params: RunIngestPipelineParams): Promise<IngestPipelineResult> {
@@ -334,8 +373,12 @@ export class IngestPipelineService {
     signal: AbortSignal | undefined,
   ): Promise<SourceId> {
     const { frontmatter, bodyMarkdown } = document
+    const { originRef } = frontmatter
+    const origin = frontmatter.sourceType === 'git_summary'
+      ? [originRef.kind, originRef.label, ...originRef.anchors]
+      : originRef.url || frontmatter.title
     const contentHash = createHash('sha256')
-      .update(JSON.stringify([frontmatter.pluginId, frontmatter.originRef.url || frontmatter.title, bodyMarkdown]))
+      .update(JSON.stringify([frontmatter.pluginId, origin, bodyMarkdown]))
       .digest('hex')
 
     return withTenant(this.deps.dbHandle, tenant, async db => db.transaction(async (tx: SourceTransaction) => {

@@ -1,0 +1,101 @@
+import { createHash, randomBytes } from 'node:crypto'
+import { and, desc, eq, gt, isNull, sql } from 'drizzle-orm'
+import { asBrand, mintPatId, type PatId, type UserId } from '@zhizhi/brand'
+import {
+  GIT_COLLECTOR_PAT_SCOPE,
+  GitCollectorPatTokenSchema,
+  type CreateGitCollectorPatInput,
+  type GitCollectorPatSummary,
+  type TenantContext,
+} from '@zhizhi/contracts'
+import { gitCollectorPats, withTenant, type DatabaseHandle } from '@zhizhi/db'
+import { ZhizhiError } from '@zhizhi/errors'
+
+const PAT_METADATA_COLUMNS = {
+  id: gitCollectorPats.id,
+  name: gitCollectorPats.name,
+  createdAt: gitCollectorPats.createdAt,
+  expiresAt: gitCollectorPats.expiresAt,
+  revokedAt: gitCollectorPats.revokedAt,
+}
+
+function hashToken(token: string): string {
+  return createHash('sha256').update(token).digest('hex')
+}
+
+function toSummary(row: Pick<typeof gitCollectorPats.$inferSelect, keyof typeof PAT_METADATA_COLUMNS>): GitCollectorPatSummary {
+  return {
+    id: asBrand<PatId>(row.id),
+    name: row.name,
+    scope: GIT_COLLECTOR_PAT_SCOPE,
+    createdAt: row.createdAt.toISOString(),
+    expiresAt: row.expiresAt.toISOString(),
+    revokedAt: row.revokedAt?.toISOString() ?? null,
+  }
+}
+
+export async function createGitCollectorPat(
+  dbHandle: DatabaseHandle,
+  tenant: TenantContext,
+  input: CreateGitCollectorPatInput,
+): Promise<{ pat: GitCollectorPatSummary; token: string }> {
+  const token = `zzpat_${randomBytes(32).toString('base64url')}`
+  const createdAt = new Date()
+  const expiresAt = new Date(createdAt.getTime() + input.expiresInDays * 86_400_000)
+  const id = mintPatId()
+  await withTenant(dbHandle, tenant, async (db) => {
+    await db.insert(gitCollectorPats).values({
+      id,
+      userId: tenant.userId,
+      name: input.name,
+      tokenHash: hashToken(token),
+      scope: GIT_COLLECTOR_PAT_SCOPE,
+      createdAt,
+      expiresAt,
+    })
+  })
+  return { pat: toSummary({ id, name: input.name, createdAt, expiresAt, revokedAt: null }), token }
+}
+
+export function listGitCollectorPats(dbHandle: DatabaseHandle, tenant: TenantContext): Promise<GitCollectorPatSummary[]> {
+  return withTenant(dbHandle, tenant, async (db) => {
+    const rows = await db.select(PAT_METADATA_COLUMNS).from(gitCollectorPats)
+      .where(and(eq(gitCollectorPats.userId, tenant.userId), eq(gitCollectorPats.scope, GIT_COLLECTOR_PAT_SCOPE)))
+      .orderBy(desc(gitCollectorPats.createdAt), desc(gitCollectorPats.id))
+    return rows.map(toSummary)
+  })
+}
+
+export async function revokeGitCollectorPat(dbHandle: DatabaseHandle, tenant: TenantContext, id: PatId): Promise<void> {
+  await withTenant(dbHandle, tenant, async (db) => {
+    const [revoked] = await db.update(gitCollectorPats)
+      .set({ revokedAt: sql`coalesce(${gitCollectorPats.revokedAt}, now())` })
+      .where(and(
+        eq(gitCollectorPats.userId, tenant.userId),
+        eq(gitCollectorPats.id, id),
+        eq(gitCollectorPats.scope, GIT_COLLECTOR_PAT_SCOPE),
+      ))
+      .returning({ id: gitCollectorPats.id })
+    if (!revoked) throw new ZhizhiError({ code: 'NOT_FOUND', message: 'Git collector token not found' })
+  })
+}
+
+export async function authenticateGitCollectorPat(dbHandle: DatabaseHandle, authorization: string | undefined): Promise<TenantContext> {
+  const token = GitCollectorPatTokenSchema.safeParse(authorization?.startsWith('Bearer ') ? authorization.slice(7).trim() : undefined)
+  if (!token.success) throw invalidToken()
+
+  // Authentication is the pre-tenant lookup; the unique hash selects exactly one token owner.
+  const [row] = await dbHandle.db.select({ userId: gitCollectorPats.userId }).from(gitCollectorPats)
+    .where(and(
+      eq(gitCollectorPats.tokenHash, hashToken(token.data)),
+      eq(gitCollectorPats.scope, GIT_COLLECTOR_PAT_SCOPE),
+      isNull(gitCollectorPats.revokedAt),
+      gt(gitCollectorPats.expiresAt, new Date()),
+    )).limit(1)
+  if (!row) throw invalidToken()
+  return { userId: asBrand<UserId>(row.userId), role: 'user' }
+}
+
+function invalidToken(): ZhizhiError {
+  return new ZhizhiError({ code: 'UNAUTHORIZED', message: 'Missing, invalid, expired or revoked Git collector token' })
+}

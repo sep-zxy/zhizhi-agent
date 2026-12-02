@@ -7,7 +7,7 @@
 | 架构层 | 对应包 / 应用 | 核心职责 |
 | :--- | :--- | :--- |
 | **L1 展示与多页情境层** | `apps/web` + `packages/client/core` | 6 个预设情境独立页（问答/搜索/来源/Wiki/地图雷达/独立错题）、页内受控卡片槽 + Pin 钉住、零 DOM 状态与 SSE 客户端 |
-| **L2 接入与多租户鉴权层** | `apps/server` | Hono HTTP + SSE 协议网关、JWT/PAT 鉴权中间件、`TenantContext(userId)` 注入 |
+| **L2 接入与多租户鉴权层** | `apps/server` | Hono HTTP + SSE、JWT 鉴权及 `TenantContext(userId)`；Git 采集入口单独校验仅限 `git:ingest` 的 PAT |
 | **L3-A Agent 主循环层** | `packages/agent/runtime` | 封装 `@earendil-works/pi-agent-core` + `@earendil-works/pi-ai`；按 UI 开关动态裁剪 Tool 白名单；桥接 SSE 与 `canvas_op` |
 | **L3-B 公共能力与插槽解析层** | `packages/capabilities/*` + `packages/ingest/*` | 公共能力（`@zhizhi/cap-mcp-client`、`cap-asr`、`cap-media-frames`）、可拆卸 `SourcePlugin` 注册表（含私有化进程内插件 `plugin-douyin`）、通用 `ingest-pipeline` 与 `StandardMarkdown` 强校验 |
 | **L3 Wiki 业务域** | `packages/domain/wiki`（`@zhizhi/domain-wiki`） | 知识卡、快照与回退、主题树、删除预检、两步合卡、变更日志和出题入队钩子。由 L2 的 16 个受保护 `/api/v1/wiki/*` 路由调用 |
@@ -18,8 +18,8 @@
 
 1. **ADR-01 原生多人隔离**：所有数据表与对象键强绑定 `user_id`，本地单人通过默认单账号复用同一套底座。
 2. **ADR-02 插槽式来源插件**：抖音解析在服务端进程内运行，无需独立容器；保留外部 MCP Server 扩展缝隙，卸载任一插件不阻断主干运行。
-3. **ADR-03 统一 Markdown 中间层 + AI 子循环**：原始输入禁止直入主循环，先经异步子循环转为通过 `StandardMarkdownSchema` 校验的干净文档。
-4. **ADR-04 Git 剥离代码片段**：跨端采集器与子循环仅沉淀架构级抽象 Markdown，脱离原仓库代码快照。
+3. **ADR-03 统一 Markdown 中间层 + AI 子循环**：原始输入禁止直入主循环。解析子循环先将输入转为通过 `StandardMarkdownSchema` 校验的文档；一般采集由异步 Worker 执行，Git 采集走下述请求内处理路径。
+4. **ADR-04 Git 剥离代码片段**：`apps/git-collector` 只读本地提交，输出供核对的过滤预览，不发网络请求。`POST /api/v1/ingest/git-summary` 独立鉴权，在请求内调用子循环；不将输入写入 `async_jobs` 或对象存储，只保存校验后的标准 Markdown 和必要出处。正式存卡仍由用户经 Wiki API 确认。
 5. **ADR-05 统一问答入口 + 动态工具裁剪**：`kb_search` / `web_search` 常驻自主路由；`draft_wiki_card` 与各类 `quiz_generate_*` 工具由 UI 开关在每轮请求前硬裁剪。
 6. **ADR-06 预设情境多页 + 页内有限调整**：按功能分页固定情境骨架，页内卡片槽仅允许白名单预设卡片，支持 Pin 钉住防覆写，记忆表按 `user_id × page_scene` 持久化。
 7. **ADR-07 强绑定 1:N 题库与异步出题接线**：独立 `card_questions` 表允许一张卡关联多道题。显式保存新卡或实际修改正文时，Wiki 服务在事务提交后检查对应处理器，并按规则投递 `card_auto_quiz` 或 `card_diff_quiz`。新卡还受用户的自动出题偏好控制。合卡在同一事务中迁移题目、作答和错题，留存迁移题的出题版本快照后删除旧卡。
