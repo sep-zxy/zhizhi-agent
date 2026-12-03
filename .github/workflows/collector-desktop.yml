@@ -55,12 +55,22 @@ jobs:
           rustup default 1.93.1
           if [[ "$RUNNER_OS" == 'macOS' ]]; then
             rustup target add aarch64-apple-darwin x86_64-apple-darwin
+          fi
+          cargo install tauri-cli --version 2.13.0 --locked
+
+      - name: Select compatible Git for desktop fixtures
+        shell: bash
+        run: |
+          if [[ "$RUNNER_OS" == 'Windows' ]]; then
+            git_binary="$(type -P git.exe)"
+            "$git_binary" --no-lazy-fetch --attr-source=HEAD --version
+            printf 'ZHIZHI_TEST_GIT=%s\n' "$(cygpath -aw "$git_binary")" >> "$GITHUB_ENV"
+          else
             git_binary="$(brew --prefix git)/bin/git"
             "$git_binary" --no-lazy-fetch --attr-source=HEAD --version
             printf 'ZHIZHI_TEST_GIT=%s\n' "$git_binary" >> "$GITHUB_ENV"
             printf '%s\n' "$(dirname "$git_binary")" >> "$GITHUB_PATH"
           fi
-          cargo install tauri-cli --version 2.13.0 --locked
 
       - name: Verify the previous Git client against the shared fixture
         run: pnpm exec vitest run apps/git-collector/tests/collector.spec.ts -t "matches the shared desktop migration fixture"
@@ -81,7 +91,7 @@ jobs:
       - name: Verify both Mac architectures are present
         if: runner.os == 'macOS'
         working-directory: apps/collector-desktop
-        run: lipo -verify_arch arm64 x86_64 target/universal-apple-darwin/release/zhizhi-collector
+        run: lipo target/universal-apple-darwin/release/zhizhi-collector -verify_arch arm64 x86_64
 
       - name: Upload test installer
         uses: actions/upload-artifact@v4
