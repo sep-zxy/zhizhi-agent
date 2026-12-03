@@ -132,12 +132,9 @@
         --zz-font-ui: 'Inter', 'Noto Sans SC', 'Microsoft YaHei', sans-serif;
         --zz-font-mono: 'JetBrains Mono', Consolas, monospace;
 
-        --zz-bg-app-gradient: linear-gradient(
-          168.29deg,
-          #e8ede8 14.29%,
-          #f5f7eb 52.14%,
-          #cfebab 85.71%
-        );
+        --zz-bg-app-gradient:
+          radial-gradient(ellipse at top right, #cfebab 0%, rgba(207, 235, 171, 0) 62%),
+          linear-gradient(168.29deg, #e8ede8 14.29%, #f5f7eb 52.14%, #e8ede8 85.71%);
         --zz-bg-nav-glass: linear-gradient(
           180deg,
           rgba(255, 255, 255, 0.02) 0%,
@@ -245,17 +242,23 @@
         overflow: hidden;
       }
       .topbar {
-        display: flex;
+        display: grid;
+        grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr);
         align-items: center;
-        justify-content: space-between;
         gap: 16px;
         min-height: 48px;
         flex-shrink: 0;
       }
+      .topbar > .top-actions {
+        justify-self: end;
+      }
       .brand {
         display: flex;
         align-items: center;
+        justify-content: center;
         gap: 8px;
+        width: var(--zz-comp-size-m);
+        height: var(--zz-comp-size-m);
         text-align: left;
         border-radius: var(--zz-radius-round);
       }
@@ -272,6 +275,11 @@
         background: var(--zz-bg-color-emphasis);
         color: var(--zz-brand-color-accent);
         font-size: 13px;
+      }
+      .brand .logo {
+        width: var(--zz-comp-size-m);
+        height: var(--zz-comp-size-m);
+        font-size: 16px;
       }
       .brand-name {
         display: block;
@@ -457,6 +465,31 @@
       .account-btn {
         min-height: 40px;
         padding: 6px 12px 6px 6px;
+      }
+      .top-actions {
+        gap: var(--zz-spacing-xs);
+      }
+      .top-actions .btn,
+      .top-actions .icon-btn {
+        height: var(--zz-comp-size-m);
+        min-height: var(--zz-comp-size-m);
+        flex-shrink: 0;
+        font-size: 13px;
+        line-height: 20px;
+      }
+      .top-actions .btn {
+        gap: var(--zz-spacing-xs);
+        padding: 0 var(--zz-spacing-lg);
+      }
+      .top-actions .icon-btn {
+        width: var(--zz-comp-size-m);
+      }
+      .top-actions .account-btn {
+        padding: 0 var(--zz-spacing-md) 0 var(--zz-spacing-xs);
+      }
+      .top-actions .avatar {
+        width: var(--zz-size-6);
+        height: var(--zz-size-6);
       }
       .hero {
         display: flex;
@@ -735,9 +768,107 @@
       .workspace-grid {
         display: grid;
         grid-template-columns: minmax(260px, 0.75fr) minmax(0, 1.65fr);
-        gap: 12px;
+        gap: var(--zz-layout-gutter);
         flex: 1;
         min-height: 0;
+      }
+      .source-list-panel {
+        overflow: auto;
+      }
+      .import-zone {
+        --import-control-height: calc(var(--zz-comp-size-xl) + 2 * var(--zz-spacing-xs));
+        display: grid;
+        grid-template-columns: auto minmax(0, 1fr);
+        align-items: center;
+        gap: 14px 16px;
+        flex-shrink: 0;
+        padding: 20px 24px;
+      }
+      .import-zone.dragging {
+        background: var(--zz-brand-color-light);
+        outline: 2px solid var(--zz-brand-color);
+      }
+      .import-intro {
+        display: flex;
+        align-items: center;
+        gap: 14px;
+        min-width: 0;
+      }
+      .import-icon {
+        display: grid;
+        flex: 0 0 var(--import-control-height);
+        place-items: center;
+        width: var(--import-control-height);
+        height: var(--import-control-height);
+        border-radius: var(--zz-radius-sm);
+        color: var(--zz-brand-color);
+        background: var(--zz-brand-color-light);
+      }
+      .import-composer {
+        display: flex;
+        align-items: center;
+        gap: 10px;
+        min-width: 0;
+        min-height: var(--import-control-height);
+        padding: 7px;
+        border: 1px solid var(--zz-border-color-default);
+        border-radius: 20px;
+        background: var(--zz-bg-color-container);
+      }
+      .import-composer:focus-within {
+        border-color: var(--zz-brand-color);
+      }
+      .import-zone textarea {
+        flex: 1;
+        width: 100%;
+        min-width: 0;
+        height: 48px;
+        padding: 13px 10px;
+        border: 0;
+        outline: 0;
+        resize: none;
+        background: transparent;
+        font: inherit;
+        font-size: 13px;
+        line-height: 20px;
+      }
+      .import-composer .btn {
+        flex-shrink: 0;
+      }
+      .import-pending {
+        grid-column: 1 / -1;
+        display: flex;
+        align-items: center;
+        gap: 12px;
+        min-width: 0;
+        padding-top: 12px;
+        border-top: 1px solid var(--zz-border-color-default);
+      }
+      .import-queue {
+        display: flex;
+        flex: 1;
+        flex-wrap: wrap;
+        gap: 6px;
+        min-width: 0;
+        max-height: 78px;
+        overflow: auto;
+      }
+      .import-item {
+        display: flex;
+        align-items: center;
+        gap: 8px;
+        max-width: 260px;
+        padding: 4px 10px;
+        border-radius: var(--zz-radius-round);
+        background: var(--zz-bg-color-page);
+      }
+      .import-item-name {
+        overflow: hidden;
+        text-overflow: ellipsis;
+        white-space: nowrap;
+      }
+      .import-pending .btn {
+        flex-shrink: 0;
       }
       .detail {
         position: relative;
@@ -762,36 +893,199 @@
         margin-top: auto;
         padding-top: 12px;
       }
-      .face-toggle {
-        display: inline-flex;
-        gap: 4px;
-        padding: 4px;
-        border-radius: var(--zz-radius-round);
-        background: var(--zz-bg-color-page);
+      .card-stack {
+        display: flex;
+        flex-direction: column;
+        isolation: isolate;
+        min-width: 0;
+        min-height: 0;
+        padding: 58px 0 0;
       }
-      .face-toggle button {
-        padding: 6px 14px;
-        min-height: 32px;
-        border-radius: var(--zz-radius-round);
-        font-size: 13px;
-        line-height: 20px;
+      .card-stack-heading { display: flex; align-items: flex-start; justify-content: space-between; gap: 12px; min-width: 0; }
+      .card-stack-heading > .card-drag-handle { flex: 1; min-width: 0; overflow-wrap: anywhere; }
+      .circular-paginator-wrap {
+        position: relative;
+        z-index: 1;
+        flex: 0 0 40px;
+        width: 40px;
+        height: 40px;
       }
-      .face-toggle button[aria-pressed='true'] {
-        background: var(--zz-bg-color-emphasis);
-        color: var(--zz-text-color-anti);
+      .circular-paginator {
+        display: block;
+        width: 40px;
+        height: 40px;
+        overflow: visible;
+        transform-origin: top right;
+        transition: transform 220ms ease-out;
+      }
+      @media (hover: hover) {
+        .circular-paginator-wrap:hover .circular-paginator {
+          transform: scale(2);
+          transition: transform 320ms cubic-bezier(0.34, 1.56, 0.64, 1);
+        }
+      }
+      .circular-paginator-wrap:focus-within .circular-paginator {
+        transform: scale(2);
+        transition: transform 320ms cubic-bezier(0.34, 1.56, 0.64, 1);
+      }
+      .circular-paginator-surface {
+        fill: var(--zz-bg-color-container, #fff);
+        opacity: 0;
+        pointer-events: none;
+        transition: opacity 180ms ease;
+      }
+      .circular-paginator-wrap:hover .circular-paginator-surface,
+      .circular-paginator-wrap:focus-within .circular-paginator-surface { opacity: 0.94; }
+      .circular-paginator-control { cursor: pointer; outline: none; }
+      .circular-paginator-segment {
+        fill: none;
+        stroke: var(--zz-border-color-default, #dde3d9);
+        stroke-width: var(--segment-width);
+        stroke-linecap: round;
+        transition: stroke 180ms ease, stroke-width 180ms ease;
+        pointer-events: none;
+      }
+      .circular-paginator-control[aria-current="page"] .circular-paginator-segment {
+        stroke: var(--zz-brand-color, #276342);
+        stroke-width: var(--segment-active-width);
+      }
+      .circular-paginator-control:hover .circular-paginator-segment,
+      .circular-paginator-control:focus-visible .circular-paginator-segment {
+        stroke: var(--zz-brand-color, #276342);
+        stroke-width: var(--segment-hover-width);
+      }
+      .circular-paginator-control:focus-visible .circular-paginator-segment,
+      .circular-paginator-center:focus-visible circle { filter: drop-shadow(0 0 2px var(--zz-brand-color, #276342)); }
+      .circular-paginator-hit { fill: none; stroke: transparent; stroke-width: var(--segment-hit-width); pointer-events: stroke; }
+      .circular-paginator-center circle { fill: transparent; }
+      .circular-paginator-center text {
+        fill: var(--zz-text-color-secondary, #59665c);
+        font-size: 8px;
+        font-weight: 600;
+        font-variant-numeric: tabular-nums;
+        text-anchor: middle;
+        dominant-baseline: central;
+        pointer-events: none;
+        opacity: 0;
+        transition: opacity 180ms ease;
+      }
+      .circular-paginator-wrap:hover .circular-paginator-center text,
+      .circular-paginator-wrap:focus-within .circular-paginator-center text { opacity: 1; }
+      .card-stack-front {
+        position: relative;
+        z-index: 3;
+        flex: 1;
+        min-height: 0;
+        background: var(--zz-bg-color-container);
+        box-shadow: 0 12px 24px -16px rgba(20, 40, 24, 0.38);
+        transform: translateX(var(--stack-drag-x, 0px)) rotate(var(--stack-drag-rotation, 0deg));
+        transition: transform 280ms cubic-bezier(0.2, 0.7, 0.25, 1), opacity 280ms ease;
+      }
+      .card-stack-front.source-original {
+        background-color: #faf8f3;
+        background-image: radial-gradient(rgba(60, 72, 62, 0.08) 1px, transparent 1px);
+        background-size: 16px 16px;
+        border: 1px solid rgba(255, 255, 255, 0.85);
+        box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.8), 0 8px 24px rgba(30, 50, 35, 0.06);
+      }
+      .card-stack-front.is-dragging {
+        transition: none;
+      }
+      .card-stack-front.is-leaving-right {
+        transform: translateX(110%) rotate(5deg);
+        opacity: 0;
+        pointer-events: none;
+      }
+      .card-stack-front.is-leaving-left {
+        transform: translateX(-110%) rotate(-5deg);
+        opacity: 0;
+        pointer-events: none;
+      }
+      .card-drag-handle {
+        cursor: grab;
+        touch-action: pan-y;
+        user-select: none;
+      }
+      .card-drag-handle:active {
+        cursor: grabbing;
+      }
+      .card-stack-backing,
+      .card-stack-switch {
+        position: absolute;
+        inset: 26px 0 0;
+        border: 1px solid var(--zz-border-color-nav-glass);
+        border-radius: var(--zz-radius-md);
+        background: linear-gradient(145deg, var(--zz-bg-color-glass), color-mix(in srgb, var(--zz-brand-color-light) 72%, transparent));
+        box-shadow: inset 0 1px 0 var(--zz-border-color-nav-glass), var(--zz-shadow-card-glass);
+        backdrop-filter: var(--zz-blur-glass);
+        -webkit-backdrop-filter: var(--zz-blur-glass);
+        transition: transform 280ms cubic-bezier(0.2, 0.7, 0.25, 1), box-shadow 280ms ease;
+      }
+      .card-stack-backing {
+        z-index: 1;
+        pointer-events: none;
+        opacity: 0.58;
+        transform: translate(-8px, -8px) rotate(var(--stack-backing-angle, 2.2deg)) scale(var(--stack-backing-scale, 0.94));
+      }
+      .card-stack-switch {
+        z-index: 2;
+        display: flex;
+        flex-direction: column-reverse;
+        align-items: stretch;
+        justify-content: space-between;
+        gap: 12px;
+        padding: 10px 24px 20px;
+        color: var(--zz-text-color-primary);
+        text-align: left;
+        cursor: pointer;
+        transform: translate(8px, -8px) rotate(var(--stack-rear-angle, -2.5deg)) scale(var(--stack-rear-scale, 0.97));
+      }
+      @media (hover: hover) {
+        .card-stack:not(.is-dragging):not(.is-switching):hover .card-stack-switch {
+          transform: translate(12px, -12px) rotate(-3.2deg) scale(0.97);
+        }
+        .card-stack:not(.is-dragging):not(.is-switching):hover .card-stack-backing {
+          transform: translate(-12px, -10px) rotate(2.8deg) scale(0.94);
+        }
+      }
+      .card-stack.is-dragging .card-stack-switch,
+      .card-stack.is-dragging .card-stack-backing {
+        transition: none;
+      }
+      .card-stack-switch:focus-visible {
+        outline: 2px solid var(--zz-brand-color);
+        outline-offset: 2px;
+      }
+      .card-stack-switch-title {
+        font-size: 14px;
+        font-weight: 600;
+      }
+      .card-stack-rear-preview {
+        display: flex;
+        flex-direction: column;
+        gap: 12px;
+      }
+      .card-stack-rear-bottom {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        gap: 12px;
+      }
+      .card-stack-switch-hint {
+        color: var(--zz-brand-color);
+        font-size: 12px;
       }
       .face-content.turning {
         animation: turn-in 0.24s ease-out;
-        transform-origin: center;
       }
       @keyframes turn-in {
         from {
-          opacity: 0.35;
-          transform: perspective(1000px) rotateY(12deg);
+          opacity: 0.5;
+          transform: translateY(6px);
         }
         to {
           opacity: 1;
-          transform: perspective(1000px) rotateY(0deg);
+          transform: translateY(0);
         }
       }
       .question-option {
@@ -1142,20 +1436,23 @@
       }
       .map-layout {
         display: grid;
-        grid-template-columns: minmax(0, 1fr) 288px;
-        gap: 12px;
+        grid-template-columns: minmax(0, 1fr) minmax(260px, var(--zz-layout-rail));
+        gap: var(--zz-layout-gutter);
         flex: 1;
+        min-height: 0;
+      }
+      .map-layout > .glass {
+        min-width: 0;
         min-height: 0;
       }
       .map-canvas {
         position: relative;
         overflow: hidden;
-        min-height: 420px;
+        min-height: 0;
         touch-action: none;
         cursor: grab;
         border-radius: var(--zz-radius-sm);
-        background: radial-gradient(var(--zz-border-color-default) 1px, transparent 1px);
-        background-size: 20px 20px;
+        background: var(--zz-neutral-25);
       }
       .map-canvas:active {
         cursor: grabbing;
@@ -1172,44 +1469,165 @@
         pointer-events: none;
       }
       .map-line {
-        stroke: var(--zz-border-color-default);
-        stroke-width: 2;
+        stroke: var(--zz-neutral-500);
+        stroke-width: 1.5;
+        opacity: 0.55;
+      }
+      .map-line.membership {
+        stroke: var(--zz-neutral-300);
+        stroke-dasharray: 2 6;
+        opacity: 0.9;
       }
       .map-line.gap {
         stroke: var(--zz-brand-color);
         stroke-dasharray: 6 6;
         opacity: 0.55;
       }
+      .map-line.linked {
+        stroke: var(--zz-brand-color);
+        stroke-width: 2.5;
+        opacity: 0.85;
+      }
       .map-node {
         position: absolute;
         transform: translate(-50%, -50%);
-        width: 158px;
-        min-height: 62px;
-        padding: 10px 12px;
-        border-radius: var(--zz-radius-sm);
+        width: 126px;
+        height: 126px;
+        padding: 16px;
+        border-radius: 50%;
         border: 1px solid var(--zz-border-color-default);
         background: var(--zz-bg-color-container);
         font-size: 13px;
-        line-height: 20px;
-        text-align: left;
-        box-shadow: var(--zz-shadow-card-glass);
+        font-weight: 600;
+        line-height: 1.45;
+        text-align: center;
+        overflow-wrap: anywhere;
+        box-shadow: 0 5px 20px rgba(39, 61, 42, 0.06);
+        cursor: pointer;
+      }
+      .map-node.topic {
+        width: var(--topic-size);
+        height: var(--topic-size);
+        padding: 18px;
+        border-color: var(--zz-brand-color);
+        background: var(--zz-brand-color);
+        color: var(--zz-text-color-anti);
+        font-size: 16px;
+      }
+      .map-node.topic .caption {
+        color: var(--zz-green-100);
+      }
+      .map-node.concept {
+        background: var(--zz-green-100);
+      }
+      .map-node:hover {
+        outline: 3px solid var(--zz-green-200);
+        outline-offset: 3px;
+      }
+      .map-node:focus-visible {
+        outline: 3px solid var(--zz-brand-color);
+        outline-offset: 5px;
       }
       .map-node .caption {
         display: block;
         margin-top: 4px;
+        font-size: 11px;
+        font-weight: 400;
+        line-height: 1.35;
       }
       .map-node.active {
-        background: var(--zz-bg-color-emphasis);
-        border-color: var(--zz-bg-color-emphasis);
-        color: var(--zz-text-color-anti);
-      }
-      .map-node.active .muted {
-        color: var(--zz-text-color-anti-secondary);
+        outline: 4px solid var(--zz-brand-color-accent);
+        outline-offset: 5px;
+        z-index: 1;
       }
       .map-node.gap {
         border: 1px dashed var(--zz-brand-color);
-        background: var(--zz-brand-color-light);
-        opacity: 0.8;
+        background: var(--zz-neutral-25);
+      }
+      .map-legend {
+        display: flex;
+        flex-wrap: wrap;
+        gap: 4px 14px;
+        color: var(--zz-text-color-secondary);
+        font-size: 12px;
+      }
+      .map-legend span::before {
+        content: '';
+        display: inline-block;
+        width: 20px;
+        margin-right: 5px;
+        border-top: 2px solid var(--zz-neutral-500);
+        vertical-align: middle;
+      }
+      .map-legend .membership::before { border-top: 2px dotted var(--zz-neutral-300); }
+      .map-legend .gap::before { border-top: 2px dashed var(--zz-brand-color); }
+      .map-list summary {
+        cursor: pointer;
+        color: var(--zz-brand-color);
+        font-size: 13px;
+      }
+      .map-list .stack {
+        max-height: 220px;
+        overflow: auto;
+        margin-top: 8px;
+      }
+      .map-display {
+        position: relative;
+        display: flex;
+        flex: 1;
+        min-height: 0;
+      }
+      .map-view-status {
+        position: absolute;
+        width: 1px;
+        height: 1px;
+        overflow: hidden;
+        clip-path: inset(50%);
+        white-space: nowrap;
+      }
+      .map-view-actions {
+        position: absolute;
+        z-index: 2;
+        top: 12px;
+        right: 12px;
+        display: flex;
+        flex-direction: column;
+        gap: 6px;
+      }
+      .map-view-actions .icon-btn {
+        width: 40px;
+        height: 40px;
+        color: var(--zz-text-color-primary);
+        background: var(--zz-bg-color-container);
+        cursor: pointer;
+      }
+      .map-view-actions .icon-btn:disabled {
+        opacity: .4;
+        cursor: not-allowed;
+      }
+      .map-view-actions svg {
+        width: 19px;
+        height: 19px;
+      }
+      .map-mobile-view {
+        display: none;
+      }
+      .map-mobile-node {
+        width: 100%;
+        text-align: left;
+      }
+      .map-mobile-focus {
+        padding: 16px;
+        border-radius: var(--zz-radius-sm);
+        background: var(--zz-brand-color);
+        color: var(--zz-text-color-anti);
+      }
+      .map-mobile-focus .caption {
+        color: var(--zz-green-100);
+      }
+      .map-related {
+        min-height: 0;
+        overflow-y: auto;
       }
       .map-controls {
         position: absolute;
@@ -1245,12 +1663,12 @@
       }
       @media (max-width: 1100px) {
         .topbar {
-          flex-wrap: wrap;
+          grid-template-columns: minmax(0, 1fr) auto;
         }
         .main-nav {
-          order: 3;
-          width: 100%;
-          justify-content: center;
+          grid-column: 1 / -1;
+          grid-row: 2;
+          justify-self: center;
         }
         .hero h1 {
           font-size: 28px;
@@ -1268,6 +1686,22 @@
         }
       }
       @media (max-width: 899px) {
+        .import-zone {
+          grid-template-columns: 1fr;
+          gap: 16px;
+        }
+        .import-composer {
+          flex-wrap: wrap;
+        }
+        .import-composer textarea {
+          flex-basis: 100%;
+        }
+        .import-pending {
+          flex-wrap: wrap;
+        }
+        .import-queue {
+          flex-basis: 100%;
+        }
         .directory-toggle {
           display: inline-flex;
         }
@@ -1327,6 +1761,18 @@
         .detail {
           min-height: 480px;
         }
+        .card-stack {
+          min-height: 488px;
+        }
+        .card-stack-front {
+          min-height: 430px;
+        }
+        .card-stack-front.is-leaving-right {
+          transform: translateX(24px) rotate(2deg);
+        }
+        .card-stack-front.is-leaving-left {
+          transform: translateX(-24px) rotate(-2deg);
+        }
         .pending-strip {
           flex-wrap: wrap;
         }
@@ -1345,6 +1791,26 @@
         .map-help {
           display: none;
         }
+        .map-layout .map-canvas {
+          display: none;
+        }
+        .map-layout > .glass {
+          min-height: auto;
+        }
+        .map-display {
+          flex: 0 0 auto;
+        }
+        .map-mobile-view {
+          display: flex;
+          width: 100%;
+          padding-right: 60px;
+        }
+        .map-layout .map-list {
+          display: none;
+        }
+        .map-related {
+          overflow: visible;
+        }
       }
       @media (max-width: 599px) {
         body {
@@ -1361,6 +1827,9 @@
           gap: 20px;
         }
         .topbar {
+          display: flex;
+          flex-wrap: wrap;
+          justify-content: space-between;
           gap: 8px;
           min-height: 40px;
         }
@@ -1369,22 +1838,14 @@
           letter-spacing: 0.02em;
         }
         .top-actions {
-          gap: 6px;
+          gap: var(--zz-spacing-xs);
           flex-wrap: wrap;
           width: 100%;
           justify-content: space-between;
         }
-        .top-actions .settings-label,
-        .account-name {
-          display: none;
-        }
-        .top-actions .jobs-btn {
-          padding: 8px 10px;
-          font-size: 11px;
-        }
-        .account-btn {
-          width: 40px;
-          padding: 6px;
+        .top-actions .account-btn {
+          width: var(--zz-comp-size-m);
+          padding: 0;
           justify-content: center;
         }
         .main-nav {
@@ -1538,11 +1999,7 @@
     <div class="app-shell" id="app">
       <header class="topbar">
         <button class="brand" data-action="navigate" data-value="home" aria-label="知枝，返回首页">
-          <span class="logo">枝</span
-          ><span
-            ><span class="brand-name">知枝</span
-            ><span class="brand-sub">ZHIZHI · PROTOTYPE</span></span
-          >
+          <span class="logo">枝</span>
         </button>
         <nav class="main-nav" aria-label="主导航">
           <button class="nav-pill" data-action="navigate" data-value="home" aria-current="page">
@@ -1590,14 +2047,6 @@
           </button>
           <button class="btn compact settings-label" data-action="navigate" data-value="settings">
             设置
-          </button>
-          <button
-            class="btn account-btn"
-            data-action="navigate"
-            data-value="settings"
-            aria-label="个人账号与设置"
-          >
-            <span class="avatar">林</span><span class="account-name">林青</span>
           </button>
         </div>
       </header>
@@ -1717,6 +2166,132 @@
             notes: [],
             sourceLabel: '网页资料与对话整理',
             sourceId: 's4',
+          },
+          {
+            id: 'c5',
+            title: '事件处理器中的状态快照',
+            version: 'v1',
+            themes: ['前端开发'],
+            quizCount: 0,
+            status: '未出题',
+            origin: 'React 视频资料 · 原型演示',
+            body: '事件处理器读取的是创建它的那次渲染中的状态。调用状态更新函数会请求下一次渲染，不会改变当前处理器已经捕获的值。',
+            relations: ['补充 · React 状态更新与渲染快照'],
+            notes: [],
+            sourceLabel: '深入理解 React 并发渲染与快照',
+            sourceId: 's2',
+          },
+          {
+            id: 'c6',
+            title: '函数式状态更新',
+            version: 'v1',
+            themes: ['前端开发'],
+            quizCount: 0,
+            status: '未出题',
+            origin: 'React 视频资料 · 原型演示',
+            body: '当下一状态依赖上一状态时，可以向状态更新函数传入更新函数。React 会按队列顺序将前一次结果交给下一个更新函数。',
+            relations: ['前置 · React 状态更新与渲染快照'],
+            notes: [],
+            sourceLabel: '深入理解 React 并发渲染与快照',
+            sourceId: 's2',
+          },
+          {
+            id: 'c7',
+            title: '状态更新的批处理',
+            version: 'v1',
+            themes: ['前端开发'],
+            quizCount: 0,
+            status: '未出题',
+            origin: 'React 视频资料 · 原型演示',
+            body: 'React 可以将多次状态更新合并到一次重新渲染中处理。批处理减少不必要的渲染，但不会改变当前事件处理器里的状态快照。',
+            relations: ['补充 · 函数式状态更新'],
+            notes: [],
+            sourceLabel: '深入理解 React 并发渲染与快照',
+            sourceId: 's2',
+          },
+          {
+            id: 'c8',
+            title: '异步回调与旧闭包',
+            version: 'v1',
+            themes: ['前端开发'],
+            quizCount: 0,
+            status: '未出题',
+            origin: 'React 视频资料 · 原型演示',
+            body: '定时器和异步回调可能在后续渲染之后执行，但它们仍引用创建时的渲染快照。需要最新值时，应根据场景调整依赖、使用函数式更新或使用 ref。',
+            relations: ['前置 · 事件处理器中的状态快照'],
+            notes: [],
+            sourceLabel: '深入理解 React 并发渲染与快照',
+            sourceId: 's2',
+          },
+          {
+            id: 'c9',
+            title: '渲染阶段与提交阶段',
+            version: 'v1',
+            themes: ['前端开发'],
+            quizCount: 0,
+            status: '未出题',
+            origin: 'React 视频资料 · 原型演示',
+            body: '渲染阶段计算界面应该是什么样，提交阶段再把必要的变化应用到界面。渲染过程可能被重复执行，因此组件渲染应保持纯粹。',
+            relations: ['补充 · 并发渲染与可中断工作'],
+            notes: [],
+            sourceLabel: '深入理解 React 并发渲染与快照',
+            sourceId: 's2',
+          },
+          {
+            id: 'c10',
+            title: '并发渲染与可中断工作',
+            version: 'v1',
+            themes: ['前端开发'],
+            quizCount: 0,
+            status: '未出题',
+            origin: 'React 视频资料 · 原型演示',
+            body: '并发渲染允许 React 准备界面时暂停、继续或放弃部分渲染工作；界面更新仍在提交阶段应用。并发不意味着所有更新都会被中断。',
+            relations: ['前置 · 渲染阶段与提交阶段'],
+            notes: [],
+            sourceLabel: '深入理解 React 并发渲染与快照',
+            sourceId: 's2',
+          },
+          {
+            id: 'c11',
+            title: '用 Transition 区分更新优先级',
+            version: 'v1',
+            themes: ['前端开发'],
+            quizCount: 0,
+            status: '未出题',
+            origin: 'React 视频资料 · 原型演示',
+            body: 'Transition 可以把适合延后的界面更新标记为非紧急工作，让输入等紧急交互保持响应。受控输入本身的更新仍应保持同步。',
+            relations: ['前置 · 并发渲染与可中断工作'],
+            notes: [],
+            sourceLabel: '深入理解 React 并发渲染与快照',
+            sourceId: 's2',
+          },
+          {
+            id: 'c12',
+            title: 'Effect 依赖与渲染快照',
+            version: 'v1',
+            themes: ['前端开发'],
+            quizCount: 0,
+            status: '未出题',
+            origin: 'React 视频资料 · 原型演示',
+            body: 'Effect 使用对应渲染中的值。正确声明响应式依赖，让外部系统在相关值变化后重新同步，并在需要时清理上一次副作用。',
+            relations: ['补充 · 异步回调与旧闭包'],
+            notes: [],
+            sourceLabel: '深入理解 React 并发渲染与快照',
+            sourceId: 's2',
+          },
+          {
+            id: 'c13',
+            title: '用 ref 保存不触发渲染的值',
+            version: 'v1',
+            themes: ['前端开发'],
+            quizCount: 0,
+            status: '未出题',
+            origin: 'React 视频资料 · 原型演示',
+            body: 'ref 可以在多次渲染之间保存可变值，修改它不会触发重新渲染。需要直接反映在界面上的数据，应使用状态而不是仅修改 ref。',
+            relations: ['补充 · 异步回调与旧闭包'],
+            notes: [],
+            sourceLabel: '深入理解 React 并发渲染与快照',
+            sourceId: 's2',
           },
         ],
         quizzes: [
@@ -2262,6 +2837,10 @@
         homeFilter: '全部',
         sourceId: 's1',
         sourceTab: 'all',
+        sourceFace: 'front',
+        sourceCardIndex: 0,
+        importItems: [],
+        importLinks: '',
         wrongFilter: 'wrong',
         wrongId: 'w1',
         wrongRetry: false,
@@ -2269,7 +2848,9 @@
         searchType: '全部',
         searchKey: null,
         radarTab: 'rec',
-        mapNodeId: 'n1',
+        mapNodeId: 'topic-engineering',
+        mapMode: 'global',
+        mapDepth: 1,
         mapZoom: 1,
         mapX: 0,
         mapY: 0,
@@ -2393,6 +2974,7 @@
 
       function renderHome() {
         const pending = DATA.drafts.filter((draft) => draft.state === 'pending')
+        const processingSources = DATA.sources.filter((source) => source.status === 'AI 解析中')
         const cards = DATA.cards.filter((card) =>
           ['出题中', '未练过', '未出题'].includes(card.status),
         )
@@ -2412,7 +2994,7 @@
     }</div>${action('查看全部待学 →', 'open-todos', '', 'btn dark')}</section>
     <div class="home-main"><section class="glass stack"><div class="row-between"><h2>最近知识卡</h2>${action('打开知识库 →', 'navigate', 'wiki')}</div><div class="wrap" role="group" aria-label="知识卡状态筛选">${['全部', '待确认', '出题中', '未练过'].map((filter) => `<button class="filter ${UI.homeFilter === filter ? 'active' : ''}" aria-pressed="${UI.homeFilter === filter}" data-action="home-filter" data-value="${filter}">${filter}${filter === '待确认' ? ` ${pending.length}` : ''}</button>`).join('')}</div><div class="stack grow scroll">${visibleDrafts.map((draft) => `<div class="knowledge-row"><button class="row-title" data-action="preview-draft" data-value="${draft.id}"><span>${esc(draft.title)}</span><span class="small muted">${esc(draft.origin)} · 草稿待你确认</span></button>${tag('待确认', 'warning')}${action('预览', 'preview-draft', draft.id, 'btn compact')}</div>`).join('')}${visibleCards.map((card) => `<div class="knowledge-row"><button class="row-title" data-action="open-card" data-value="${card.id}"><span>${esc(card.title)}</span><span class="small muted">${esc(card.sourceLabel)} · ${card.status === '出题中' ? '题目准备中，可先阅读正文' : `${questionsFor(card.id).length} 道练习`}</span></button>${statusTag(card)}</div>`).join('')}${!visibleDrafts.length && !visibleCards.length ? empty('当前状态暂无知识卡', '试试切换其他筛选项。') : ''}</div><p class="caption muted">已掌握的知识卡可在知识库中继续查阅。</p></section>
     <section class="glass stack"><div class="row-between"><div class="wrap"><h2>下一步值得学</h2>${tag('知识雷达')}</div>${action('更多推荐 ↗', 'navigate', 'radar')}</div>${recommendation ? `<h3>${esc(recommendation.title)}</h3><p class="small muted">${esc(recommendation.reason)}</p><div class="row-between recommend-footer"><span class="caption muted">从关联知识出发，补齐一个具体知识点</span>${action('采纳并预览', 'adopt', recommendation.id, 'btn green')}</div>` : '<p class="small muted">本轮推荐已处理，可以在知识地图中继续探索。</p>'}</section></div>
-    </div><section class="glass pending-strip" aria-label="工作台动态"><span class="small muted">工作台动态</span><button data-action="filter-pending"><img class="asset-dot" src="data:image/svg+xml;base64,PHN2ZyBwcmVzZXJ2ZUFzcGVjdFJhdGlvPSJub25lIiBvdmVyZmxvdz0idmlzaWJsZSIgc3R5bGU9ImRpc3BsYXk6IGJsb2NrOyIgd2lkdGg9IjYiIGhlaWdodD0iNiIgdmlld0JveD0iMCAwIDYgNiIgZmlsbD0ibm9uZSIgeG1sbnM9Imh0dHA6Ly93d3cudzMub3JnLzIwMDAvc3ZnIj4KPGNpcmNsZSBpZD0iRWxsaXBzZSIgY3g9IjMiIGN5PSIzIiByPSIzIiBmaWxsPSIjMjc2MzQyIi8+Cjwvc3ZnPgo=" width="6" height="6" alt="">待确认草稿 <span class="pending-num">${countText(pending.length)}</span></button><button data-action="jobs"><img class="asset-dot" src="data:image/svg+xml;base64,PHN2ZyBwcmVzZXJ2ZUFzcGVjdFJhdGlvPSJub25lIiBvdmVyZmxvdz0idmlzaWJsZSIgc3R5bGU9ImRpc3BsYXk6IGJsb2NrOyIgd2lkdGg9IjYiIGhlaWdodD0iNiIgdmlld0JveD0iMCAwIDYgNiIgZmlsbD0ibm9uZSIgeG1sbnM9Imh0dHA6Ly93d3cudzMub3JnLzIwMDAvc3ZnIj4KPGNpcmNsZSBpZD0iRWxsaXBzZSIgY3g9IjMiIGN5PSIzIiByPSIzIiBmaWxsPSIjMjc2MzQyIi8+Cjwvc3ZnPgo=" width="6" height="6" alt="">后台任务 <span class="pending-num">${countText(runningJobs().length)}</span></button><button data-action="open-wrongs"><img class="asset-dot" src="data:image/svg+xml;base64,PHN2ZyBwcmVzZXJ2ZUFzcGVjdFJhdGlvPSJub25lIiBvdmVyZmxvdz0idmlzaWJsZSIgc3R5bGU9ImRpc3BsYXk6IGJsb2NrOyIgd2lkdGg9IjYiIGhlaWdodD0iNiIgdmlld0JveD0iMCAwIDYgNiIgZmlsbD0ibm9uZSIgeG1sbnM9Imh0dHA6Ly93d3cudzMub3JnLzIwMDAvc3ZnIj4KPGNpcmNsZSBpZD0iRWxsaXBzZSIgY3g9IjMiIGN5PSIzIiByPSIzIiBmaWxsPSIjMjc2MzQyIi8+Cjwvc3ZnPgo=" width="6" height="6" alt="">尚未做对 <span class="pending-num">${countText(activeWrongs().length)}</span></button></section>`
+    </div><section class="glass pending-strip" aria-label="工作台动态"><span class="small muted">工作台动态</span><button data-action="filter-pending"><img class="asset-dot" src="data:image/svg+xml;base64,PHN2ZyBwcmVzZXJ2ZUFzcGVjdFJhdGlvPSJub25lIiBvdmVyZmxvdz0idmlzaWJsZSIgc3R5bGU9ImRpc3BsYXk6IGJsb2NrOyIgd2lkdGg9IjYiIGhlaWdodD0iNiIgdmlld0JveD0iMCAwIDYgNiIgZmlsbD0ibm9uZSIgeG1sbnM9Imh0dHA6Ly93d3cudzMub3JnLzIwMDAvc3ZnIj4KPGNpcmNsZSBpZD0iRWxsaXBzZSIgY3g9IjMiIGN5PSIzIiByPSIzIiBmaWxsPSIjMjc2MzQyIi8+Cjwvc3ZnPgo=" width="6" height="6" alt="">待确认草稿 <span class="pending-num">${countText(pending.length)}</span></button><button data-action="source-processing">资料解析中 <span class="pending-num">${countText(processingSources.length)}</span></button><button data-action="jobs"><img class="asset-dot" src="data:image/svg+xml;base64,PHN2ZyBwcmVzZXJ2ZUFzcGVjdFJhdGlvPSJub25lIiBvdmVyZmxvdz0idmlzaWJsZSIgc3R5bGU9ImRpc3BsYXk6IGJsb2NrOyIgd2lkdGg9IjYiIGhlaWdodD0iNiIgdmlld0JveD0iMCAwIDYgNiIgZmlsbD0ibm9uZSIgeG1sbnM9Imh0dHA6Ly93d3cudzMub3JnLzIwMDAvc3ZnIj4KPGNpcmNsZSBpZD0iRWxsaXBzZSIgY3g9IjMiIGN5PSIzIiByPSIzIiBmaWxsPSIjMjc2MzQyIi8+Cjwvc3ZnPgo=" width="6" height="6" alt="">后台任务 <span class="pending-num">${countText(runningJobs().length)}</span></button><button data-action="open-wrongs"><img class="asset-dot" src="data:image/svg+xml;base64,PHN2ZyBwcmVzZXJ2ZUFzcGVjdFJhdGlvPSJub25lIiBvdmVyZmxvdz0idmlzaWJsZSIgc3R5bGU9ImRpc3BsYXk6IGJsb2NrOyIgd2lkdGg9IjYiIGhlaWdodD0iNiIgdmlld0JveD0iMCAwIDYgNiIgZmlsbD0ibm9uZSIgeG1sbnM9Imh0dHA6Ly93d3cudzMub3JnLzIwMDAvc3ZnIj4KPGNpcmNsZSBpZD0iRWxsaXBzZSIgY3g9IjMiIGN5PSIzIiByPSIzIiBmaWxsPSIjMjc2MzQyIi8+Cjwvc3ZnPgo=" width="6" height="6" alt="">尚未做对 <span class="pending-num">${countText(activeWrongs().length)}</span></button></section>`
       }
 
       function wikiTabs() {
@@ -2426,7 +3008,7 @@
             ([value, label]) =>
               `<button class="tab ${UI.wikiTab === value ? 'active' : ''}" aria-pressed="${UI.wikiTab === value}" data-action="wiki-tab" data-value="${value}">${label}</button>`,
           )
-          .join('')}</div>${action('+ 新建草稿', 'new-draft', '', 'btn dark')}</div>`
+          .join('')}</div></div>`
       }
 
       function renderWiki() {
@@ -2446,26 +3028,26 @@
           UI.questionId = questionsFor(selected.id)[0]?.id ?? null
           resetAnswer()
         }
-        return `${tabs}<div class="workspace-grid"><section class="glass stack ${UI.directoryOpen ? 'expanded' : ''}" id="wiki-directory"><div class="row-between"><h3>${UI.wikiTab === 'todos' ? '等待开始的知识' : '知识目录'}</h3><div class="row"><span class="caption muted">${cards.length} 张卡片</span><button type="button" class="text-btn directory-toggle" data-action="toggle-directory" aria-expanded="${UI.directoryOpen}">${UI.directoryOpen ? '收起' : '展开'}</button></div></div><label class="field"><span class="caption muted">在知识库中查找</span><input class="input" id="card-search" data-input="card-search" placeholder="搜索标题或正文…" value="${esc(UI.cardQuery)}"></label><div class="wrap" role="group" aria-label="知识主题">${themes.map((theme) => `<button class="filter ${theme === UI.theme ? 'active' : ''}" aria-pressed="${theme === UI.theme}" data-action="theme" data-value="${theme}">${theme}</button>`).join('')}</div><div class="stack grow scroll directory-list">${cards.map((card) => `<button class="list-button ${selected?.id === card.id ? 'selected' : ''}" data-action="select-card" data-value="${card.id}" aria-pressed="${selected?.id === card.id}"><h3>${esc(card.title)}</h3><div class="row-between"><span class="caption muted">${esc(card.themes.join(' · '))} · ${esc(card.version)}</span>${statusTag(card)}</div></button>`).join('') || empty('没有匹配的知识卡', '试试其他关键词或主题。')}</div>${action('在知识地图中探索 ↗', 'navigate', 'map')}</section><section class="glass stack detail" id="card-detail">${selected ? renderCard(selected) : empty('选择一个知识点开始', '保存知识卡后，它会出现在这里。')}</section></div>`
+        return `${tabs}<div class="workspace-grid"><section class="glass stack ${UI.directoryOpen ? 'expanded' : ''}" id="wiki-directory"><div class="row-between"><h3>${UI.wikiTab === 'todos' ? '等待开始的知识' : '知识目录'}</h3><div class="row"><span class="caption muted">${cards.length} 张卡片</span><button type="button" class="text-btn directory-toggle" data-action="toggle-directory" aria-expanded="${UI.directoryOpen}">${UI.directoryOpen ? '收起' : '展开'}</button></div></div><label class="field"><span class="caption muted">在知识库中查找</span><input class="input" id="card-search" data-input="card-search" placeholder="搜索标题或正文…" value="${esc(UI.cardQuery)}"></label><div class="wrap" role="group" aria-label="知识主题">${themes.map((theme) => `<button class="filter ${theme === UI.theme ? 'active' : ''}" aria-pressed="${theme === UI.theme}" data-action="theme" data-value="${theme}">${theme}</button>`).join('')}</div><div class="stack grow scroll directory-list">${cards.map((card) => `<button class="list-button ${selected?.id === card.id ? 'selected' : ''}" data-action="select-card" data-value="${card.id}" aria-pressed="${selected?.id === card.id}"><h3>${esc(card.title)}</h3><div class="row-between"><span class="caption muted">${esc(card.themes.join(' · '))} · ${esc(card.version)}</span>${statusTag(card)}</div></button>`).join('') || empty('没有匹配的知识卡', '试试其他关键词或主题。')}</div>${action('在知识地图中探索 ↗', 'navigate', 'map')}</section><section class="detail card-stack" id="card-detail">${selected ? renderCard(selected) : `<div class="glass stack grow">${empty('选择一个知识点开始', '保存知识卡后，它会出现在这里。')}</div>`}</section></div>`
       }
 
       function renderCard(card) {
         const questions = questionsFor(card.id)
-        return `<div class="row-between card-header"><div class="wrap">${card.themes.map((theme) => tag(theme)).join('')}${tag(card.version, 'neutral')}${action('编辑', 'edit-card', card.id)}</div><div class="face-toggle" role="group" aria-label="知识卡正反面"><button data-action="card-face" data-value="front" aria-pressed="${UI.face === 'front'}">知识正文</button><button data-action="card-face" data-value="back" aria-pressed="${UI.face === 'back'}">关联练习 ${questions.length}</button></div></div><div class="stack grow face-content" id="card-face-content" data-face="${UI.face}">${UI.face === 'back' ? renderQuestions(card) : `<div class="stack grow scroll"><div class="eyebrow">KNOWLEDGE / 知识正文</div><h1 class="card-title">${esc(card.title)}</h1><p class="card-copy">${esc(card.body)}</p>${card.sections?.map((section) => `<h3>${esc(section.title)}</h3><p class="card-copy small muted">${esc(section.body)}</p>`).join('') ?? ''}<div class="unit soft"><span class="caption muted">知识来源</span><p class="small">${esc(card.sourceLabel)}</p>${action('查看原资料 ↗', 'card-source', card.id)}</div><div class="rule"></div><h3>相关概念</h3><div class="wrap">${card.relations.map((relation, index) => action(esc(relation), 'related-card', `${card.id}:${index}`, 'filter')).join('')}</div>${card.notes.length ? `<h3>我的笔记</h3>${card.notes.map((note) => `<p class="small muted">${esc(note)}</p>`).join('')}` : ''}</div><div class="row-between card-footer"><div class="stack" style="gap:4px">${statusTag(card)}<span class="caption muted">正文与练习共用一张知识卡</span></div>${action(card.status === '出题中' ? '查看出题进度' : '翻面开始练习 ↻', card.status === '出题中' ? 'jobs' : 'card-face', 'back', 'btn green')}</div>`}</div>`
+        return `<div class="glass stack card-stack-front"><div class="stack grow face-content" id="card-face-content" data-face="${UI.face}">${UI.face === 'back' ? renderQuestions(card) : `<div class="stack grow scroll"><h1 class="card-title card-drag-handle">${esc(card.title)}</h1><p class="card-copy">${esc(card.body)}</p>${card.sections?.map((section) => `<h3>${esc(section.title)}</h3><p class="card-copy small muted">${esc(section.body)}</p>`).join('') ?? ''}<div class="unit soft"><span class="caption muted">知识来源</span><p class="small">${esc(card.sourceLabel)}</p>${action('查看原资料 ↗', 'card-source', card.id)}</div><div class="rule"></div><h3>相关概念</h3><div class="wrap">${card.relations.map((relation, index) => action(esc(relation), 'related-card', `${card.id}:${index}`, 'filter')).join('')}</div>${card.notes.length ? `<h3>我的笔记</h3>${card.notes.map((note) => `<p class="small muted">${esc(note)}</p>`).join('')}` : ''}</div>${card.status === '出题中' ? `<div class="row-between card-footer">${action('查看出题进度', 'jobs', '', 'btn compact')}</div>` : ''}`}</div></div><div class="card-stack-backing" aria-hidden="true"></div><button type="button" id="card-stack-switch" class="card-stack-switch" data-action="card-face" data-value="${UI.face === 'front' ? 'back' : 'front'}" aria-label="${UI.face === 'front' ? '切换到关联练习' : '切换到知识正文'}"><span class="card-stack-rear-preview" aria-hidden="true"><span class="eyebrow">${UI.face === 'front' ? 'PRACTICE / 关联练习' : 'KNOWLEDGE / 知识正文'}</span><span class="card-title">${esc(card.title)}</span></span><span class="card-stack-rear-bottom"><span class="card-stack-switch-title">${UI.face === 'front' ? '关联练习' : '知识正文'}</span><span class="card-stack-switch-hint">${UI.face === 'front' ? (card.status === '出题中' ? '题目准备中' : questions.length ? `${questions.length} 道练习` : '尚未生成练习') : '回到知识正文'} · 点击切换 ↗</span></span></button>`
       }
 
       function renderQuestions(card) {
         const questions = questionsFor(card.id)
         const question = questions.find((item) => item.id === UI.questionId) ?? questions[0]
         if (!question || card.status === '出题中')
-          return `<div class="stack grow"><div class="eyebrow">PRACTICE / 关联练习</div><h2>${esc(card.title)}</h2>${empty(card.status === '未出题' ? '尚未生成练习' : '题目正在准备', '知识卡已保存，可以先翻回正面阅读。')}<div class="row-between">${action('↻ 返回知识正文', 'card-face', 'front')}${action(card.status === '未出题' ? '准备关联练习' : '查看后台任务', card.status === '未出题' ? 'prepare-quiz' : 'jobs', card.id, 'btn dark')}</div></div>`
+          return `<div class="stack grow"><div class="eyebrow">PRACTICE / 关联练习</div><h2 class="card-drag-handle">${esc(card.title)}</h2>${empty(card.status === '未出题' ? '尚未生成练习' : '题目正在准备', '可点击下方的知识正文卡片继续阅读。')}<div class="row-between">${action(card.status === '未出题' ? '准备关联练习' : '查看后台任务', card.status === '未出题' ? 'prepare-quiz' : 'jobs', card.id, 'btn dark')}</div></div>`
         UI.questionId = question.id
         const answered = UI.submitted || (!UI.replay && Boolean(question.lastAnswer))
         const choice = answered && !UI.submitted && !UI.replay ? question.lastAnswer : UI.picked
         const correct = answered && choice === question.answer
         if (UI.questionTab === 'history')
-          return `<div class="row-between"><h2>本卡练习记录</h2>${action('返回题目', 'question-tab', 'questions')}</div><div class="grow scroll">${historyItems(DATA.history.filter((item) => item.cardId === card.id))}</div>`
-        return `<div class="row-between"><div class="wrap"><span class="eyebrow">PRACTICE / 关联练习</span>${tag(question.dim)}</div>${action('练习记录', 'question-tab', 'history')}</div><h2>${esc(card.title)}</h2><div class="wrap" role="group" aria-label="选择关联题目">${questions.map((item, index) => `<button class="filter ${question.id === item.id ? 'active' : ''}" aria-pressed="${question.id === item.id}" data-action="question" data-value="${item.id}">第 ${index + 1} 题${item.lastAnswer ? (item.lastAnswer === item.answer ? ' · 已做对' : ' · 做错') : ' · 未练'}</button>`).join('')}</div><div class="stack grow scroll"><p>${esc(question.stem)}</p><div class="stack" role="group" aria-label="选择题选项">${question.options.map((option) => `<button class="question-option ${choice === option.k ? 'picked' : ''} ${answered && option.k === question.answer ? 'correct' : ''} ${answered && choice === option.k && !correct ? 'incorrect' : ''}" data-action="pick-answer" data-value="${option.k}" aria-pressed="${choice === option.k}" aria-disabled="${answered}"><span class="option-letter">${option.k}</span><span>${esc(option.t)}</span>${answered && option.k === question.answer ? '<span class="caption">正确答案</span>' : ''}</button>`).join('')}</div>${answered ? `<div class="answer-note stack"><div class="row-between">${tag(correct ? '回答正确' : '还需巩固', correct ? '' : 'error')}<span class="caption muted">出题版本 ${esc(question.cardVersion)}</span></div><p class="small">${esc(question.analysis)}</p></div>` : '<p class="small muted">选择答案后提交；也可以向 AI 追问当前知识点。</p>'}</div><div class="row-between card-footer"><div class="wrap">${action('带着本题问 AI', 'ask-question', question.id, 'btn')}${answered ? action('重做本题', 'replay-question', question.id) : ''}</div>${answered ? action('下一题 →', 'next-question', question.id, 'btn dark') : `<button class="btn dark" data-action="submit-answer" ${!UI.picked ? 'disabled' : ''}>提交答案</button>`}</div>`
+          return `<div class="row-between"><h2 class="card-drag-handle">本卡练习记录</h2>${action('返回题目', 'question-tab', 'questions')}</div><div class="grow scroll">${historyItems(DATA.history.filter((item) => item.cardId === card.id))}</div>`
+        return `<div class="row-between"><div class="wrap"><span class="eyebrow">PRACTICE / 关联练习</span>${tag(question.dim)}</div>${action('练习记录', 'question-tab', 'history')}</div><h2 class="card-drag-handle">${esc(card.title)}</h2><div class="wrap" role="group" aria-label="选择关联题目">${questions.map((item, index) => `<button class="filter ${question.id === item.id ? 'active' : ''}" aria-pressed="${question.id === item.id}" data-action="question" data-value="${item.id}">第 ${index + 1} 题${item.lastAnswer ? (item.lastAnswer === item.answer ? ' · 已做对' : ' · 做错') : ' · 未练'}</button>`).join('')}</div><div class="stack grow scroll"><p>${esc(question.stem)}</p><div class="stack" role="group" aria-label="选择题选项">${question.options.map((option) => `<button class="question-option ${choice === option.k ? 'picked' : ''} ${answered && option.k === question.answer ? 'correct' : ''} ${answered && choice === option.k && !correct ? 'incorrect' : ''}" data-action="pick-answer" data-value="${option.k}" aria-pressed="${choice === option.k}" aria-disabled="${answered}"><span class="option-letter">${option.k}</span><span>${esc(option.t)}</span>${answered && option.k === question.answer ? '<span class="caption">正确答案</span>' : ''}</button>`).join('')}</div>${answered ? `<div class="answer-note stack"><div class="row-between">${tag(correct ? '回答正确' : '还需巩固', correct ? '' : 'error')}<span class="caption muted">出题版本 ${esc(question.cardVersion)}</span></div><p class="small">${esc(question.analysis)}</p></div>` : '<p class="small muted">选择答案后提交；也可以向 AI 追问当前知识点。</p>'}</div><div class="row-between card-footer"><div class="wrap">${action('带着本题问 AI', 'ask-question', question.id, 'btn')}${answered ? action('重做本题', 'replay-question', question.id) : ''}</div>${answered ? action('下一题 →', 'next-question', question.id, 'btn dark') : `<button class="btn dark" data-action="submit-answer" ${!UI.picked ? 'disabled' : ''}>提交答案</button>`}</div>`
       }
 
       function historyItems(items) {
@@ -2482,7 +3064,7 @@
       }
 
       function renderHistory() {
-        return `<section class="glass stack grow"><div class="row-between"><h2>练习历史</h2><span class="small muted">保留作答结果与当时的知识卡版本</span></div><div class="grow scroll">${historyItems(DATA.history)}</div></section>`
+        return `<section class="glass stack grow"><div class="row-between"><h2>练习历史</h2><span class="small muted">保留作答结果与当时的知识卡版本</span></div><p class="small muted">有 AI 讨论的题目可回看本题讨论记录。</p><div class="grow scroll">${historyItems(DATA.history)}</div></section>`
       }
 
       function renderWrongs() {
@@ -2496,7 +3078,7 @@
         const question = selected
           ? DATA.quizzes.find((item) => item.id === selected.questionId)
           : null
-        return `<div class="row-between toolbar"><div class="tabs" role="group" aria-label="错题状态">${[
+        const statusTabs = `<div class="tabs" role="group" aria-label="错题状态">${[
           ['wrong', '未做对'],
           ['correct', '已做对'],
         ]
@@ -2506,7 +3088,25 @@
           )
           .join(
             '',
-          )}</div><span class="small muted">保留曾经做错的题，做对后仍可回看。</span></div><div class="workspace-grid"><section class="glass stack"><h3>错题记录</h3><div class="stack grow scroll directory-list">${list.map((wrong) => `<button class="list-button ${wrong.id === selected?.id ? 'selected' : ''}" data-action="wrong-select" data-value="${wrong.id}"><span class="caption muted">${esc(wrong.dim)} · 曾错 ${wrong.count} 次</span><h3>${esc(wrong.title)}</h3><span class="caption muted">${esc(cardById(wrong.cardId)?.title)}</span></button>`).join('') || empty('当前分类暂无错题', UI.wrongFilter === 'wrong' ? '继续保持，所有曾错题都已做对。' : '重做答对后，记录会出现在这里。')}</div></section><section class="glass stack detail">${selected && question ? `<div class="row-between card-header"><div class="wrap">${tag(selected.result === 'correct' ? '已做对' : '未做对', selected.result === 'correct' ? '' : 'error')}${tag(`曾错 ${selected.count} 次`, 'neutral')}${tag(`出题版本 ${question.cardVersion}`, 'neutral')}</div>${action('查看原知识卡 ↗', 'open-card', selected.cardId)}</div><h2>${esc(selected.title)}</h2><div class="stack grow scroll"><p>${esc(question.stem)}</p>${UI.wrongRetry ? `<div class="stack" role="group" aria-label="重做错题选项">${question.options.map((option) => `<button class="question-option ${UI.picked === option.k ? 'picked' : ''}" aria-pressed="${UI.picked === option.k}" data-action="wrong-pick" data-value="${option.k}"><span class="option-letter">${option.k}</span><span>${esc(option.t)}</span></button>`).join('')}</div>` : `<div class="unit error"><span class="caption danger">曾经的误选</span><p class="small">${esc(selected.wrongChoice)}</p></div><div class="unit success"><span class="caption">正确答案</span><p class="small">${esc(question.answer)}. ${esc(question.options.find((option) => option.k === question.answer)?.t)}</p></div><div class="answer-note"><h3>核心误区辨析</h3><p class="small muted">${esc(question.analysis)}</p></div>`}</div><div class="row-between card-footer"><div class="wrap">${UI.wrongRetry ? action('取消重做', 'wrong-cancel') : action('带着本题问 AI', 'ask-question', question.id, 'btn')}${action('删除记录', 'wrong-delete', selected.id, 'text-btn danger')}</div>${UI.wrongRetry ? `<button class="btn dark" data-action="wrong-submit" data-value="${selected.id}" ${!UI.picked ? 'disabled' : ''}>提交答案</button>` : action('重做原题', 'wrong-retry', selected.id, 'btn dark')}</div>` : empty('暂无选中的错题', '首次答对的题不会进入错题本。')}</section></div>`
+          )}</div>`
+        return `<div class="workspace-grid"><section class="glass stack"><h3>错题记录</h3>${statusTabs}<p class="small muted">保留曾经做错的题，做对后仍可回看。</p><div class="stack grow scroll directory-list">${list.map((wrong) => `<button class="list-button ${wrong.id === selected?.id ? 'selected' : ''}" data-action="wrong-select" data-value="${wrong.id}"><span class="caption muted">${esc(wrong.dim)} · 曾错 ${wrong.count} 次</span><h3>${esc(wrong.title)}</h3><span class="caption muted">${esc(cardById(wrong.cardId)?.title)}</span></button>`).join('') || empty('当前分类暂无错题', UI.wrongFilter === 'wrong' ? '继续保持，所有曾错题都已做对。' : '重做答对后，记录会出现在这里。')}</div></section><section class="glass stack detail">${selected && question ? `<div class="row-between card-header"><div class="wrap">${tag(selected.result === 'correct' ? '已做对' : '未做对', selected.result === 'correct' ? '' : 'error')}${tag(`曾错 ${selected.count} 次`, 'neutral')}${tag(`出题版本 ${question.cardVersion}`, 'neutral')}</div>${action('查看原知识卡 ↗', 'open-card', selected.cardId)}</div><h2>${esc(selected.title)}</h2><div class="stack grow scroll"><p>${esc(question.stem)}</p>${UI.wrongRetry ? `<div class="stack" role="group" aria-label="重做错题选项">${question.options.map((option) => `<button class="question-option ${UI.picked === option.k ? 'picked' : ''}" aria-pressed="${UI.picked === option.k}" data-action="wrong-pick" data-value="${option.k}"><span class="option-letter">${option.k}</span><span>${esc(option.t)}</span></button>`).join('')}</div>` : `<div class="unit error"><span class="caption danger">曾经的误选</span><p class="small">${esc(selected.wrongChoice)}</p></div><div class="unit success"><span class="caption">正确答案</span><p class="small">${esc(question.answer)}. ${esc(question.options.find((option) => option.k === question.answer)?.t)}</p></div><div class="answer-note"><h3>核心误区辨析</h3><p class="small muted">${esc(question.analysis)}</p></div>`}</div><div class="row-between card-footer"><div class="wrap">${UI.wrongRetry ? action('取消重做', 'wrong-cancel') : action('带着本题问 AI', 'ask-question', question.id, 'btn')}${action('删除记录', 'wrong-delete', selected.id, 'text-btn danger')}</div>${UI.wrongRetry ? `<button class="btn dark" data-action="wrong-submit" data-value="${selected.id}" ${!UI.picked ? 'disabled' : ''}>提交答案</button>` : action('重做原题', 'wrong-retry', selected.id, 'btn dark')}</div>` : empty('暂无选中的错题', '首次答对的题不会进入错题本。')}</section></div>`
+      }
+
+      function renderImportZone() {
+        return `<section class="glass import-zone" id="import-zone" aria-label="导入资料">
+          <div class="import-intro">
+            <span class="import-icon" aria-hidden="true"><svg width="20" height="20" viewBox="0 0 24 24" fill="none"><path d="M12 15V4m0 0L8 8m4-4 4 4M5 15v3a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2v-3" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"/></svg></span>
+          </div>
+          <div>
+            <div class="import-composer">
+              <textarea id="import-links" rows="1" aria-label="网页或视频链接，每行一个" placeholder="粘贴网页或视频链接…">${esc(UI.importLinks)}</textarea>
+              ${action('选择文件', 'choose-files', '', 'btn compact')}
+              <input id="import-files" type="file" multiple hidden>
+              ${action('添加链接', 'queue-links', '', 'btn dark compact')}
+            </div>
+          </div>
+          ${UI.importItems.length ? `<div class="import-pending"><div class="import-queue" aria-label="待导入资料">${UI.importItems.map((item) => `<div class="import-item"><span class="caption muted">${item.kind === 'file' ? '文件' : '链接'}</span><span class="small import-item-name" title="${esc(item.name)}">${esc(item.name)}</span>${action('移除', 'remove-import', item.id)}</div>`).join('')}</div><span class="caption muted">${UI.importItems.length} 项待导入</span>${action('开始导入', 'start-import', '', 'btn green compact')}</div>` : ''}
+        </section>`
       }
 
       function renderSources() {
@@ -2514,6 +3114,10 @@
           (source) => UI.sourceTab !== 'collected' || source.collected,
         )
         const selected = sources.find((source) => source.id === UI.sourceId) ?? sources[0]
+        if (selected && selected.id !== UI.sourceId) {
+          UI.sourceFace = 'front'
+          UI.sourceCardIndex = 0
+        }
         if (selected) UI.sourceId = selected.id
         return `<div class="row-between toolbar"><div class="tabs" role="group" aria-label="知识来源分类">${[
           ['all', '全部来源'],
@@ -2525,7 +3129,63 @@
           )
           .join(
             '',
-          )}</div>${action('+ 导入资料', 'import', '', 'btn dark')}</div><div class="workspace-grid"><section class="glass stack"><div class="row-between"><h2>知识来源</h2><span class="caption muted">${sources.length} 份资料</span></div><div class="stack grow scroll directory-list">${sources.map((source) => `<button class="list-button ${source.id === selected?.id ? 'selected' : ''}" data-action="source-select" data-value="${source.id}"><div class="row-between">${tag(source.slot)}${tag(source.status === 'Schema 通过' ? '已整理' : source.status === 'AI 解析中' ? '整理中' : '待补充', source.status === 'Schema 通过' ? '' : 'warning')}</div><h3>${esc(source.title)}</h3><p class="small muted">${esc(source.meta)}</p></button>`).join('') || empty('还没有收藏资料')}</div></section><section class="glass stack detail">${selected ? `<div class="row-between card-header"><div class="wrap">${tag(selected.slot)}${tag('整理后的原资料', 'neutral')}</div>${action(selected.collected ? '取消收藏' : '收藏资料', 'source-collect', selected.id)}</div><h1 class="card-title">${esc(selected.title)}</h1><div class="stack grow scroll"><p class="card-copy small">${esc(selected.body)}</p><div class="unit soft"><p class="small muted">原资料保留出处。生成的知识卡将先进入草稿预览，由你确认后保存。</p></div></div><div class="row-between card-footer"><span class="caption muted">先阅读，再决定是否沉淀</span><button class="btn green" data-action="source-draft" data-value="${selected.id}" ${selected.status !== 'Schema 通过' ? 'disabled' : ''}>生成知识卡草稿</button></div>` : empty('选择一份资料查看内容')}</section></div>`
+          )}</div></div><div class="workspace-grid"><section class="glass stack source-list-panel"><div class="row-between"><h2>知识来源</h2><span class="caption muted">${sources.length} 份资料</span></div><div class="stack grow scroll directory-list">${sources.map((source) => `<button class="list-button ${source.id === selected?.id ? 'selected' : ''}" data-action="source-select" data-value="${source.id}"><div class="row-between">${tag(source.slot)}${tag(source.status === 'Schema 通过' ? '已整理' : source.status === 'AI 解析中' ? '资料解析中' : source.status === '已取消' ? '已取消' : '待补充', source.status === 'Schema 通过' ? '' : 'warning')}</div><h3>${esc(source.title)}</h3><p class="small muted">${esc(source.meta)}</p></button>`).join('') || empty('还没有收藏资料')}</div></section><section class="detail card-stack" id="source-detail">${selected ? renderSourceStack(selected) : `<div class="glass stack grow">${empty('选择一份资料查看内容')}</div>`}</section></div>${renderImportZone()}`
+      }
+
+      // Values belong to the caller; the renderer only draws and labels the controls.
+      function renderCircularPaginator(pages, currentIndex, actionName, idPrefix) {
+        const count = pages.length
+        if (count < 2) return ''
+        const radius = 15
+        const step = 360 / count
+        const gap = Math.min(16, step * 0.4)
+        // Shrink round caps on dense rings to keep neighboring arcs distinct.
+        const activeWidth = Math.min(3.5, radius * gap * Math.PI / 180 * 0.95)
+        const point = (angle) => {
+          const radians = angle * Math.PI / 180
+          return [20 + radius * Math.cos(radians), 20 + radius * Math.sin(radians)]
+        }
+        const segments = pages.map((page, index) => {
+          const start = -90 + index * step + gap / 2
+          const end = -90 + (index + 1) * step - gap / 2
+          const [x1, y1] = point(start)
+          const [x2, y2] = point(end)
+          const path = `M ${x1.toFixed(3)} ${y1.toFixed(3)} A ${radius} ${radius} 0 ${end - start > 180 ? 1 : 0} 1 ${x2.toFixed(3)} ${y2.toFixed(3)}`
+          const label = `切换到第 ${index + 1} 项：${page.label}`
+          return `<g id="${idPrefix}-segment-${index}" class="circular-paginator-control" role="button" tabindex="0" data-action="${actionName}" data-value="${esc(page.value)}" data-preview="${index + 1}/${count}" aria-label="${esc(label)}" ${index === currentIndex ? 'aria-current="page"' : ''}><title>${esc(label)}</title><path class="circular-paginator-hit" d="${path}"/><path class="circular-paginator-segment" d="${path}"/></g>`
+        }).join('')
+        const next = pages[(currentIndex + 1) % count]
+        const currentText = currentIndex < 0 ? '—' : `${currentIndex + 1}/${count}`
+        const hoverWidth = Math.min(4, radius * gap * Math.PI / 180 * 0.98)
+        return `<span class="circular-paginator-wrap" data-current="${currentText}"><svg class="circular-paginator" viewBox="0 0 40 40" role="group" aria-label="${currentIndex < 0 ? `原资料，关联 ${count} 项` : `卡片分页，当前第 ${currentIndex + 1} 项，共 ${count} 项`}" style="--segment-width: ${Math.min(3, activeWidth).toFixed(3)}px; --segment-active-width: ${activeWidth.toFixed(3)}px; --segment-hover-width: ${hoverWidth.toFixed(3)}px; --segment-hit-width: ${Math.min(8, radius * step * Math.PI / 180 * 0.8).toFixed(3)}px"><rect width="40" height="40" fill="transparent" pointer-events="all"/><circle class="circular-paginator-surface" cx="20" cy="20" r="20"/>${segments}<g id="${idPrefix}-next" class="circular-paginator-control circular-paginator-center" role="button" tabindex="0" data-action="${actionName}" data-value="${esc(next.value)}" aria-label="下一项：${esc(next.label)}"><title>下一项：${esc(next.label)}</title><circle cx="20" cy="20" r="10"/><text x="20" y="20" aria-hidden="true">${currentText}</text></g></svg></span>`
+      }
+
+      function sourceStackItems(sourceId) {
+        return [
+          ...DATA.cards.filter((card) => card.sourceId === sourceId).map((card) => ({ kind: 'card', item: card })),
+          ...DATA.drafts.filter((draft) => draft.sourceId === sourceId && draft.state === 'pending').map((draft) => ({ kind: 'draft', item: draft })),
+        ]
+      }
+
+      function renderSourceStack(source) {
+        const items = sourceStackItems(source.id)
+        const cards = items.filter((entry) => entry.kind === 'card')
+        const drafts = items.filter((entry) => entry.kind === 'draft')
+        const isFront = UI.sourceFace === 'front' || !items.length
+        UI.sourceCardIndex = Math.max(0, Math.min(UI.sourceCardIndex, items.length - 1))
+        const current = items[UI.sourceCardIndex]
+        const pageIndex = isFront ? 0 : UI.sourceCardIndex + 1
+        const pages = [
+          { value: '0', label: `原文：${source.title}` },
+          ...items.map((entry, index) => ({ value: String(index + 1), label: `${entry.kind === 'draft' ? '草稿' : '知识卡'}：${entry.item.title}` })),
+        ]
+        const nextIndex = (pageIndex + 1) % pages.length
+        const paginator = renderCircularPaginator(pages, pageIndex, 'source-card-page', 'source-paginator')
+        const cardContent = current ? `<div class="card-stack-heading"><h2 class="card-title card-drag-handle">${esc(current.item.title)}</h2>${paginator}</div><div class="row">${current.kind === 'card' ? statusTag(current.item) : tag(current.item.updateCardId ? '更新草稿' : '待确认', 'warning')}<span class="caption muted">${current.kind === 'card' ? `已保存 · ${esc(current.item.version)}` : '草稿 · 尚未保存'}</span></div><div class="stack grow scroll"><p class="card-copy">${esc(current.item.body)}</p>${current.item.sections?.map((section) => `<h3>${esc(section.title)}</h3><p class="card-copy small muted">${esc(section.body)}</p>`).join('') ?? ''}</div><div class="row-between card-footer">${action('返回原文', 'source-card-page', '0', 'btn compact')}${current.kind === 'card' ? action('打开知识卡 ↗', 'open-card', current.item.id, 'btn dark compact') : action('预览草稿 ↗', 'preview-draft', current.item.id, 'btn dark compact')}</div>` : ''
+        const rearTitle = pages[nextIndex].label
+        const rearHint = isFront ? `${cards.length} 张卡片 · ${drafts.length} 份草稿 · 点击切换 ↗` : '点击切换 ↗'
+        const rear = pages.length > 1 ? `<div class="card-stack-backing" aria-hidden="true"></div><button type="button" id="source-stack-switch" class="card-stack-switch" data-action="source-card-page" data-value="${nextIndex}" aria-label="切换到${esc(rearTitle)}"><span class="card-stack-rear-preview" aria-hidden="true"><span class="eyebrow">NEXT / 下一张</span><span class="card-title">${esc(rearTitle)}</span></span><span class="card-stack-rear-bottom"><span class="card-stack-switch-title">${esc(rearTitle)}</span><span class="card-stack-switch-hint">${rearHint}</span></span></button>` : ''
+        return `<div class="glass stack card-stack-front ${isFront ? 'source-original' : ''}"><div class="stack grow face-content" id="source-face-content">${isFront ? `<div class="card-stack-heading"><h1 class="card-title card-drag-handle">${esc(source.title)}</h1>${paginator}</div><div class="row">${tag('原文')}</div><div class="stack grow scroll"><p class="card-copy small">${esc(source.body)}</p><div class="unit soft"><p class="small muted">原资料保留出处。生成的知识卡将先进入草稿预览，由你确认后保存。</p></div></div><div class="row-between card-footer" style="justify-content: flex-end"><button class="btn green" data-action="source-draft" data-value="${source.id}" ${source.status !== 'Schema 通过' ? 'disabled' : ''}>生成知识卡草稿</button></div>` : cardContent}</div></div>${rear}`
       }
 
       function renderRadar() {
@@ -2543,41 +3203,119 @@
           )}</div>${action('返回知识地图 ↗', 'navigate', 'map')}</div><section class="glass stack grow"><div class="row-between"><h2>下一步值得学</h2>${tag('每次补齐一个具体知识点')}</div><div class="stack grow scroll">${recommendations.map((radar) => `<article class="unit stack"><span class="eyebrow">${esc(radar.tag)}</span><h2>${esc(radar.title)}</h2><p class="small muted">${esc(radar.reason)}</p><div class="row-between recommend-footer"><span class="caption muted">${esc(radar.chain)}</span><div class="wrap">${radar.status === 'rec' ? action('延后', 'defer', radar.id) : ''}${action('采纳并预览', 'adopt', radar.id, 'btn green')}</div></div></article>`).join('') || empty('这一轮推荐已处理', '已采纳的知识点可以在首页追踪进度。')}</div></section>`
       }
 
+      function mapNodes() {
+        const positions = {
+          n1: [22, 53], n2: [8, 37], n3: [62, 15], n4: [42, 16],
+          n5: [31, 85], n6: [64, 84], n7: [84, 56],
+        }
+        const topics = [
+          { id: 'topic-engineering', title: '工程实践', x: 20, y: 16 },
+          { id: 'topic-system', title: '系统设计', x: 46, y: 60 },
+          { id: 'topic-frontend', title: '前端开发', x: 84, y: 20 },
+        ].map((topic) => {
+          const count = DATA.cards.filter((card) => card.themes.includes(topic.title)).length
+          return { ...topic, kind: 'topic', count, desc: `这个主题包含 ${count} 张知识卡。选择关联节点继续探索。` }
+        })
+        return topics.concat(DATA.mapNodes.map((node) => ({
+          ...node,
+          x: positions[node.id][0],
+          y: positions[node.id][1],
+          kind: node.isGap ? 'gap' : ['n2', 'n3'].includes(node.id) ? 'concept' : 'card',
+        })))
+      }
+
+      function mapLinks(nodes) {
+        const relations = [
+          ['n1', 'n2', 'prerequisite'], ['n1', 'n3', 'prerequisite'],
+          ['n1', 'n4', 'gap'], ['n1', 'n5', 'relation'],
+          ['n5', 'n6', 'relation'], ['n3', 'n7', 'relation'], ['n6', 'n7', 'relation'],
+        ].map(([from, to, kind]) => ({ from, to, kind }))
+        const topics = nodes.filter((node) => node.kind === 'topic')
+        const cards = nodes.filter((node) => node.kind === 'card')
+        const memberships = topics.flatMap((topic) => cards
+          .filter((node) => cardById(node.cardId)?.themes.includes(topic.title))
+          .map((node) => ({ from: topic.id, to: node.id, kind: 'membership' })))
+        return [...memberships, ...relations]
+      }
+
+      function mapDistances(rootId, links) {
+        const distances = new Map([[rootId, 0]])
+        const queue = [rootId]
+        for (let i = 0; i < queue.length; i += 1) {
+          const current = queue[i]
+          for (const link of links) {
+            const next = link.from === current ? link.to : link.to === current ? link.from : null
+            if (next && !distances.has(next)) {
+              distances.set(next, distances.get(current) + 1)
+              queue.push(next)
+            }
+          }
+        }
+        return distances
+      }
+
+      function mapRelationLabel(link, selectedId) {
+        if (link.kind === 'membership') return '主题归属'
+        if (link.kind === 'gap') return '推荐补齐'
+        if (link.kind === 'prerequisite') return link.from === selectedId ? '前置知识' : '后续知识'
+        return '相关知识'
+      }
+
       function renderMap() {
-        const selected = DATA.mapNodes.find((node) => node.id === UI.mapNodeId) ?? DATA.mapNodes[0]
-        const links = [
-          ['n1', 'n2'],
-          ['n1', 'n3'],
-          ['n1', 'n4'],
-          ['n1', 'n5'],
-          ['n5', 'n6'],
-          ['n3', 'n7'],
-          ['n6', 'n7'],
-        ]
-        return `<div class="row-between toolbar"><div class="wrap"><h2>知识地图</h2>${tag('实线 · 已有知识', 'neutral')}${tag('虚线 · 推荐补齐')}</div>${action('查看知识雷达 ↗', 'navigate', 'radar')}</div><div class="map-layout"><section class="glass stack"><p class="small muted">沿着关联探索知识；拖动平移，使用按钮缩放。</p><div class="map-canvas grow" id="map-canvas" role="region" aria-label="可拖动的知识关系图"><div class="map-stage" id="map-stage"><svg width="1000" height="540" aria-hidden="true">${links
-          .map(([from, to]) => {
-            const start = DATA.mapNodes.find((node) => node.id === from)
-            const end = DATA.mapNodes.find((node) => node.id === to)
-            return `<line class="map-line ${end.isGap ? 'gap' : ''}" x1="${start.x * 10}" y1="${start.y * 5.4}" x2="${end.x * 10}" y2="${end.y * 5.4}"/>`
+        const nodes = mapNodes()
+        const selected = nodes.find((node) => node.id === UI.mapNodeId) ?? nodes[0]
+        const links = mapLinks(nodes)
+        const label = (node) => node.title.replace('◌ 缺口：', '')
+        const kindLabel = (node) => node.kind === 'topic' ? `主题 · ${node.count} 张卡` :
+          node.kind === 'gap' ? '推荐补齐' : node.kind === 'concept' ? '相关概念' : '知识卡'
+        const connected = links.filter((link) => link.from === selected.id || link.to === selected.id)
+        const local = UI.mapMode === 'local'
+        const distances = mapDistances(selected.id, links)
+        const visibleNodes = local ? nodes.filter((node) => (distances.get(node.id) ?? Infinity) <= UI.mapDepth) : nodes
+        const visibleIds = new Set(visibleNodes.map((node) => node.id))
+        const visibleLinks = links.filter((link) => visibleIds.has(link.from) && visibleIds.has(link.to))
+        const canExpand = local && nodes.some((node) => {
+          const distance = distances.get(node.id)
+          return distance !== undefined && distance > UI.mapDepth
+        })
+        const others = visibleNodes.filter((node) => node.id !== selected.id)
+        const positions = new Map(visibleNodes.map((node) => [node.id, { x: node.x, y: node.y }]))
+        if (local) {
+          positions.set(selected.id, { x: 50, y: 50 })
+          others.forEach((node, index) => {
+            const angle = -Math.PI / 2 + index * 2 * Math.PI / others.length
+            positions.set(node.id, { x: 50 + 37 * Math.cos(angle), y: 50 + 36 * Math.sin(angle) })
           })
-          .join(
-            '',
-          )}</svg>${DATA.mapNodes.map((node) => `<button class="map-node ${node.id === selected.id ? 'active' : ''} ${node.isGap ? 'gap' : ''}" style="left:${node.x}%;top:${node.y}%" data-action="map-select" data-value="${node.id}" aria-pressed="${node.id === selected.id}">${esc(node.title.replace('◌ 缺口：', ''))}<span class="caption muted">${node.isGap ? '推荐补齐' : esc(cardById(node.cardId)?.themes[0] ?? '相关概念')}</span></button>`).join('')}</div><div class="map-controls">${action('−', 'map-zoom', '-0.15', 'icon-btn')}${action('＋', 'map-zoom', '0.15', 'icon-btn')}${action('复位', 'map-reset', '', 'btn compact')}</div><span class="caption muted map-help">选择节点查看关联</span></div></section><aside class="glass stack"><span class="eyebrow">${selected.isGap ? 'DISCOVER / 推荐知识' : 'CONCEPT / 当前概念'}</span><h2>${esc(selected.title.replace('◌ 缺口：', ''))}</h2><p class="small muted">${esc(selected.desc)}</p><div class="rule"></div><h3>相关概念</h3><div class="stack grow">${links
-          .filter((link) => link.includes(selected.id))
-          .map((link) =>
-            DATA.mapNodes.find((node) => node.id === link.find((nodeId) => nodeId !== selected.id)),
-          )
-          .map((node) =>
-            action(
-              esc(node.title.replace('◌ 缺口：', '')),
-              'map-select',
-              node.id,
-              'list-button small',
-            ),
-          )
-          .join(
-            '',
-          )}</div>${selected.isGap ? action('采纳并预览', 'adopt', 'r1', 'btn green') : ['n2', 'n3'].includes(selected.id) ? action('查找相关知识 →', 'map-search', selected.id, 'btn dark') : action('打开知识卡 →', 'open-card', selected.cardId, 'btn dark')}</aside></div>`
+        }
+        const mobileGroups = local
+          ? ['前置知识', '后续知识', '相关知识', '推荐补齐', '主题归属'].map((group) => ({
+              title: group,
+              items: connected.filter((link) => mapRelationLabel(link, selected.id) === group)
+                .map((link) => nodes.find((node) => node.id === (link.from === selected.id ? link.to : link.from))),
+            })).concat([{ title: '更多关联', items: others.filter((node) => (distances.get(node.id) ?? 0) > 1) }])
+          : ['topic', 'card', 'concept', 'gap'].map((kind) => ({
+              title: { topic: '主题', card: '知识卡', concept: '相关概念', gap: '推荐补齐' }[kind],
+              items: nodes.filter((node) => node.kind === kind),
+            }))
+        const selectedAction = selected.kind === 'topic'
+          ? action('查看主题知识 →', 'map-topic', selected.title, 'btn dark')
+          : selected.kind === 'gap' ? action('采纳并预览', 'adopt', 'r1', 'btn green')
+          : selected.kind === 'concept' ? action('查找相关知识 →', 'map-search', selected.id, 'btn dark')
+          : action('打开知识卡 →', 'open-card', selected.cardId, 'btn dark')
+        return `<div class="map-layout"><section class="glass stack" aria-label="知识地图"><div id="map-view-status" class="map-view-status" tabindex="-1" role="status" aria-live="polite">${local ? `局部视图，以「${esc(label(selected))}」为中心，已展开 ${UI.mapDepth} 层，隐藏 ${nodes.length - visibleNodes.length} 个节点` : `全图视图，显示全部 ${nodes.length} 个示例节点`}</div><div class="map-display"><div class="map-view-actions" role="group" aria-label="地图视图操作"><button id="map-focus-control" class="icon-btn" data-action="map-focus" title="聚焦当前节点" aria-label="聚焦当前节点"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="6"/><circle cx="12" cy="12" r="2"/><path d="M12 2v3M12 19v3M2 12h3M19 12h3"/></svg></button><button id="map-expand-control" class="icon-btn" data-action="map-expand" title="展开更多关联" aria-label="展开更多关联" ${canExpand ? '' : 'disabled'}><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="6" cy="12" r="2.5"/><circle cx="18" cy="5" r="2.5"/><circle cx="18" cy="19" r="2.5"/><path d="m8.2 10.7 7.6-4.4M8.2 13.3l7.6 4.4M16 12h4M18 10v4"/></svg></button><button id="map-global-control" class="icon-btn" data-action="map-global" title="返回全图" aria-label="返回全图" ${local ? '' : 'disabled'}><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M3 12h18M12 3a15 15 0 0 1 0 18M12 3a15 15 0 0 0 0 18"/></svg></button></div><div class="map-canvas grow" id="map-canvas" role="region" aria-label="可拖动的知识关系图"><div class="map-stage" id="map-stage"><svg width="1000" height="540" aria-hidden="true">${visibleLinks.map((link) => {
+          const start = positions.get(link.from)
+          const end = positions.get(link.to)
+          return `<line class="map-line ${link.kind} ${link.from === selected.id || link.to === selected.id ? 'linked' : ''}" x1="${start.x * 10}" y1="${start.y * 5.4}" x2="${end.x * 10}" y2="${end.y * 5.4}"/>`
+        }).join('')}</svg>${visibleNodes.map((node) => {
+          const position = positions.get(node.id)
+          const directLink = node.id === selected.id ? null : connected.find((link) => link.from === node.id || link.to === node.id)
+          const caption = local && node.id === selected.id ? '当前探索中心' : local && directLink ? mapRelationLabel(directLink, selected.id) : kindLabel(node)
+          return `<button id="map-node-${node.id}" class="map-node ${node.kind} ${node.id === selected.id ? 'active' : ''}" style="left:${position.x}%;top:${position.y}%;${node.kind === 'topic' ? `--topic-size:${Math.min(168, 138 + node.count * 10)}px` : ''}" data-action="map-select" data-value="${node.id}" aria-pressed="${node.id === selected.id}" aria-label="${esc(`${label(node)}，${caption}`)}">${esc(label(node))}<span class="caption ${node.kind === 'topic' ? '' : 'muted'}">${esc(caption)}</span></button>`
+        }).join('')}</div><div class="map-controls"><button class="icon-btn" data-action="map-zoom" data-value="-0.15" aria-label="缩小地图">−</button><button class="icon-btn" data-action="map-zoom" data-value="0.15" aria-label="放大地图">＋</button>${action('复位', 'map-reset', '', 'btn compact')}</div><span class="caption muted map-help">选择节点切换探索中心</span></div><div class="map-mobile-view stack">${local ? `<div class="map-mobile-focus"><span class="caption">当前探索中心 · ${esc(kindLabel(selected))}</span><h3>${esc(label(selected))}</h3></div>` : ''}${mobileGroups.filter((group) => group.items.length).map((group) => `<div class="stack"><h3>${group.title}</h3>${group.items.map((node) => `<button id="map-mobile-${node.id}" class="list-button small map-mobile-node" data-action="map-select" data-value="${node.id}">${esc(label(node))}<span class="caption muted"> · ${esc(kindLabel(node))}</span></button>`).join('')}</div>`).join('')}${local && others.length === 0 ? '<p class="small muted">这个节点暂时没有关联。</p>' : ''}</div></div><details class="map-list"><summary>以列表查看${local ? '当前视图' : '所有'}节点</summary><div class="stack">${visibleNodes.map((node) => `<button class="list-button small" data-action="map-select" data-value="${node.id}" aria-pressed="${node.id === selected.id}">${esc(label(node))} · ${esc(kindLabel(node))}</button>`).join('')}</div></details></section><aside class="glass stack"><span class="eyebrow">${esc(kindLabel(selected))}</span><h2>${esc(label(selected))}</h2><p class="small muted">${esc(selected.desc)}</p>${selected.kind === 'card' ? `<p class="small muted">学习状态：${esc(cardById(selected.cardId)?.status ?? '暂无')}</p>` : ''}<div class="rule"></div><h3>${selected.kind === 'topic' ? '主题知识' : '相关节点'}</h3><div class="stack grow map-related">${connected.map((link) => {
+          const node = nodes.find((item) => item.id === (link.from === selected.id ? link.to : link.from))
+          const relation = mapRelationLabel(link, selected.id)
+          return `<button class="list-button small" data-action="map-select" data-value="${node.id}">${esc(label(node))}<span class="caption muted"> · ${relation}</span></button>`
+        }).join('') || '<p class="small muted">暂时没有关联节点。</p>'}</div>${selectedAction}</aside></div>`
       }
 
       function fitMap() {
@@ -2588,9 +3326,9 @@
         const scale =
           (compact ? 1 : Math.min(canvas.clientWidth / 1000, canvas.clientHeight / 540)) *
           UI.mapZoom
-        const selected = DATA.mapNodes.find((node) => node.id === UI.mapNodeId)
-        const anchorX = compact && selected ? selected.x * 10 : 500
-        const anchorY = compact && selected ? selected.y * 5.4 : 270
+        const selected = mapNodes().find((node) => node.id === UI.mapNodeId)
+        const anchorX = compact && selected && UI.mapMode === 'global' ? selected.x * 10 : 500
+        const anchorY = compact && selected && UI.mapMode === 'global' ? selected.y * 5.4 : 270
         stage.style.transform = `translate(${canvas.clientWidth / 2 - anchorX * scale + UI.mapX}px,${canvas.clientHeight / 2 - anchorY * scale + UI.mapY}px) scale(${scale})`
       }
 
@@ -2737,6 +3475,7 @@
         if (source) {
           source.status = 'Schema 通过'
           source.meta = '刚刚整理完成 · 图文可查阅'
+          if (source.demoImport) source.body = '这是整理后的示例资料。原型没有上传文件或抓取链接，可继续演示生成知识卡草稿。'
         }
         renderApp()
         openJobs()
@@ -3002,10 +3741,123 @@
         byId('chat-input').focus()
       }
 
-      function importDialog() {
-        openDialog(
-          `${dialogHeader('导入资料')}<p class="small muted">支持网页、视频链接或文档名称。本次使用示例内容演示资料整理。</p><form id="import-form" class="stack"><label class="field">资料链接或名称<input class="input" name="title" required placeholder="粘贴链接，或输入文档名称" autofocus></label><div class="dialog-foot"><button class="btn dark" type="submit">导入示例资料</button></div></form>`,
-        )
+      function addImportItems(names, kind) {
+        for (const name of names) UI.importItems.push({ id: id('import'), name, kind })
+        renderApp()
+      }
+
+      function queueLinks() {
+        const lines = UI.importLinks.split(/\r?\n/).map((line) => line.trim()).filter(Boolean)
+        const valid = []
+        const invalid = []
+        for (const line of lines) {
+          try {
+            const url = new URL(line)
+            if (!['http:', 'https:'].includes(url.protocol)) throw new Error('Unsupported URL')
+            valid.push(line)
+          } catch (error) {
+            invalid.push(line)
+          }
+        }
+        UI.importLinks = invalid.join('\n')
+        if (valid.length) addImportItems(valid, 'link')
+        else renderApp()
+        if (invalid.length) showToast('请检查链接，需以 http:// 或 https:// 开头')
+        else if (!valid.length) showToast('请先输入链接')
+        return invalid.length === 0 && valid.length > 0
+      }
+
+      function startImport() {
+        if (UI.importLinks.trim() && !queueLinks()) return
+        if (!UI.importItems.length) return
+        const count = UI.importItems.length
+        for (const item of UI.importItems) {
+          const sourceId = id('s')
+          DATA.sources.unshift({
+            id: sourceId,
+            title: item.name,
+            slot: item.kind === 'file' ? '本地文件' : '网页链接',
+            status: 'AI 解析中',
+            meta: '刚刚导入 · 资料解析中（演示）',
+            body: '此处将显示整理后的资料内容。原型使用示例内容，不会上传文件或抓取链接。',
+            collected: false,
+            demoImport: true,
+          })
+          DATA.jobs.unshift({
+            id: id('j'), sourceId, type: '资料整理', title: item.name,
+            detail: '正在解析资料（演示）。', status: 'running', progress: 10,
+          })
+          UI.sourceId = sourceId
+        }
+        UI.importItems = []
+        UI.sourceTab = 'all'
+        UI.sourceFace = 'front'
+        renderApp()
+        showToast(`${count} 项资料已进入解析演示，可在后台任务中模拟完成`)
+      }
+
+      let stackSwitchTimer = null
+      function prepareStackSwitch(front) {
+        const stack = front.closest('.card-stack')
+        if (!stack) return
+        stack.classList.add('is-switching')
+        stack.style.setProperty('--stack-rear-angle', '0deg')
+        stack.style.setProperty('--stack-backing-angle', '0deg')
+        stack.style.setProperty('--stack-rear-scale', '1')
+        stack.style.setProperty('--stack-backing-scale', '0.97')
+      }
+      function switchCardFace(face, direction = 1) {
+        if (stackSwitchTimer !== null || face === UI.face) return
+        const front = byId('card-detail')?.querySelector('.card-stack-front')
+        const selectedCardId = UI.selectedCardId
+        const restoreFocus = document.activeElement?.id === 'card-stack-switch'
+        const finish = () => {
+          stackSwitchTimer = null
+          if (UI.view !== 'wiki' || UI.selectedCardId !== selectedCardId ||
+            (front && !byId('card-detail')?.contains(front))) return
+          UI.face = face
+          renderApp()
+          byId('card-face-content')?.classList.add('turning')
+          if (restoreFocus) byId('card-stack-switch')?.focus({ preventScroll: true })
+        }
+        if (!front || window.matchMedia('(prefers-reduced-motion: reduce)').matches) {
+          finish()
+          return
+        }
+        front.classList.remove('is-dragging')
+        prepareStackSwitch(front)
+        front.classList.add(direction < 0 ? 'is-leaving-left' : 'is-leaving-right')
+        stackSwitchTimer = setTimeout(finish, 280)
+      }
+
+      function switchSourcePage(index, direction = 1) {
+        if (index === 0) switchSourceFace('front', direction)
+        else switchSourceFace('cards', direction, index - 1)
+      }
+
+      function switchSourceFace(face, direction = 1, cardIndex = UI.sourceCardIndex) {
+        if (stackSwitchTimer !== null || (face === UI.sourceFace && (face !== 'cards' || cardIndex === UI.sourceCardIndex))) return
+        const front = byId('source-detail')?.querySelector('.card-stack-front')
+        const sourceId = UI.sourceId
+        const restoreFocus = document.activeElement?.id === 'source-stack-switch'
+        const finish = () => {
+          stackSwitchTimer = null
+          if (UI.view !== 'sources' || UI.sourceId !== sourceId ||
+            (front && !byId('source-detail')?.contains(front))) return
+          UI.sourceFace = face
+          UI.sourceCardIndex = cardIndex
+          renderApp()
+          byId('source-face-content')?.classList.add('turning')
+          if (restoreFocus) byId('source-stack-switch')?.focus({ preventScroll: true })
+        }
+        if (!front || window.matchMedia('(prefers-reduced-motion: reduce)').matches) {
+          finish()
+          return
+        }
+        front.classList.remove('is-dragging')
+        prepareStackSwitch(front)
+        front.classList.add(direction < 0 ? 'is-leaving-left' : 'is-leaving-right')
+        stackSwitchTimer = setTimeout(finish, 280)
       }
 
       function handleAction(button) {
@@ -3068,16 +3920,14 @@
             navigate('home')
             break
           case 'card-face':
-            UI.face = value
-            resetAnswer()
-            renderApp()
-            byId('card-face-content')?.classList.add('turning')
+            switchCardFace(value)
             break
           case 'card-source': {
             const card = cardById(value)
             if (card?.sourceId) {
               UI.sourceId = card.sourceId
               UI.sourceTab = 'all'
+              UI.sourceFace = 'front'
               navigate('sources')
             } else showToast('这张知识卡来自对话或雷达推荐，出处已展示在正文中')
             break
@@ -3199,13 +4049,40 @@
             renderApp()
             showToast('错题记录已删除')
             break
+          case 'source-processing':
+            UI.sourceTab = 'all'
+            UI.sourceId = DATA.sources.find((source) => source.status === 'AI 解析中')?.id ?? UI.sourceId
+            UI.sourceFace = 'front'
+            navigate('sources')
+            break
+          case 'queue-links':
+            queueLinks()
+            break
+          case 'choose-files':
+            byId('import-files').click()
+            break
+          case 'remove-import':
+            UI.importItems = UI.importItems.filter((item) => item.id !== value)
+            renderApp()
+            break
+          case 'start-import':
+            startImport()
+            break
           case 'source-tab':
             UI.sourceTab = value
             renderApp()
             break
           case 'source-select':
             UI.sourceId = value
+            UI.sourceFace = 'front'
+            UI.sourceCardIndex = 0
             renderApp()
+            break
+          case 'source-face':
+            switchSourceFace(value)
+            break
+          case 'source-card-page':
+            switchSourcePage(Number(value))
             break
           case 'source-collect': {
             const source = DATA.sources.find((item) => item.id === value)
@@ -3269,13 +4146,52 @@
             UI.searchType = '全部'
             openSearch()
             break
-          case 'map-select':
+          case 'map-topic':
+            UI.theme = value
+            UI.wikiTab = 'cards'
+            UI.cardQuery = ''
+            navigate('wiki')
+            break
+          case 'map-select': {
+            const listWasOpen = Boolean(document.querySelector('.map-list')?.open)
             UI.mapNodeId = value
-            if (window.innerWidth < 900) {
-              UI.mapX = 0
-              UI.mapY = 0
-            }
+            UI.mapMode = 'local'
+            UI.mapDepth = 1
+            UI.mapZoom = 1
+            UI.mapX = 0
+            UI.mapY = 0
             renderApp()
+            if (listWasOpen) document.querySelector('.map-list').open = true
+            if (window.innerWidth < 900) byId('map-view-status')?.focus()
+            else byId(`map-node-${value}`)?.focus({ preventScroll: true })
+            break
+          }
+          case 'map-focus':
+            UI.mapMode = 'local'
+            UI.mapDepth = 1
+            UI.mapZoom = 1
+            UI.mapX = 0
+            UI.mapY = 0
+            renderApp()
+            byId('map-focus-control')?.focus({ preventScroll: true })
+            break
+          case 'map-expand':
+            UI.mapDepth += 1
+            UI.mapZoom = 1
+            UI.mapX = 0
+            UI.mapY = 0
+            renderApp()
+            if (!byId('map-expand-control')?.disabled) byId('map-expand-control')?.focus({ preventScroll: true })
+            else byId('map-view-status')?.focus({ preventScroll: true })
+            break
+          case 'map-global':
+            UI.mapMode = 'global'
+            UI.mapDepth = 1
+            UI.mapZoom = 1
+            UI.mapX = 0
+            UI.mapY = 0
+            renderApp()
+            byId('map-focus-control')?.focus({ preventScroll: true })
             break
           case 'map-zoom':
             UI.mapZoom = Math.max(0.65, Math.min(2.5, UI.mapZoom + Number(value)))
@@ -3310,6 +4226,7 @@
             closeDialog()
             UI.sourceId = value
             UI.sourceTab = 'all'
+            UI.sourceFace = 'front'
             navigate('sources')
             break
           case 'search-wrong': {
@@ -3343,7 +4260,9 @@
             const job = DATA.jobs.find((item) => item.id === value)
             if (job) {
               job.status = 'cancelled'
-              job.detail = '已取消，可重新准备练习。'
+              job.detail = job.sourceId ? '资料解析已取消，可重新排队。' : '已取消，可重新准备练习。'
+              const source = DATA.sources.find((item) => item.id === job.sourceId)
+              if (source) { source.status = '已取消'; source.meta = '解析已取消 · 可在后台任务中重新排队' }
               const card = cardById(job.cardId)
               if (card) {
                 const questions = questionsFor(card.id)
@@ -3385,6 +4304,8 @@
               job.detail = '已重新排队。'
               const card = cardById(job.cardId)
               if (card) card.status = '出题中'
+              const source = DATA.sources.find((item) => item.id === job.sourceId)
+              if (source) { source.status = 'AI 解析中'; source.meta = '已重新排队 · 资料解析中' }
             }
             renderApp()
             openJobs()
@@ -3422,9 +4343,6 @@
             })
             break
           }
-          case 'import':
-            importDialog()
-            break
           case 'setting-switch':
             DATA.settings[value] = !DATA.settings[value]
             renderApp()
@@ -3434,12 +4352,61 @@
         }
       }
 
+      function updatePaginatorPreview(paginator, target) {
+        const control = target instanceof Element ? target.closest('.circular-paginator-control') : null
+        const preview = control && paginator.contains(control) ? control.dataset.preview : null
+        paginator.querySelector('.circular-paginator-center text').textContent = preview ?? paginator.dataset.current
+      }
+      document.addEventListener('pointerover', (event) => {
+        if (!(event.target instanceof Element)) return
+        const paginator = event.target.closest('.circular-paginator-wrap')
+        if (paginator) updatePaginatorPreview(paginator, event.target)
+      })
+      document.addEventListener('pointerout', (event) => {
+        if (!(event.target instanceof Element)) return
+        const paginator = event.target.closest('.circular-paginator-wrap')
+        if (!paginator) return
+        const next = event.relatedTarget instanceof Element && paginator.contains(event.relatedTarget)
+          ? event.relatedTarget
+          : document.activeElement
+        updatePaginatorPreview(paginator, next)
+      })
+      document.addEventListener('focusin', (event) => {
+        if (!(event.target instanceof Element)) return
+        const paginator = event.target.closest('.circular-paginator-wrap')
+        if (paginator) updatePaginatorPreview(paginator, event.target)
+      })
+      document.addEventListener('focusout', (event) => {
+        if (!(event.target instanceof Element)) return
+        const paginator = event.target.closest('.circular-paginator-wrap')
+        if (paginator) updatePaginatorPreview(paginator, event.relatedTarget)
+      })
       document.addEventListener('click', (event) => {
         if (!(event.target instanceof Element)) return
-        const button = event.target.closest('button[data-action]')
+        const button = event.target.closest('button[data-action], .circular-paginator-control[data-action]')
         if (button && !button.disabled) handleAction(button)
       })
+      document.addEventListener('keydown', (event) => {
+        if (!(event.target instanceof Element)) return
+        const control = event.target.closest('.circular-paginator-control')
+        if (!control) return
+        if (event.key === 'Enter' || event.key === ' ') {
+          event.preventDefault()
+          handleAction(control)
+        } else if (['ArrowRight', 'ArrowDown', 'ArrowLeft', 'ArrowUp'].includes(event.key)) {
+          const segments = [...control.closest('.circular-paginator').querySelectorAll('[id*="-segment-"]')]
+          const index = segments.indexOf(control)
+          if (index < 0) return
+          event.preventDefault()
+          const direction = event.key === 'ArrowRight' || event.key === 'ArrowDown' ? 1 : -1
+          segments[(index + direction + segments.length) % segments.length].focus()
+        }
+      })
       document.addEventListener('input', (event) => {
+        if (event.target instanceof HTMLTextAreaElement && event.target.id === 'import-links') {
+          UI.importLinks = event.target.value
+          return
+        }
         if (event.target instanceof HTMLTextAreaElement && event.target.id === 'chat-input') {
           UI.chatDrafts[chatDraftKey()] = event.target.value
           return
@@ -3476,24 +4443,38 @@
             DATA.settings[name] = String(values.get(name) ?? '')
           showToast('演示配置已保存至当前页面')
         }
-        if (event.target.id === 'import-form') {
-          const title = String(new FormData(event.target).get('title') ?? '').trim()
-          if (!title) return
-          const source = {
-            id: id('s'),
-            title,
-            slot: '手动导入',
-            status: 'Schema 通过',
-            meta: '刚刚导入 · 示例内容',
-            body: '资料的核心知识点\n\n先记录问题背景、适用条件与关键结论，再用具体情境检验边界。\n\n这是用于展示导入流程的示例正文，你可以在生成的草稿中继续编辑。',
-            collected: false,
+      })
+      document.addEventListener('change', (event) => {
+        if (event.target instanceof HTMLInputElement && event.target.id === 'import-files') {
+          addImportItems(Array.from(event.target.files ?? [], (file) => file.name), 'file')
+        }
+      })
+      document.addEventListener('dragover', (event) => {
+        if (!(event.target instanceof Element) || !event.target.closest('#import-zone')) return
+        event.preventDefault()
+        byId('import-zone').classList.add('dragging')
+      })
+      document.addEventListener('dragleave', (event) => {
+        const zone = byId('import-zone')
+        if (zone && event.target instanceof Node && zone.contains(event.target) &&
+          (!(event.relatedTarget instanceof Node) || !zone.contains(event.relatedTarget))) {
+          zone.classList.remove('dragging')
+        }
+      })
+      document.addEventListener('drop', (event) => {
+        if (!(event.target instanceof Element) || !event.target.closest('#import-zone')) return
+        event.preventDefault()
+        byId('import-zone').classList.remove('dragging')
+        const transfer = event.dataTransfer
+        if (!transfer) return
+        const files = Array.from(transfer.files, (file) => file.name)
+        if (files.length) addImportItems(files, 'file')
+        else {
+          const value = transfer.getData('text/uri-list') || transfer.getData('text/plain')
+          if (value) {
+            UI.importLinks = [UI.importLinks, value].filter(Boolean).join('\n')
+            queueLinks()
           }
-          DATA.sources.unshift(source)
-          UI.sourceId = source.id
-          UI.sourceTab = 'all'
-          closeDialog()
-          navigate('sources')
-          showToast('示例资料已导入')
         }
       })
       document.addEventListener('keydown', (event) => {
@@ -3533,6 +4514,56 @@
         )
           closeDialog()
       })
+      let stackDrag = null
+      document.addEventListener('pointerdown', (event) => {
+        if (!(event.target instanceof Element) || event.button !== 0) return
+        if (event.target.closest('button')) return
+        const handle = event.target.closest('.card-drag-handle')
+        const front = handle?.closest('.card-stack-front')
+        if (!handle || !front || stackSwitchTimer !== null) return
+        const stack = front.closest('.card-stack')
+        if (!stack) return
+        stackDrag = { pointerId: event.pointerId, startX: event.clientX, distance: 0, front, stack }
+        front.classList.add('is-dragging')
+        stack.classList.add('is-dragging')
+        handle.setPointerCapture(event.pointerId)
+      })
+      document.addEventListener('pointermove', (event) => {
+        if (!stackDrag || stackDrag.pointerId !== event.pointerId) return
+        stackDrag.distance = event.clientX - stackDrag.startX
+        const limit = window.innerWidth < 900 ? 24 : 220
+        const distance = Math.max(-limit, Math.min(limit, stackDrag.distance))
+        stackDrag.front.style.setProperty('--stack-drag-x', `${distance}px`)
+        stackDrag.front.style.setProperty('--stack-drag-rotation', `${distance / 35}deg`)
+        const progress = Math.min(Math.abs(stackDrag.distance) / 70, 1)
+        stackDrag.stack.style.setProperty('--stack-rear-angle', `${-2.5 * (1 - progress)}deg`)
+        stackDrag.stack.style.setProperty('--stack-backing-angle', `${2.2 * (1 - progress)}deg`)
+        stackDrag.stack.style.setProperty('--stack-rear-scale', `${0.97 + 0.03 * progress}`)
+        stackDrag.stack.style.setProperty('--stack-backing-scale', `${0.94 + 0.03 * progress}`)
+      })
+      function finishStackDrag(event, cancelled = false) {
+        if (!stackDrag || stackDrag.pointerId !== event.pointerId) return
+        const { front, stack, distance } = stackDrag
+        stackDrag = null
+        front.classList.remove('is-dragging')
+        stack.classList.remove('is-dragging')
+        front.style.removeProperty('--stack-drag-x')
+        front.style.removeProperty('--stack-drag-rotation')
+        if (!cancelled && Math.abs(distance) >= 70) {
+          if (stack.id === 'source-detail') {
+            const count = sourceStackItems(UI.sourceId).length + 1
+            const current = UI.sourceFace === 'front' ? 0 : UI.sourceCardIndex + 1
+            if (count > 1) switchSourcePage((current + (distance < 0 ? 1 : -1) + count) % count, Math.sign(distance))
+            else for (const property of ['--stack-rear-angle', '--stack-backing-angle', '--stack-rear-scale', '--stack-backing-scale']) stack.style.removeProperty(property)
+          }
+          else switchCardFace(UI.face === 'front' ? 'back' : 'front', Math.sign(distance))
+        } else {
+          for (const property of ['--stack-rear-angle', '--stack-backing-angle', '--stack-rear-scale', '--stack-backing-scale']) stack.style.removeProperty(property)
+        }
+      }
+      document.addEventListener('pointerup', (event) => finishStackDrag(event))
+      document.addEventListener('pointercancel', (event) => finishStackDrag(event, true))
+
       let drag = null
       document.addEventListener('pointerdown', (event) => {
         if (
