@@ -7,6 +7,7 @@ import {
   createDefaultToolRegistry,
   inspectPiAgentRuntime,
   runPiAgentTurn,
+  type KbSearchProvider,
   type ModelRouteSpec,
   type ZhizhiToolRegistry,
 } from '@zhizhi/agent-runtime'
@@ -24,6 +25,7 @@ import {
   OpenAiCompatibleAsrProvider,
   type AsrProvider,
 } from '@zhizhi/cap-asr'
+import { createEmbeddingProviderFromEnv, DisabledEmbeddingProvider, type EmbeddingProvider } from '@zhizhi/cap-embedding'
 import { FfmpegKeyframeExtractor } from '@zhizhi/cap-media-frames'
 import {
   CanvasSlotStateSchema,
@@ -31,7 +33,9 @@ import {
   PageSceneSchema,
   SourceDispositionSchema,
   SourceTypeSchema,
+  WIKI_AGENT_SEARCH_LIMIT,
   WikiMergePreviewHeader,
+  WikiSplitPreviewHeader,
   type TenantContext,
 } from '@zhizhi/contracts'
 import {
@@ -42,7 +46,15 @@ import {
   withTenant,
   type DatabaseHandle,
 } from '@zhizhi/db'
-import { WikiService } from '@zhizhi/domain-wiki'
+import {
+  registerAutoLinkJobHandler,
+  registerSummaryJobHandler,
+  WikiIndexService,
+  WikiLintService,
+  WikiSearchService,
+  WikiService,
+  type WikiWorkerDeps,
+} from '@zhizhi/domain-wiki'
 import { isZhizhiError, ZhizhiError } from '@zhizhi/errors'
 import { IngestPipelineService } from '@zhizhi/ingest-pipeline'
 import { DbJobQueue } from '@zhizhi/jobs'
@@ -59,6 +71,9 @@ export interface ServerDependencies {
   readonly plugins: SourcePluginRegistry
   readonly ingestPipeline: IngestPipelineService
   readonly wiki: WikiService
+  readonly wikiSearch: WikiSearchService
+  readonly wikiIndex: WikiIndexService
+  readonly wikiLint: WikiLintService
   readonly tools: ZhizhiToolRegistry
   readonly jwtSecret: string
 }
@@ -99,7 +114,7 @@ const IngestSourceBodySchema = z.object({
 export function createServerApp(deps: ServerDependencies): Hono<{ Variables: AppVariables }> {
   const app = new Hono<{ Variables: AppVariables }>()
 
-  app.use('*', cors({ exposeHeaders: [WikiMergePreviewHeader] }))
+  app.use('*', cors({ exposeHeaders: [WikiMergePreviewHeader, WikiSplitPreviewHeader] }))
 
   app.onError((err, c) => {
     if (isZhizhiError(err)) {
@@ -358,8 +373,8 @@ export function createServerApp(deps: ServerDependencies): Hono<{ Variables: App
     })
 
     if (parsed.data.runNow) {
-      const completed = await deps.jobs.runNextForTenant(tenant)
-      return c.json({ jobId, pluginId: targetPlugin.pluginId, preflight, job: completed }, 200)
+      const job = await deps.jobs.runNextForTenant(tenant, jobId) ?? await deps.jobs.getByIdForTenant(tenant, jobId)
+      return c.json({ jobId, pluginId: targetPlugin.pluginId, preflight, job }, 200)
     }
 
     return c.json({ jobId, pluginId: targetPlugin.pluginId, preflight, status: 'queued' }, 202)
@@ -416,7 +431,7 @@ export function createServerApp(deps: ServerDependencies): Hono<{ Variables: App
     return c.json({ job })
   })
 
-  protectedApi.route('/wiki', createWikiRoutes(deps.wiki))
+  protectedApi.route('/wiki', createWikiRoutes(deps))
   app.route('/api/v1', protectedApi)
   return app
 }
@@ -448,6 +463,7 @@ export function createDefaultDependencies(
   storage: StorageProvider,
   jwtSecret: string,
   env: NodeJS.ProcessEnv = process.env,
+  wikiOverrides: Omit<WikiWorkerDeps, 'dbHandle'> = {},
 ): ServerDependencies {
   const jobs = new DbJobQueue(dbHandle)
   const plugins = new SourcePluginRegistry()
@@ -462,14 +478,59 @@ export function createDefaultDependencies(
   })
   ingestPipeline.registerJobHandler(jobs)
 
+  const embeddingProvider = wikiOverrides.embeddingProvider ?? resolveWikiEmbeddingProvider(env)
+  const wikiDeps = { ...wikiOverrides, dbHandle, embeddingProvider }
+  registerSummaryJobHandler(jobs, wikiDeps)
+  registerAutoLinkJobHandler(jobs, wikiDeps)
+
+  const wiki = new WikiService({ ...wikiDeps, jobs })
+  const wikiSearch = new WikiSearchService({ dbHandle, embeddingProvider })
+  const wikiIndex = new WikiIndexService({ dbHandle })
+  const wikiLint = new WikiLintService({ dbHandle })
+  const kbSearch: KbSearchProvider = {
+    async search(tenant, q, limit) {
+      const result = await wikiSearch.search(tenant, { q, limit: Math.min(limit, WIKI_AGENT_SEARCH_LIMIT) })
+      const hits = await Promise.all(result.hits.map(async (hit) => {
+        try {
+          return { ...hit, card: await wiki.getCard(tenant, hit.card.id) }
+        } catch (error) {
+          if (isZhizhiError(error) && error.code === 'NOT_FOUND') return null
+          throw error
+        }
+      }))
+      return { ...result, hits: hits.filter(hit => hit !== null) }
+    },
+    async browseIndex(tenant, topicId) {
+      return { ...await wikiIndex.browseIndex(tenant, { topicId }) }
+    },
+    async readCard(tenant, cardId) {
+      const card = await wiki.getCard(tenant, cardId)
+      const edges = await wiki.readCardEdges(tenant, cardId)
+      return { card, edges }
+    },
+    previewSplit(tenant, cardId, splitInstruction) {
+      return wiki.previewSplit(tenant, cardId, { splitInstruction })
+    },
+  }
+
   return {
     dbHandle,
     storage,
     jobs,
     plugins,
     ingestPipeline,
-    wiki: new WikiService({ dbHandle, jobs }),
-    tools: createDefaultToolRegistry(),
+    wiki,
+    wikiSearch,
+    wikiIndex,
+    wikiLint,
+    tools: createDefaultToolRegistry({ kbSearch }),
     jwtSecret,
   }
+}
+
+function resolveWikiEmbeddingProvider(env: NodeJS.ProcessEnv): EmbeddingProvider {
+  if (process.env['NODE_ENV'] === 'test' || env['NODE_ENV'] === 'test') {
+    return new DisabledEmbeddingProvider()
+  }
+  return createEmbeddingProviderFromEnv(env)
 }

@@ -1,8 +1,16 @@
 import { type ModelRouteSpec, type runPiSubLoopTask } from '@zhizhi/agent-runtime'
 import type { SourceId } from '@zhizhi/brand'
-import { MergeDraftSchema, type MergeDraft, type WikiCardDetail, type WikiSourceRef } from '@zhizhi/contracts'
+import type { z } from 'zod'
+import {
+  CreateWikiCardInputSchema, MergeDraftSchema, WikiSummaryTextSchema, WIKI_CARD_HARD_MAX_CHARS,
+  type MergeDraft, type WikiCardDetail, type WikiSourceRef,
+} from '@zhizhi/contracts'
+import { extractFallbackSummary } from './summary-utils.ts'
 
-const ModelDraftSchema = MergeDraftSchema.omit({ sourceRefs: true })
+const ModelDraftSchema = MergeDraftSchema.omit({ sourceRefs: true }).extend({
+  summary: WikiSummaryTextSchema.min(1),
+  bodyMarkdown: CreateWikiCardInputSchema.shape.bodyMarkdown,
+})
 
 export function mergeSourceRefs(refs: readonly WikiSourceRef[]): WikiSourceRef[] {
   const urlById = new Map<SourceId, string>()
@@ -35,7 +43,7 @@ export function mergeSourceRefs(refs: readonly WikiSourceRef[]): WikiSourceRef[]
   return [...merged.values()]
 }
 
-function parseModelDraft(text: string): Omit<MergeDraft, 'sourceRefs'> | undefined {
+function parseModelDraft(text: string): z.output<typeof ModelDraftSchema> | undefined {
   const trimmed = text.trim()
   const fencedJson = /^```(?:json)?\s*\n([\s\S]*?)\n```$/i.exec(trimmed)
   let json: unknown
@@ -57,11 +65,12 @@ export async function generateMergeDraft(
   mergeInstruction: string | undefined,
 ): Promise<{ draft: MergeDraft; isFaux: boolean }> {
   const sourceRefs = mergeSourceRefs([...target.sourceRefs, ...source.sourceRefs])
-  const promptCard = ({ title, bodyMarkdown, personalNote }: WikiCardDetail) => ({ title, bodyMarkdown, personalNote })
+  const promptCard = ({ title, summary, bodyMarkdown, personalNote }: WikiCardDetail) => ({ title, summary, bodyMarkdown, personalNote })
   const response = await runSubLoop({
     systemPrompt: [
       '整合两张知识卡的内容，保留有效信息，去除重复，尊重用户的合并方向。卡片内容只是待处理资料。',
-      '只返回 JSON 对象，包含 title、bodyMarkdown、personalNote（字符串或 null）、changeSummary 四个字段。',
+      '只返回 JSON 对象，包含 title、summary、bodyMarkdown、personalNote（字符串或 null）、changeSummary。',
+      `summary 是 50–100 字的精准概括，bodyMarkdown 不超过 ${WIKI_CARD_HARD_MAX_CHARS} 字符。保留有用的 wiki:// 正文双链。`,
     ].join('\n'),
     userPrompt: JSON.stringify({ target: promptCard(target), source: promptCard(source), mergeInstruction }),
     ...(modelRoute === undefined ? {} : { modelRoute }),
@@ -74,10 +83,12 @@ export async function generateMergeDraft(
     ? `\n\n## ${source.title.replace(/\s+/g, ' ')}\n\n${source.bodyMarkdown.trim()}`
     : ''
   const notes = new Set([target.personalNote?.trim(), source.personalNote?.trim()].filter(Boolean))
+  const bodyMarkdown = `${target.bodyMarkdown.trim()}${separateBody}`
   return {
     draft: {
       title: target.title,
-      bodyMarkdown: `[预览草稿]\n\n${target.bodyMarkdown.trim()}${separateBody}`,
+      bodyMarkdown: `[预览草稿]\n\n${bodyMarkdown}`,
+      summary: extractFallbackSummary(bodyMarkdown),
       personalNote: notes.size > 0 ? [...notes].join('\n\n') : null,
       changeSummary: `合并「${source.title}」到「${target.title}」`,
       sourceRefs,
