@@ -12,6 +12,7 @@ import {
   type CardId,
   type UserId,
 } from '@zhizhi/brand'
+import { DisabledEmbeddingProvider } from '@zhizhi/cap-embedding'
 import {
   DeleteCardImpactSchema,
   MergePreviewResultSchema,
@@ -40,7 +41,6 @@ import {
   wrongBook,
   type DatabaseHandle,
 } from '@zhizhi/db'
-import { WikiService } from '@zhizhi/domain-wiki'
 import type { StorageProvider } from '@zhizhi/storage'
 import { createDefaultDependencies, createServerApp, type ServerDependencies } from '../src/app.ts'
 
@@ -59,6 +59,7 @@ const LogsBody = z.object({ logs: WikiLogSchema.array() })
 const draft = {
   title: '模拟模型整理标题',
   bodyMarkdown: '## 模拟模型整理后的正文',
+  summary: '模拟模型整理后的简介',
   personalNote: null,
   changeSummary: '合并两张卡片',
 }
@@ -104,8 +105,10 @@ describe('Wiki HTTP API', () => {
       get: vi.fn<StorageProvider['get']>().mockRejectedValue(unexpectedStorage),
       delete: vi.fn<StorageProvider['delete']>().mockRejectedValue(unexpectedStorage),
     }
-    deps = createDefaultDependencies(dbHandle, storage, 'test-secret-key-32-bytes-minimum!!', {})
-    app = createServerApp({ ...deps, wiki: new WikiService({ dbHandle, jobs: deps.jobs, runSubLoop }) })
+    deps = createDefaultDependencies(dbHandle, storage, 'test-secret-key-32-bytes-minimum!!', {}, {
+      embeddingProvider: new DisabledEmbeddingProvider(), runSubLoop,
+    })
+    app = createServerApp(deps)
   }, 20_000)
 
   afterAll(async () => {
@@ -422,8 +425,10 @@ describe('Wiki HTTP API', () => {
 
   it('queues quiz jobs only when allowed and responds before a worker runs', async () => {
     const owner = await login('queue')
+    const listQuizJobs = async () => (await deps.jobs.listByTenant(owner.tenant))
+      .filter(job => job.jobType === 'card_auto_quiz' || job.jobType === 'card_diff_quiz')
     const card = await createCard(owner, { title: '无出题处理器', bodyMarkdown: '正文' })
-    expect(await deps.jobs.listByTenant(owner.tenant)).toEqual([])
+    expect(await listQuizJobs()).toEqual([])
     const handler = vi.fn(async () => ({}))
     const unregisterAuto = deps.jobs.registerHandler('card_auto_quiz', handler)
     const unregisterDiff = deps.jobs.registerHandler('card_diff_quiz', handler)
@@ -432,8 +437,8 @@ describe('Wiki HTTP API', () => {
       releaseEnqueue = resolve
     })
     const enqueueJob = deps.jobs.enqueue.bind(deps.jobs)
-    const enqueue = vi.spyOn(deps.jobs, 'enqueue').mockImplementationOnce(async (tenant, input) => {
-      await enqueuePaused
+    const enqueue = vi.spyOn(deps.jobs, 'enqueue').mockImplementation(async (tenant, input) => {
+      if (input.jobType === 'card_auto_quiz') await enqueuePaused
       return enqueueJob(tenant, input)
     })
     try {
@@ -442,17 +447,18 @@ describe('Wiki HTTP API', () => {
       void saving.then(saved, saved)
       await expect.poll(() => saved.mock.calls.length, { timeout: 2_000 }).toBe(1)
       const queued = await saving
-      expect(await deps.jobs.listByTenant(owner.tenant)).toEqual([])
+      await expect.poll(() => enqueue.mock.calls.some(([, input]) => input.jobType === 'card_auto_quiz')).toBe(true)
+      expect(await listQuizJobs()).toEqual([])
       releaseEnqueue()
       const autoJob = { jobType: 'card_auto_quiz', status: 'queued', payload: { cardId: queued.id } }
-      await expect.poll(() => deps.jobs.listByTenant(owner.tenant)).toMatchObject([autoJob])
+      await expect.poll(listQuizJobs).toMatchObject([autoJob])
       await readJson(await request(owner, 'PATCH', `/cards/${card.id}`, { bodyMarkdown: '改卡正文' }), 200, CardBody)
       await readJson(await request(owner, 'PATCH', `/cards/${card.id}`, { personalNote: '只改笔记' }), 200, CardBody)
       await withTenant(dbHandle, owner.tenant, async (db) => {
         await db.update(userMemories).set({ autoQuizOnSave: false }).where(eq(userMemories.userId, owner.tenant.userId))
       })
       await createCard(owner, { title: '关闭自动出题', bodyMarkdown: '正文' })
-      await expect.poll(() => deps.jobs.listByTenant(owner.tenant)).toMatchObject([
+      await expect.poll(listQuizJobs).toMatchObject([
         autoJob,
         { jobType: 'card_diff_quiz', status: 'queued', payload: { cardId: card.id, fromVersionNo: 1, toVersionNo: 2 } },
       ])

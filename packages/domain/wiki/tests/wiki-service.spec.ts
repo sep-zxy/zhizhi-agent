@@ -185,13 +185,13 @@ describe('WikiService', () => {
     }
     const [target, source] = await createPair(tenant)
     const runSubLoop = vi.fn<typeof runPiSubLoopTask>(async () => ({
-      text: '```json\n{"title":"模型标题","bodyMarkdown":"模型正文","personalNote":null,"changeSummary":"整合"}\n```',
+      text: '```json\n{"title":"模型标题","summary":"模型简介","bodyMarkdown":"模型正文","personalNote":null,"changeSummary":"整合"}\n```',
       isFaux: false, modelId: 'fake', provider: 'fake', tokensUsed: 42,
     }))
     const injected = new WikiService({ dbHandle, jobs: new DbJobQueue(dbHandle), runSubLoop })
     const mergeIds = { targetCardId: target.id, sourceCardId: source.id }
     expect(await injected.previewMerge(tenant, { ...mergeIds, mergeInstruction: '保留完整示例' })).toMatchObject({
-      isFaux: false, draft: { title: '模型标题', bodyMarkdown: '模型正文', personalNote: null },
+      isFaux: false, draft: { title: '模型标题', summary: '模型简介', bodyMarkdown: '模型正文', personalNote: null },
     })
     expect(runSubLoop).toHaveBeenCalledWith(expect.objectContaining({
       modelRoute: { provider: 'fake', modelId: tenant.userId, baseUrl: 'https://example.invalid', apiKey: 'placeholder' },
@@ -199,7 +199,7 @@ describe('WikiService', () => {
     expect(runSubLoop.mock.calls[0]?.[0].userPrompt).toContain('保留完整示例')
     runSubLoop.mockResolvedValueOnce({ text: '{"title":3}', isFaux: false, modelId: 'fake', provider: 'fake', tokensUsed: 42 })
     expect(await injected.previewMerge(tenant, mergeIds)).toMatchObject({
-      isFaux: false, draft: { title: target.title, bodyMarkdown: '[预览草稿]\n\n同一段正文' },
+      isFaux: false, draft: { title: target.title, summary: '同一段正文', bodyMarkdown: '[预览草稿]\n\n同一段正文' },
     })
     await expect(injected.previewMerge(foreign, mergeIds)).rejects.toMatchObject({ code: 'NOT_FOUND' })
     expect(runSubLoop).toHaveBeenCalledTimes(2)

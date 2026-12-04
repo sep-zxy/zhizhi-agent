@@ -1,4 +1,12 @@
 import type { AgentTool, AgentToolResult } from '@earendil-works/pi-agent-core'
+import type { CardId, TopicId } from '@zhizhi/brand'
+import {
+  KbBrowseIndexToolInputSchema,
+  KbReadCardToolInputSchema,
+  KbSearchToolInputSchema,
+  KbSplitCardToolInputSchema,
+  WIKI_AGENT_SEARCH_LIMIT,
+} from '@zhizhi/contracts'
 import type {
   CanvasOperation,
   QuizToolType,
@@ -128,11 +136,23 @@ export class ZhizhiToolRegistry {
   }
 }
 
-/**
- * 创建内置核心工具集（kb_search / web_search / canvas_dispatch / draft_wiki_card / quiz_generate_mcq）。
- * 后续各业务域通过替换/注入真实 Service Provider 实现完整业务逻辑。
- */
-export function createDefaultToolRegistry(): ZhizhiToolRegistry {
+export interface KbSearchProvider {
+  search(tenant: TenantContext, query: string, limit: number): Promise<Record<string, unknown>>
+  browseIndex(tenant: TenantContext, topicId?: TopicId): Promise<Record<string, unknown>>
+  readCard(tenant: TenantContext, cardId: CardId): Promise<Record<string, unknown>>
+  previewSplit?(tenant: TenantContext, cardId: CardId, splitInstruction?: string): Promise<Record<string, unknown>>
+}
+
+export interface DefaultToolRegistryDeps {
+  readonly kbSearch?: KbSearchProvider
+}
+
+function toolInput<T>(parsed: { success: true; data: T } | { success: false; error: unknown }): T {
+  if (parsed.success) return parsed.data
+  throw new ZhizhiError({ code: 'VALIDATION_FAILED', message: 'Invalid Wiki tool arguments', cause: parsed.error })
+}
+
+export function createDefaultToolRegistry({ kbSearch }: DefaultToolRegistryDeps = {}): ZhizhiToolRegistry {
   const registry = new ZhizhiToolRegistry()
 
   registry.register({
@@ -144,20 +164,24 @@ export function createDefaultToolRegistry(): ZhizhiToolRegistry {
       type: 'object',
       properties: {
         query: { type: 'string', description: '中文或英文检索关键词' },
-        limit: { type: 'number', description: '最大返回条数，默认 5' },
+        limit: { type: 'integer', minimum: 1, maximum: WIKI_AGENT_SEARCH_LIMIT, description: '最大返回条数，默认 5' },
       },
       required: ['query'],
     },
     async execute(args, ctx) {
-      const query = String(args['query'] ?? '')
+      const { query, limit } = toolInput(KbSearchToolInputSchema.safeParse(args))
+      const count = Math.min(limit, WIKI_AGENT_SEARCH_LIMIT)
+      const result = await kbSearch?.search(ctx.tenant, query, count)
+      const hits: unknown[] = Array.isArray(result?.['hits']) ? result['hits'].slice(0, count) : []
       return {
-        userId: ctx.tenant.userId,
         query,
-        hits: [],
-        hint: '知识库暂无命中记录，如需要外部权威信息可调用 web_search。',
+        hits,
+        ...(hits.length === 0 ? { hint: '知识库暂无命中记录，如需要外部权威信息可调用 web_search。' } : {}),
       }
     },
   })
+
+  if (kbSearch) registerWikiTools(registry, kbSearch)
 
   registry.register({
     name: 'web_search',
@@ -292,4 +316,54 @@ export function createDefaultToolRegistry(): ZhizhiToolRegistry {
   })
 
   return registry
+}
+
+function registerWikiTools(registry: ZhizhiToolRegistry, kbSearch: KbSearchProvider): void {
+  registry.register({
+    name: 'kb_browse_index',
+    label: '浏览知识库目录',
+    category: 'core',
+    description: '不传 topicId 浏览一级主题，传入 topicId 查看其直接子主题与卡片目录。',
+    parameters: { type: 'object', properties: { topicId: { type: 'string' } } },
+    async execute(args, ctx) {
+      const { topicId } = toolInput(KbBrowseIndexToolInputSchema.safeParse(args))
+      return kbSearch.browseIndex(ctx.tenant, topicId)
+    },
+  })
+  registry.register({
+    name: 'kb_read_card',
+    label: '读取知识卡',
+    category: 'core',
+    description: '按卡片编号读取正文、出处、个人笔记和关联边。',
+    parameters: { type: 'object', properties: { cardId: { type: 'string' } }, required: ['cardId'] },
+    async execute(args, ctx) {
+      const { cardId } = toolInput(KbReadCardToolInputSchema.safeParse(args))
+      return kbSearch.readCard(ctx.tenant, cardId)
+    },
+  })
+  if (!kbSearch.previewSplit) return
+  registry.register({
+    name: 'split_wiki_card',
+    label: '预览拆分知识卡',
+    category: 'skill_gen_card',
+    description: '生成拆卡草稿并展示。用户需要确认后才会替换原卡。',
+    parameters: {
+      type: 'object',
+      properties: { cardId: { type: 'string' }, splitInstruction: { type: 'string' } },
+      required: ['cardId'],
+    },
+    async execute(args, ctx) {
+      const { cardId, splitInstruction } = toolInput(KbSplitCardToolInputSchema.safeParse(args))
+      const slotId = ['slot_b', 'slot_c', 'slot_a'].find(slot => !ctx.pinnedSlotIds.has(slot))
+      if (!slotId) throw new ZhizhiError({ code: 'SLOT_PINNED', message: 'No unpinned slot for the split preview' })
+      const preview = await kbSearch.previewSplit?.(ctx.tenant, cardId, splitInstruction)
+      const operation: CanvasOperation = {
+        op: 'mount_card', slotId, cardType: 'wiki_draft_diff', refId: cardId,
+        title: '拆卡草稿预览', payload: { ...preview, requiresUserSave: true },
+      }
+      guardCanvasOperation(operation, ctx.pinnedSlotIds)
+      ctx.emit({ type: 'canvas_op', operation })
+      return { ok: true, slotId, requiresUserSave: true }
+    },
+  })
 }

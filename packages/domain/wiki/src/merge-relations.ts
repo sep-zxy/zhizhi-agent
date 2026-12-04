@@ -2,22 +2,30 @@ import { and, asc, eq, sql } from 'drizzle-orm'
 import { asBrand, type CardId, type WikiEdgeId } from '@zhizhi/brand'
 import type { DeleteCardImpact, TenantContext } from '@zhizhi/contracts'
 import { cardQuestions, quizAttempts, wikiCardTopics, wikiCardVersions, wikiEdges, wrongBook } from '@zhizhi/db'
+import { INLINE_WIKI_LINK_REASON } from './wiki-links.ts'
 import { incidentEdges, type WikiTransaction } from './wiki-store.ts'
 
 async function migrateEdges(tx: WikiTransaction, tenant: TenantContext, targetCardId: CardId, sourceCardId: CardId): Promise<number> {
   const sourceEdges = await tx.select().from(wikiEdges).where(incidentEdges(tenant, sourceCardId)).orderBy(asc(wikiEdges.id))
   const targetEdges = await tx.select().from(wikiEdges).where(incidentEdges(tenant, targetCardId))
   const edgeKey = (from: CardId, to: CardId, type: string) => JSON.stringify([from, to, type])
-  const occupied = new Set(targetEdges.map(edge => edgeKey(
+  const byKey = (edge: typeof wikiEdges.$inferSelect) => edgeKey(
     asBrand<CardId>(edge.fromCardId), asBrand<CardId>(edge.toCardId), edge.relationType,
-  )))
+  )
+  const inlineEdges = targetEdges.filter(edge => edge.reason === INLINE_WIKI_LINK_REASON)
+  const occupied = new Set(targetEdges.filter(edge => edge.reason !== INLINE_WIKI_LINK_REASON).map(byKey))
   let migrated = 0
   for (const edge of sourceEdges) {
+    if (edge.reason === INLINE_WIKI_LINK_REASON) continue
     const fromCardId = edge.fromCardId === sourceCardId ? targetCardId : asBrand<CardId>(edge.fromCardId)
     const toCardId = edge.toCardId === sourceCardId ? targetCardId : asBrand<CardId>(edge.toCardId)
     const key = edgeKey(fromCardId, toCardId, edge.relationType)
     // Skipped edges still reference the source, so its deletion removes them.
     if (fromCardId === toCardId || occupied.has(key)) continue
+    const inlineDuplicates = inlineEdges.filter(inline => byKey(inline) === key)
+    for (const inline of inlineDuplicates) {
+      await tx.delete(wikiEdges).where(and(eq(wikiEdges.userId, tenant.userId), eq(wikiEdges.id, asBrand<WikiEdgeId>(inline.id))))
+    }
     await tx.update(wikiEdges).set({ fromCardId, toCardId })
       .where(and(eq(wikiEdges.userId, tenant.userId), eq(wikiEdges.id, asBrand<WikiEdgeId>(edge.id))))
     occupied.add(key)

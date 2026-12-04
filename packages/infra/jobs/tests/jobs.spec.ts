@@ -78,4 +78,20 @@ describe('DbJobQueue background worker', () => {
     const crossRead = await queue.getByIdForTenant(tenantA, jobB)
     expect(crossRead).toBeNull()
   })
+
+  it('claims a requested job once without running a different tenant’s job or an older job', async () => {
+    const owner = await seedUser()
+    const other = await seedUser()
+    const queue = new DbJobQueue(dbHandle)
+    let runs = 0
+    queue.registerHandler('ingest_sub_loop', async () => ({ run: ++runs }))
+    const older = await queue.enqueue(owner, { jobType: 'card_auto_summary', payload: {} })
+    const target = await queue.enqueue(owner, { jobType: 'ingest_sub_loop', payload: {} })
+
+    expect(await queue.runNextForTenant(other, target)).toBeNull()
+    const claims = await Promise.all([queue.runNextForTenant(owner, target), queue.runNextForTenant(owner, target)])
+    expect(claims.filter(claim => claim !== null)).toEqual([expect.objectContaining({ id: target, attempts: 1, status: 'succeeded' })])
+    expect(runs).toBe(1)
+    expect(await queue.getByIdForTenant(owner, older)).toMatchObject({ status: 'queued', attempts: 0 })
+  })
 })

@@ -1,6 +1,8 @@
 import { Hono, type HonoRequest } from 'hono'
-import type { ZodType } from 'zod'
+import { z, type ZodType } from 'zod'
 import {
+  CheckDuplicateInputSchema,
+  ConfirmSplitCardInputSchema,
   CreateWikiCardInputSchema,
   CreateWikiTopicInputSchema,
   ListWikiCardsQuerySchema,
@@ -9,16 +11,38 @@ import {
   MergeWikiCardsInputSchema,
   RollbackWikiCardInputSchema,
   SetCardTopicsInputSchema,
+  SplitDraftCardSchema,
+  SplitDraftEdgeSchema,
+  SplitPreviewInputSchema,
   UpdateWikiCardInputSchema,
   UpdateWikiTopicInputSchema,
   WikiCardIdSchema,
+  WikiIndexQuerySchema,
   WikiMergePreviewHeader,
   WikiMergePreviewRevisionSchema,
+  WikiSearchQuerySchema,
+  WikiSplitPreviewHeader,
+  WikiSplitPreviewRevisionSchema,
   WikiTopicIdSchema,
   type TenantContext,
 } from '@zhizhi/contracts'
-import type { WikiService } from '@zhizhi/domain-wiki'
 import { ZhizhiError } from '@zhizhi/errors'
+import type { ServerDependencies } from './app.ts'
+
+const SearchQuerySchema = WikiSearchQuerySchema.strict().extend({
+  limit: z.unknown()
+    .refine(value => typeof value === 'string' && /^\d+$/u.test(value), 'Expected a decimal integer')
+    .pipe(WikiSearchQuerySchema.shape.limit)
+    .optional(),
+})
+const IndexQuerySchema = WikiIndexQuerySchema.strict()
+const LintQuerySchema = z.strictObject({})
+const DuplicateBodySchema = CheckDuplicateInputSchema.strict()
+const SplitPreviewBodySchema = SplitPreviewInputSchema.strict()
+const SplitBodySchema = ConfirmSplitCardInputSchema.strict().extend({
+  cards: z.array(SplitDraftCardSchema.strict()).min(2).max(4),
+  edges: z.array(SplitDraftEdgeSchema.strict()).default([]),
+})
 
 function parseInput<T>(schema: ZodType<T>, raw: unknown): T {
   const parsed = schema.safeParse(raw)
@@ -42,8 +66,30 @@ async function parseJson<T>(schema: ZodType<T>, request: HonoRequest): Promise<T
   return parseInput(schema, raw)
 }
 
-export function createWikiRoutes(wiki: WikiService) {
+function parseQuery<T>(schema: ZodType<T>, request: HonoRequest): T {
+  const entries = Object.entries(request.queries()).map(([key, values]) => [key, values.length === 1 ? values[0] : values])
+  return parseInput(schema, Object.fromEntries(entries))
+}
+
+export function createWikiRoutes({ wiki, wikiSearch, wikiIndex, wikiLint }: Pick<
+  ServerDependencies, 'wiki' | 'wikiSearch' | 'wikiIndex' | 'wikiLint'
+>) {
   const routes = new Hono<{ Variables: { tenant: TenantContext } }>()
+
+  routes.get('/search', async (c) => {
+    const input = parseQuery(SearchQuerySchema, c.req)
+    return c.json(await wikiSearch.search(c.get('tenant'), input))
+  })
+
+  routes.get('/index', async (c) => {
+    const input = parseQuery(IndexQuerySchema, c.req)
+    return c.json(await wikiIndex.browseIndex(c.get('tenant'), input))
+  })
+
+  routes.get('/lint', async (c) => {
+    parseQuery(LintQuerySchema, c.req)
+    return c.json(await wikiLint.lint(c.get('tenant')))
+  })
 
   routes.get('/cards', async (c) => {
     const query = parseInput(ListWikiCardsQuerySchema, c.req.query())
@@ -57,6 +103,11 @@ export function createWikiRoutes(wiki: WikiService) {
     return c.json({ card }, 201)
   })
 
+  routes.post('/cards/check-duplicate', async (c) => {
+    const input = await parseJson(DuplicateBodySchema, c.req)
+    return c.json(await wikiSearch.checkDuplicate(c.get('tenant'), input))
+  })
+
   routes.post('/cards/merge-preview', async (c) => {
     const input = await parseJson(MergePreviewInputSchema, c.req)
     const { revision, ...preview } = await wiki.previewMerge(c.get('tenant'), input)
@@ -68,6 +119,21 @@ export function createWikiRoutes(wiki: WikiService) {
     const input = await parseJson(MergeWikiCardsInputSchema, c.req)
     const revision = parseInput(WikiMergePreviewRevisionSchema, c.req.header(WikiMergePreviewHeader))
     return c.json(await wiki.mergeCards(c.get('tenant'), input, revision))
+  })
+
+  routes.post('/cards/:id/split-preview', async (c) => {
+    const cardId = parseInput(WikiCardIdSchema, c.req.param('id'))
+    const input = await parseJson(SplitPreviewBodySchema, c.req)
+    const { revision, ...preview } = await wiki.previewSplit(c.get('tenant'), cardId, input)
+    c.header(WikiSplitPreviewHeader, revision)
+    return c.json(preview)
+  })
+
+  routes.post('/cards/:id/split', async (c) => {
+    const cardId = parseInput(WikiCardIdSchema, c.req.param('id'))
+    const revision = parseInput(WikiSplitPreviewRevisionSchema, c.req.header(WikiSplitPreviewHeader))
+    const input = await parseJson(SplitBodySchema, c.req)
+    return c.json(await wiki.splitCard(c.get('tenant'), cardId, input, revision))
   })
 
   routes.get('/cards/:id', async (c) => {

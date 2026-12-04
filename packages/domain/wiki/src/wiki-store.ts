@@ -1,25 +1,60 @@
 import { and, asc, count, desc, eq, exists, inArray, ne, or, sql, type SQL } from 'drizzle-orm'
+import type { ModelRouteSpec } from '@zhizhi/agent-runtime'
 import { asBrand, mintCardVersionId, mintWikiLogId, type CardId, type TopicId } from '@zhizhi/brand'
 import {
   SetCardTopicsInputSchema,
+  WIKI_CARD_SOFT_MAX_CHARS,
+  WikiEdgeSchema,
   WikiSourceRefSchema,
   type DeleteCardImpact,
   type ListWikiCardsQuery,
   type TenantContext,
   type WikiCardDetail,
   type WikiCardSummary,
+  type WikiEdge,
+  type WikiIndexCardItem,
   type WikiLogAction,
   type WikiSourceRef,
 } from '@zhizhi/contracts'
 import {
-  cardQuestions, quizAttempts, wikiCards, wikiCardTopics, wikiCardVersions, wikiEdges,
+  cardQuestions, quizAttempts, userApiKeys, wikiCards, wikiCardTopics, wikiCardVersions, wikiEdges,
   wikiLogs, wikiTopics, wrongBook, type ZhizhiDatabase,
 } from '@zhizhi/db'
 import { ZhizhiError } from '@zhizhi/errors'
+import { extractFallbackSummary } from './summary-utils.ts'
 
 export type WikiTransaction = Parameters<Parameters<ZhizhiDatabase['transaction']>[0]>[0]
-type WikiReader = Pick<ZhizhiDatabase, 'select' | '$count'>
+export type WikiReader = Pick<ZhizhiDatabase, 'select' | '$count'>
 export type CardRow = typeof wikiCards.$inferSelect
+
+export interface WikiCardProfile {
+  readonly cardId: CardId
+  readonly title: string
+  readonly summary: string
+  readonly embedding: number[] | null
+}
+
+const fallbackBody = sql<string | null>`CASE WHEN ${wikiCards.summary} = '' THEN ${wikiCards.bodyMarkdown} END`
+
+export async function readCardProfiles(db: WikiReader, tenant: TenantContext, excludeCardId?: CardId): Promise<WikiCardProfile[]> {
+  const rows = await db.select({ cardId: wikiCards.id, title: wikiCards.title, summary: wikiCards.summary,
+    fallbackBody, embedding: wikiCards.embedding }).from(wikiCards).where(and(
+    eq(wikiCards.userId, tenant.userId), excludeCardId === undefined ? undefined : ne(wikiCards.id, excludeCardId),
+  )).orderBy(asc(wikiCards.id))
+  return rows.map(({ cardId, title, summary, fallbackBody: body, embedding }) => ({
+    cardId: asBrand<CardId>(cardId), title, summary: summary || extractFallbackSummary(body ?? ''), embedding,
+  }))
+}
+
+export async function readSubLoopModelRoute(db: WikiReader, tenant: TenantContext): Promise<ModelRouteSpec | undefined> {
+  const [config] = await db.select().from(userApiKeys)
+    .where(and(eq(userApiKeys.userId, tenant.userId), eq(userApiKeys.scene, 'sub_loop')))
+  if (!config) return undefined
+  return {
+    provider: config.provider, modelId: config.modelId, apiKey: config.encryptedSecret,
+    ...(config.baseUrl === null ? {} : { baseUrl: config.baseUrl }),
+  }
+}
 
 export function notFound(entity: 'Card' | 'Card version' | 'Topic'): ZhizhiError {
   return new ZhizhiError({ code: 'NOT_FOUND', message: `${entity} not found` })
@@ -69,11 +104,29 @@ export function parseSourceRefs(value: unknown): WikiSourceRef[] {
   return parsed.data
 }
 
-function summaryFields(db: WikiReader, tenant: TenantContext) {
+export function cardIndexFields(db: WikiReader, tenant: TenantContext) {
   return {
     id: wikiCards.id,
     title: wikiCards.title,
+    summary: wikiCards.summary,
+    fallbackBody,
     currentVersionNo: wikiCards.currentVersionNo,
+    // PostgreSQL counts code points. The write schema uses JavaScript UTF-16 length.
+    needsSplit: sql<boolean>`length(${wikiCards.bodyMarkdown})
+      + regexp_count(${wikiCards.bodyMarkdown}, ${'[\u{10000}-\u{10ffff}]'}) > ${WIKI_CARD_SOFT_MAX_CHARS}`,
+    questionCount: db.$count(cardQuestions, and(eq(cardQuestions.userId, tenant.userId), eq(cardQuestions.cardId, wikiCards.id))),
+  }
+}
+
+type IndexCardRow = Omit<WikiIndexCardItem, 'id'> & { id: string; fallbackBody: string | null }
+
+export function toIndexCard({ id, summary, fallbackBody: body, ...row }: IndexCardRow): WikiIndexCardItem {
+  return { ...row, id: asBrand<CardId>(id), summary: summary || extractFallbackSummary(body ?? '') }
+}
+
+export function summaryFields(db: WikiReader, tenant: TenantContext) {
+  return {
+    ...cardIndexFields(db, tenant),
     masteryLevel: wikiCards.masteryLevel,
     createdAt: wikiCards.createdAt,
     updatedAt: wikiCards.updatedAt,
@@ -82,27 +135,25 @@ function summaryFields(db: WikiReader, tenant: TenantContext) {
       FROM ${wikiCardTopics}
       WHERE ${wikiCardTopics.userId} = ${tenant.userId} AND ${wikiCardTopics.cardId} = ${wikiCards.id}
     `})`,
-    questionCount: db.$count(cardQuestions, and(eq(cardQuestions.userId, tenant.userId), eq(cardQuestions.cardId, wikiCards.id))),
   }
 }
 
-type SummaryRow = Pick<CardRow, 'id' | 'title' | 'currentVersionNo' | 'masteryLevel' | 'createdAt' | 'updatedAt'> & {
+type SummaryRow = IndexCardRow & Pick<CardRow, 'masteryLevel' | 'createdAt' | 'updatedAt'> & {
   topicIdsJson: unknown
-  questionCount: number
 }
 
-function toSummary(row: SummaryRow): WikiCardSummary {
-  const { topicIdsJson, ...summary } = row
+export function toSummary(row: SummaryRow): WikiCardSummary {
+  const { topicIdsJson, masteryLevel, createdAt, updatedAt, ...indexCard } = row
   const parsed = SetCardTopicsInputSchema.shape.topicIds.safeParse(topicIdsJson)
   if (!parsed.success) {
     throw new ZhizhiError({ code: 'SCHEMA_INVALID', message: 'Invalid Wiki card topic references', cause: parsed.error })
   }
   return {
-    ...summary,
-    id: asBrand<CardId>(row.id),
+    ...toIndexCard(indexCard),
+    masteryLevel,
     topicIds: parsed.data,
-    createdAt: row.createdAt.toISOString(),
-    updatedAt: row.updatedAt.toISOString(),
+    createdAt: createdAt.toISOString(),
+    updatedAt: updatedAt.toISOString(),
   }
 }
 
@@ -121,10 +172,30 @@ export async function readCardDetail(db: WikiReader, tenant: TenantContext, card
   return { ...toSummary(summary), bodyMarkdown, personalNote, sourceRefs: parseSourceRefs(sourceRefsJson), wrongBookCount }
 }
 
+export async function readCardEdges(db: WikiReader, tenant: TenantContext, cardId: CardId): Promise<WikiEdge[]> {
+  const [card] = await db.select({ id: wikiCards.id }).from(wikiCards).where(ownedCard(tenant, cardId))
+  if (!card) throw notFound('Card')
+  const ownedPeer = exists(db.select({ id: wikiCards.id }).from(wikiCards).where(and(
+    eq(wikiCards.userId, tenant.userId),
+    eq(wikiCards.id, sql`CASE WHEN ${wikiEdges.fromCardId} = ${cardId} THEN ${wikiEdges.toCardId} ELSE ${wikiEdges.fromCardId} END`),
+  )))
+  const edges = await db.select().from(wikiEdges).where(and(incidentEdges(tenant, cardId), ownedPeer))
+    .orderBy(asc(wikiEdges.createdAt), asc(wikiEdges.id))
+  return edges.map((edge) => {
+    const parsed = WikiEdgeSchema.safeParse({ ...edge, createdAt: edge.createdAt.toISOString() })
+    if (!parsed.success) throw new ZhizhiError({ code: 'SCHEMA_INVALID', message: 'Invalid Wiki edge', cause: parsed.error })
+    return parsed.data
+  })
+}
+
+export function cardTopicFilter(db: WikiReader, tenant: TenantContext, topicId: TopicId): SQL {
+  return exists(db.select({ id: wikiCardTopics.topicId }).from(wikiCardTopics)
+    .where(and(eq(wikiCardTopics.userId, tenant.userId), eq(wikiCardTopics.cardId, wikiCards.id), eq(wikiCardTopics.topicId, topicId))))
+}
+
 export async function readCardList(db: WikiReader, tenant: TenantContext, query: ListWikiCardsQuery): Promise<WikiCardSummary[]> {
   const { q, topicId } = query
-  const topicFilter = topicId === undefined ? undefined : exists(db.select({ id: wikiCardTopics.topicId }).from(wikiCardTopics)
-    .where(and(eq(wikiCardTopics.userId, tenant.userId), eq(wikiCardTopics.cardId, wikiCards.id), eq(wikiCardTopics.topicId, topicId))))
+  const topicFilter = topicId === undefined ? undefined : cardTopicFilter(db, tenant, topicId)
   const keywordFilter = q ? or(
     sql`strpos(lower(${wikiCards.title}), lower(${q})) > 0`,
     sql`strpos(lower(${wikiCards.bodyMarkdown}), lower(${q})) > 0`,
@@ -172,9 +243,10 @@ export async function insertWikiLog(
   action: WikiLogAction,
   target: { type: 'card'; id: CardId } | { type: 'topic'; id: TopicId },
   summary: string,
+  id = mintWikiLogId(),
 ): Promise<void> {
   await tx.insert(wikiLogs).values({
-    id: mintWikiLogId(), userId: tenant.userId, action, targetType: target.type, targetId: target.id, summary,
+    id, userId: tenant.userId, action, targetType: target.type, targetId: target.id, summary,
   })
 }
 

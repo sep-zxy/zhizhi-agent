@@ -12,6 +12,7 @@
   "dependencies": {
     "@zhizhi/agent-runtime": "workspace:*",
     "@zhizhi/brand": "workspace:*",
+    "@zhizhi/cap-embedding": "workspace:*",
     "@zhizhi/contracts": "workspace:*",
     "@zhizhi/db": "workspace:*",
     "@zhizhi/errors": "workspace:*",

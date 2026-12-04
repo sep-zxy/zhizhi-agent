@@ -1,11 +1,17 @@
 import { createHash } from 'node:crypto'
 import { and, asc, desc, eq } from 'drizzle-orm'
-import { runPiSubLoopTask, type ModelRouteSpec } from '@zhizhi/agent-runtime'
+import { runPiSubLoopTask } from '@zhizhi/agent-runtime'
 import { asBrand, mintCardId, mintTopicId, type CardId, type CardVersionId, type TopicId } from '@zhizhi/brand'
+import { DisabledEmbeddingProvider, type EmbeddingProvider } from '@zhizhi/cap-embedding'
 import {
+  CreateWikiCardInputSchema,
   MergePreviewInputSchema,
   MergeWikiCardsInputSchema,
+  RollbackWikiCardInputSchema,
+  UpdateWikiCardInputSchema,
   WikiLogSchema,
+  type ConfirmSplitCardInput,
+  type ConfirmSplitCardResult,
   type CreateWikiCardInput,
   type CreateWikiTopicInput,
   type DeleteCardImpact,
@@ -17,32 +23,43 @@ import {
   type MergeWikiCardsResult,
   type RollbackWikiCardInput,
   type SetCardTopicsInput,
+  type SplitPreviewInput,
+  type SplitPreviewResult,
   type TenantContext,
   type UpdateWikiCardInput,
   type UpdateWikiTopicInput,
   type WikiCardDetail,
   type WikiCardSummary,
   type WikiCardVersion,
+  type WikiEdge,
   type WikiLog,
   type WikiTopic,
 } from '@zhizhi/contracts'
 import {
-  userApiKeys, userMemories, users, wikiCards, wikiCardTopics, wikiCardVersions, wikiLogs, wikiTopics, withTenant,
+  userMemories, users, wikiCards, wikiCardTopics, wikiCardVersions, wikiLogs, wikiTopics, withTenant,
   type DatabaseHandle,
 } from '@zhizhi/db'
 import { ZhizhiError } from '@zhizhi/errors'
 import type { DbJobQueue } from '@zhizhi/jobs'
 import { generateMergeDraft, mergeSourceRefs } from './merge-draft.ts'
 import { migrateCardRelations } from './merge-relations.ts'
+import { confirmSplitInTransaction, generateSplitPreview } from './split-draft.ts'
+import { extractFallbackSummary } from './summary-utils.ts'
+import { mintManualSummaryLogId } from './summary-worker.ts'
+import { refreshCardEmbedding, refreshTopicEmbedding, type CardEmbeddingSnapshot } from './wiki-embedding.ts'
+import { syncInlineWikiLinks } from './wiki-links.ts'
 import {
   assertTopicsOwned, insertCardVersion, insertWikiLog, lockMergeCards, notFound, ownedCard, ownedTopic,
-  parseSourceRefs, readCardDetail, readCardList, readDeleteImpact, replaceCardTopics, requireCard, type WikiTransaction,
+  parseSourceRefs, readCardDetail, readCardEdges, readCardList, readDeleteImpact, readSubLoopModelRoute,
+  replaceCardTopics, requireCard, type WikiTransaction,
 } from './wiki-store.ts'
+import { parseWikiInput } from './wiki-validation.ts'
 
 export interface WikiServiceDeps {
   readonly dbHandle: DatabaseHandle
   readonly jobs: DbJobQueue
   readonly runSubLoop?: typeof runPiSubLoopTask
+  readonly embeddingProvider?: EmbeddingProvider
 }
 
 type QuizHook = { jobType: 'card_auto_quiz'; cardId: CardId; versionNo: number }
@@ -58,24 +75,29 @@ function mergeRevision(tenant: TenantContext, target: MergeCardContent, source: 
 
 export class WikiService {
   private readonly runSubLoop: typeof runPiSubLoopTask
+  private readonly embeddingProvider: EmbeddingProvider
 
   constructor(private readonly deps: WikiServiceDeps) {
     this.runSubLoop = deps.runSubLoop ?? runPiSubLoopTask
+    this.embeddingProvider = deps.embeddingProvider ?? new DisabledEmbeddingProvider()
   }
 
   async createCard(tenant: TenantContext, input: CreateWikiCardInput): Promise<WikiCardDetail> {
+    input = parseWikiInput(CreateWikiCardInputSchema, input, 'Invalid Wiki card creation input')
     const cardId = mintCardId()
+    const initial = { title: input.title, bodyMarkdown: input.bodyMarkdown, currentVersionNo: 1,
+      summary: input.summary || extractFallbackSummary(input.bodyMarkdown) }
     const card = await this.write(tenant, async (tx) => {
-      const initial = { title: input.title, bodyMarkdown: input.bodyMarkdown, currentVersionNo: 1 }
       await tx.insert(wikiCards).values({
         id: cardId, userId: tenant.userId, ...initial, sourceRefsJson: input.sourceRefs ?? [], personalNote: input.personalNote ?? null,
       })
       await insertCardVersion(tx, tenant, cardId, initial, input.changeSummary)
       if (input.topicIds !== undefined) await replaceCardTopics(tx, tenant, cardId, input.topicIds)
+      await syncInlineWikiLinks(tx, tenant, cardId, input.bodyMarkdown)
       await insertWikiLog(tx, tenant, 'card_created', { type: 'card', id: cardId }, input.changeSummary ?? `创建「${input.title}」`)
       return readCardDetail(tx, tenant, cardId)
     })
-    this.scheduleQuizJob(tenant, { jobType: 'card_auto_quiz', cardId, versionNo: card.currentVersionNo })
+    this.afterNewCardCommit(tenant, { id: cardId, ...initial }, !input.summary)
     return card
   }
 
@@ -87,27 +109,44 @@ export class WikiService {
     return withTenant(this.deps.dbHandle, tenant, db => readCardDetail(db, tenant, cardId))
   }
 
+  readCardEdges(tenant: TenantContext, cardId: CardId): Promise<WikiEdge[]> {
+    return this.readSnapshot(tenant, tx => readCardEdges(tx, tenant, cardId))
+  }
+
   async updateCard(tenant: TenantContext, cardId: CardId, input: UpdateWikiCardInput): Promise<WikiCardDetail> {
-    const { card, previousVersionNo, bodyChanged } = await this.write(tenant, async (tx) => {
+    input = parseWikiInput(UpdateWikiCardInputSchema, input, 'Invalid Wiki card update input')
+    const { card, previousVersionNo, bodyChanged, embeddingSnapshot, embeddingChanged } = await this.write(tenant, async (tx) => {
       const previous = await requireCard(tx, tenant, cardId, true)
       const title = input.title ?? previous.title
       const bodyMarkdown = input.bodyMarkdown ?? previous.bodyMarkdown
       const bodyChanged = bodyMarkdown !== previous.bodyMarkdown
       const contentChanged = bodyChanged || title !== previous.title
       const currentVersionNo = previous.currentVersionNo + Number(contentChanged)
+      const summary = input.summary || (bodyChanged ? extractFallbackSummary(bodyMarkdown) : previous.summary)
+      const embeddingChanged = contentChanged || summary !== previous.summary
       await tx.update(wikiCards).set({
-        title, bodyMarkdown, currentVersionNo, sourceRefsJson: input.sourceRefs, personalNote: input.personalNote,
+        title, bodyMarkdown, summary, currentVersionNo, sourceRefsJson: input.sourceRefs, personalNote: input.personalNote,
+        embedding: embeddingChanged ? null : undefined,
         masteryLevel: input.masteryLevel, updatedAt: new Date(),
       }).where(ownedCard(tenant, cardId))
       if (contentChanged) {
         await insertCardVersion(tx, tenant, cardId, { title, bodyMarkdown, currentVersionNo }, input.changeSummary)
       }
       if (input.topicIds !== undefined) await replaceCardTopics(tx, tenant, cardId, input.topicIds)
-      await insertWikiLog(tx, tenant, 'card_updated', { type: 'card', id: cardId }, input.changeSummary ?? `更新「${title}」`)
+      await syncInlineWikiLinks(tx, tenant, cardId, bodyMarkdown)
+      await insertWikiLog(
+        tx, tenant, 'card_updated', { type: 'card', id: cardId }, input.changeSummary ?? `更新「${title}」`,
+        input.summary ? mintManualSummaryLogId(currentVersionNo) : undefined,
+      )
       const card = await readCardDetail(tx, tenant, cardId)
-      return { card, previousVersionNo: previous.currentVersionNo, bodyChanged }
+      return {
+        card, previousVersionNo: previous.currentVersionNo, bodyChanged, embeddingChanged,
+        embeddingSnapshot: { id: cardId, title, bodyMarkdown, summary, currentVersionNo },
+      }
     })
+    if (embeddingChanged) void this.scheduleCardEmbedding(tenant, embeddingSnapshot)
     if (bodyChanged) {
+      if (!input.summary) this.scheduleSummaryJob(tenant, embeddingSnapshot)
       this.scheduleQuizJob(tenant, {
         jobType: 'card_diff_quiz', cardId, fromVersionNo: previousVersionNo, toVersionNo: card.currentVersionNo,
       })
@@ -140,21 +179,28 @@ export class WikiService {
     })
   }
 
-  rollbackCard(tenant: TenantContext, cardId: CardId, input: RollbackWikiCardInput): Promise<WikiCardDetail> {
-    return this.write(tenant, async (tx) => {
+  async rollbackCard(tenant: TenantContext, cardId: CardId, input: RollbackWikiCardInput): Promise<WikiCardDetail> {
+    const { targetVersionNo } = parseWikiInput(RollbackWikiCardInputSchema, input, 'Invalid Wiki card rollback input')
+    const { detail, next } = await this.write(tenant, async (tx) => {
       const card = await requireCard(tx, tenant, cardId, true)
       const [version] = await tx.select().from(wikiCardVersions).where(and(
         eq(wikiCardVersions.userId, tenant.userId), eq(wikiCardVersions.cardId, cardId),
-        eq(wikiCardVersions.versionNo, input.targetVersionNo),
+        eq(wikiCardVersions.versionNo, targetVersionNo),
       ))
       if (!version) throw notFound('Card version')
-      const next = { title: version.title, bodyMarkdown: version.bodyMarkdown, currentVersionNo: card.currentVersionNo + 1 }
-      const summary = input.changeSummary ?? `回退自 v${input.targetVersionNo}`
-      await tx.update(wikiCards).set({ ...next, updatedAt: new Date() }).where(ownedCard(tenant, cardId))
-      await insertCardVersion(tx, tenant, cardId, next, summary)
-      await insertWikiLog(tx, tenant, 'card_rolled_back', { type: 'card', id: cardId }, summary)
-      return readCardDetail(tx, tenant, cardId)
+      const bodyMarkdown = parseWikiInput(CreateWikiCardInputSchema.shape.bodyMarkdown, version.bodyMarkdown,
+        'Wiki card rollback body exceeds the write constraints')
+      const next = { title: version.title, bodyMarkdown, currentVersionNo: card.currentVersionNo + 1,
+        summary: bodyMarkdown === card.bodyMarkdown ? card.summary : extractFallbackSummary(bodyMarkdown) }
+      const changeSummary = input.changeSummary ?? `回退自 v${targetVersionNo}`
+      await tx.update(wikiCards).set({ ...next, embedding: null, updatedAt: new Date() }).where(ownedCard(tenant, cardId))
+      await insertCardVersion(tx, tenant, cardId, next, changeSummary)
+      await syncInlineWikiLinks(tx, tenant, cardId, bodyMarkdown)
+      await insertWikiLog(tx, tenant, 'card_rolled_back', { type: 'card', id: cardId }, changeSummary)
+      return { detail: await readCardDetail(tx, tenant, cardId), next }
     })
+    void this.scheduleCardEmbedding(tenant, { id: cardId, ...next })
+    return detail
   }
 
   async previewMerge(tenant: TenantContext, input: MergePreviewInput): Promise<MergePreviewResult & { revision: string }> {
@@ -167,25 +213,21 @@ export class WikiService {
       const target = await readCardDetail(tx, tenant, targetCardId)
       const source = await readCardDetail(tx, tenant, sourceCardId)
       const impact = await readDeleteImpact(tx, tenant, sourceCardId)
-      const [config] = await tx.select().from(userApiKeys)
-        .where(and(eq(userApiKeys.userId, tenant.userId), eq(userApiKeys.scene, 'sub_loop')))
-      const modelRoute: ModelRouteSpec | undefined = config && {
-        provider: config.provider, modelId: config.modelId, apiKey: config.encryptedSecret,
-        ...(config.baseUrl === null ? {} : { baseUrl: config.baseUrl }),
-      }
+      const modelRoute = await readSubLoopModelRoute(tx, tenant)
       return { target, source, impact, modelRoute }
     })
     const result = await generateMergeDraft(this.runSubLoop, target, source, modelRoute, mergeInstruction)
     return { ...result, impact, revision: mergeRevision(tenant, target, source) }
   }
 
-  mergeCards(tenant: TenantContext, input: MergeWikiCardsInput, expectedRevision: string): Promise<MergeWikiCardsResult> {
-    return this.write(tenant, async (tx) => {
+  async mergeCards(tenant: TenantContext, input: MergeWikiCardsInput, expectedRevision: string): Promise<MergeWikiCardsResult> {
+    const { result, next, autoSummary } = await this.write(tenant, async (tx) => {
       const parsed = MergeWikiCardsInputSchema.safeParse(input)
       if (!parsed.success) {
         throw new ZhizhiError({ code: 'VALIDATION_FAILED', message: 'Wiki merge requires a valid confirmed title and body', cause: parsed.error })
       }
-      const { targetCardId, sourceCardId, mergedTitle, mergedBodyMarkdown, mergedPersonalNote, mergedSourceRefs } = parsed.data
+      const { targetCardId, sourceCardId, mergedTitle, mergedBodyMarkdown, mergedSummary, mergedPersonalNote, mergedSourceRefs } =
+        parsed.data
       const { target, source } = await lockMergeCards(tx, tenant, targetCardId, sourceCardId)
       const targetRefs = parseSourceRefs(target.sourceRefsJson)
       const sourceRefs = parseSourceRefs(source.sourceRefsJson)
@@ -197,19 +239,38 @@ export class WikiService {
       if (expectedRevision !== revision) {
         throw new ZhizhiError({ code: 'CONFLICT', message: 'Wiki cards changed after preview. Generate a new merge preview.' })
       }
-      const next = { title: mergedTitle, bodyMarkdown: mergedBodyMarkdown, currentVersionNo: target.currentVersionNo + 1 }
-      const summary = parsed.data.changeSummary ?? `合并「${source.title}」到「${target.title}」`
+      const bodyChanged = mergedBodyMarkdown !== target.bodyMarkdown
+      const next = { title: mergedTitle, bodyMarkdown: mergedBodyMarkdown, currentVersionNo: target.currentVersionNo + 1,
+        summary: mergedSummary || (bodyChanged ? extractFallbackSummary(mergedBodyMarkdown) : target.summary) }
+      const changeSummary = parsed.data.changeSummary ?? `合并「${source.title}」到「${target.title}」`
       await tx.update(wikiCards).set({
-        ...next, sourceRefsJson: mergeSourceRefs(mergedSourceRefs ?? [...targetRefs, ...sourceRefs]),
+        ...next, embedding: null, sourceRefsJson: mergeSourceRefs(mergedSourceRefs ?? [...targetRefs, ...sourceRefs]),
         personalNote: mergedPersonalNote, updatedAt: new Date(),
       }).where(ownedCard(tenant, targetCardId))
-      await insertCardVersion(tx, tenant, targetCardId, next, summary)
+      await insertCardVersion(tx, tenant, targetCardId, next, changeSummary)
       const migrated = await migrateCardRelations(tx, tenant, targetCardId, sourceCardId)
       await tx.delete(wikiCards).where(ownedCard(tenant, sourceCardId))
+      await syncInlineWikiLinks(tx, tenant, targetCardId, mergedBodyMarkdown)
       const details = `将「${source.title}」合入「${target.title}」，结果「${mergedTitle}」 ${JSON.stringify(migrated)}`
-      await insertWikiLog(tx, tenant, 'card_merged', { type: 'card', id: targetCardId }, `${details}。${summary}`)
-      return { card: await readCardDetail(tx, tenant, targetCardId), deletedSourceCardId: sourceCardId, migrated }
+      await insertWikiLog(tx, tenant, 'card_merged', { type: 'card', id: targetCardId }, `${details}。${changeSummary}`)
+      const result = { card: await readCardDetail(tx, tenant, targetCardId), deletedSourceCardId: sourceCardId, migrated }
+      return { result, next: { id: targetCardId, ...next }, autoSummary: bodyChanged && !mergedSummary }
     })
+    void this.scheduleCardEmbedding(tenant, next)
+    if (autoSummary) this.scheduleSummaryJob(tenant, next)
+    return result
+  }
+
+  previewSplit(tenant: TenantContext, cardId: CardId, input: SplitPreviewInput): Promise<SplitPreviewResult & { revision: string }> {
+    return generateSplitPreview(this.deps.dbHandle, tenant, cardId, input, this.runSubLoop)
+  }
+
+  async splitCard(
+    tenant: TenantContext, cardId: CardId, input: ConfirmSplitCardInput, expectedRevision: string,
+  ): Promise<ConfirmSplitCardResult> {
+    const result = await this.write(tenant, tx => confirmSplitInTransaction(tx, tenant, cardId, input, expectedRevision))
+    for (const card of result.createdCards) this.afterNewCardCommit(tenant, card)
+    return result
   }
 
   listTopics(tenant: TenantContext): Promise<WikiTopic[]> {
@@ -222,8 +283,8 @@ export class WikiService {
     })
   }
 
-  createTopic(tenant: TenantContext, input: CreateWikiTopicInput): Promise<WikiTopic> {
-    return this.write(tenant, async (tx) => {
+  async createTopic(tenant: TenantContext, input: CreateWikiTopicInput): Promise<WikiTopic> {
+    const result = await this.write(tenant, async (tx) => {
       if (input.parentTopicId) await assertTopicsOwned(tx, tenant, [input.parentTopicId])
       const topicId = mintTopicId()
       const [topic] = await tx.insert(wikiTopics).values({
@@ -233,22 +294,29 @@ export class WikiService {
       await insertWikiLog(tx, tenant, 'topic_created', { type: 'topic', id: topicId }, `创建主题「${topic.title}」`)
       return toTopic(topic, 0)
     })
+    this.scheduleTopicEmbedding(tenant, result)
+    return result
   }
 
-  updateTopic(tenant: TenantContext, topicId: TopicId, input: UpdateWikiTopicInput): Promise<WikiTopic> {
-    return this.write(tenant, async (tx) => {
-      const [existing] = await tx.select({ title: wikiTopics.title }).from(wikiTopics).where(ownedTopic(tenant, topicId))
+  async updateTopic(tenant: TenantContext, topicId: TopicId, input: UpdateWikiTopicInput): Promise<WikiTopic> {
+    const { topic, embeddingChanged } = await this.write(tenant, async (tx) => {
+      const [existing] = await tx.select({ title: wikiTopics.title, guideMarkdown: wikiTopics.guideMarkdown })
+        .from(wikiTopics).where(ownedTopic(tenant, topicId))
       if (!existing) throw notFound('Topic')
       if (input.parentTopicId) await assertAcyclicParent(tx, tenant, topicId, input.parentTopicId)
+      const title = input.title ?? existing.title
+      const guideMarkdown = input.guideMarkdown ?? existing.guideMarkdown
+      const embeddingChanged = title !== existing.title || guideMarkdown !== existing.guideMarkdown
       const [updated] = await tx.update(wikiTopics).set({
-        title: input.title ?? existing.title, guideMarkdown: input.guideMarkdown,
-        parentTopicId: input.parentTopicId,
+        title, guideMarkdown, embedding: embeddingChanged ? null : undefined, parentTopicId: input.parentTopicId,
       }).where(ownedTopic(tenant, topicId)).returning()
       if (!updated) throw notFound('Topic')
       const cardCount = await tx.$count(wikiCardTopics, and(eq(wikiCardTopics.userId, tenant.userId), eq(wikiCardTopics.topicId, topicId)))
       await insertWikiLog(tx, tenant, 'topic_updated', { type: 'topic', id: topicId }, `更新主题「${updated.title}」`)
-      return toTopic(updated, cardCount)
+      return { topic: toTopic(updated, cardCount), embeddingChanged }
     })
+    if (embeddingChanged) this.scheduleTopicEmbedding(tenant, topic)
+    return topic
   }
 
   deleteTopic(tenant: TenantContext, topicId: TopicId): Promise<void> {
@@ -295,6 +363,49 @@ export class WikiService {
 
   private readSnapshot<T>(tenant: TenantContext, fn: (tx: WikiTransaction) => Promise<T>): Promise<T> {
     return withTenant(this.deps.dbHandle, tenant, db => db.transaction(fn, { accessMode: 'read only', isolationLevel: 'repeatable read' }))
+  }
+
+  private afterNewCardCommit(tenant: TenantContext, card: CardEmbeddingSnapshot, autoSummary = false): void {
+    const embedding = this.scheduleCardEmbedding(tenant, card)
+    const payload = { cardId: card.id, versionNo: card.currentVersionNo }
+    this.scheduleQuizJob(tenant, { jobType: 'card_auto_quiz', ...payload })
+    if (autoSummary) this.scheduleSummaryJob(tenant, card)
+    if (this.deps.jobs.hasHandler('card_auto_link')) {
+      void embedding.then(() => this.enqueueCardJob(tenant, 'card_auto_link', payload)).catch(() => {
+        console.error('Could not enqueue Wiki auto-link job', { cardId: card.id })
+      })
+    }
+  }
+
+  private scheduleCardEmbedding(tenant: TenantContext, card: CardEmbeddingSnapshot): Promise<void> {
+    return refreshCardEmbedding(this.deps.dbHandle, tenant, this.embeddingProvider, card).catch(() => {
+      console.error('Could not store Wiki card embedding', { cardId: card.id })
+    })
+  }
+
+  private scheduleTopicEmbedding(tenant: TenantContext, topic: WikiTopic): void {
+    void refreshTopicEmbedding(this.deps.dbHandle, tenant, this.embeddingProvider, topic).catch(() => {
+      console.error('Could not store Wiki topic embedding', { topicId: topic.id })
+    })
+  }
+
+  private scheduleSummaryJob(tenant: TenantContext, card: CardEmbeddingSnapshot): void {
+    void this.enqueueCardJob(tenant, 'card_auto_summary', {
+      cardId: card.id, versionNo: card.currentVersionNo, summary: card.summary,
+    }).catch(() => {
+      console.error('Could not enqueue Wiki summary job', { cardId: card.id })
+    })
+  }
+
+  private async enqueueCardJob(
+    tenant: TenantContext, jobType: 'card_auto_summary' | 'card_auto_link',
+    payload: { cardId: CardId; versionNo: number; summary?: string },
+  ): Promise<void> {
+    if (!this.deps.jobs.hasHandler(jobType)) return
+    const { cardId, versionNo } = payload
+    await this.deps.jobs.enqueue(tenant, {
+      jobType, payload, dedupeKey: `${jobType}:${cardId}:${versionNo}`,
+    })
   }
 
   private scheduleQuizJob(tenant: TenantContext, hook: QuizHook): void {
