@@ -37,6 +37,45 @@ const WritableMarkdownBodySchema = MarkdownBodySchema.refine(
 )
 export const WikiSummaryTextSchema = TextSchema.trim().max(WIKI_SUMMARY_MAX_CHARS)
 
+export const WikiCardKindSchema = z.enum(['entity', 'concept', 'playbook'])
+export type WikiCardKind = z.infer<typeof WikiCardKindSchema>
+
+const StructuredCardTextSchema = TextSchema.trim().min(20)
+const DraftHeadingSchema = TextSchema.trim().min(2).max(40).refine(
+  value => !/^#/.test(value) && !/[\r\n]/.test(value),
+  'Heading must be a single line without a Markdown heading marker',
+)
+const StructuredCardFields = {
+  title: TitleSchema.refine(value => !/[\r\n]/.test(value), 'Title must be a single line'),
+  summary: WikiSummaryTextSchema,
+  sections: z.array(z.object({
+    heading: DraftHeadingSchema,
+    body: StructuredCardTextSchema,
+  })).min(1),
+}
+
+export const StructuredCardDraftSchema = z.discriminatedUnion('kind', [
+  z.object({
+    ...StructuredCardFields,
+    kind: z.literal('entity'),
+    whatItIs: StructuredCardTextSchema,
+    prosAndLimits: StructuredCardTextSchema,
+  }),
+  z.object({
+    ...StructuredCardFields,
+    kind: z.literal('concept'),
+    definition: StructuredCardTextSchema,
+    boundariesAndPitfalls: StructuredCardTextSchema,
+  }),
+  z.object({
+    ...StructuredCardFields,
+    kind: z.literal('playbook'),
+    whenAndPrereqs: StructuredCardTextSchema,
+    pitfallsAndTroubleshoot: StructuredCardTextSchema,
+  }),
+])
+export type StructuredCardDraft = z.infer<typeof StructuredCardDraftSchema>
+
 export const WikiSourceRefSchema = z.object({
   sourceId: SourceIdSchema.optional(),
   title: TitleSchema,
@@ -51,6 +90,7 @@ export const SetCardTopicsInputSchema = z.object({
 export type SetCardTopicsInput = z.infer<typeof SetCardTopicsInputSchema>
 
 export const CreateWikiCardInputSchema = z.object({
+  cardKind: WikiCardKindSchema.optional(),
   title: TitleSchema,
   bodyMarkdown: WritableMarkdownBodySchema,
   summary: WikiSummaryTextSchema.optional(),
@@ -74,6 +114,7 @@ export type RollbackWikiCardInput = z.infer<typeof RollbackWikiCardInputSchema>
 
 export const WikiCardSummarySchema = z.object({
   id: WikiCardIdSchema,
+  cardKind: WikiCardKindSchema.optional(),
   title: TitleSchema,
   summary: z.string(),
   needsSplit: z.boolean(),
@@ -86,11 +127,30 @@ export const WikiCardSummarySchema = z.object({
 })
 export type WikiCardSummary = z.infer<typeof WikiCardSummarySchema>
 
+export const WikiRelatedCardItemSchema = z.object({
+  cardId: WikiCardIdSchema,
+  title: TitleSchema,
+  cardKind: WikiCardKindSchema,
+  reason: z.string(),
+})
+export type WikiRelatedCardItem = z.infer<typeof WikiRelatedCardItemSchema>
+
+export const WikiCardRelationsViewSchema = z.object({
+  prerequisites: z.array(WikiRelatedCardItemSchema),
+  followups: z.array(WikiRelatedCardItemSchema),
+  appliesTo: z.array(WikiRelatedCardItemSchema),
+  appliedBy: z.array(WikiRelatedCardItemSchema),
+  contrasts: z.array(WikiRelatedCardItemSchema),
+  supplements: z.array(WikiRelatedCardItemSchema),
+})
+export type WikiCardRelationsView = z.infer<typeof WikiCardRelationsViewSchema>
+
 export const WikiCardDetailSchema = WikiCardSummarySchema.extend({
   bodyMarkdown: MarkdownBodySchema,
   sourceRefs: z.array(WikiSourceRefSchema),
   personalNote: z.string().nullable(),
   wrongBookCount: CountSchema,
+  relations: WikiCardRelationsViewSchema.optional(),
 })
 export type WikiCardDetail = z.infer<typeof WikiCardDetailSchema>
 
@@ -130,6 +190,8 @@ export const MergePreviewInputSchema = MergeCardIdsSchema.extend({
 export type MergePreviewInput = z.infer<typeof MergePreviewInputSchema>
 
 export const MergeDraftSchema = z.object({
+  cardKind: WikiCardKindSchema.optional(),
+  needsSplit: z.boolean().optional(),
   title: TitleSchema,
   bodyMarkdown: MarkdownBodySchema,
   summary: WikiSummaryTextSchema,
@@ -150,6 +212,7 @@ export const WikiMergePreviewHeader = 'X-Wiki-Merge-Preview'
 export const WikiMergePreviewRevisionSchema = z.string().regex(/^[0-9a-f]{64}$/)
 
 export const MergeWikiCardsInputSchema = MergeCardIdsSchema.extend({
+  cardKind: WikiCardKindSchema.optional(),
   mergedTitle: TitleSchema,
   mergedBodyMarkdown: WritableMarkdownBodySchema,
   mergedSummary: WikiSummaryTextSchema.optional(),
@@ -216,6 +279,7 @@ export const WikiLogSchema = z.object({
 export type WikiLog = z.infer<typeof WikiLogSchema>
 
 export const ListWikiCardsQuerySchema = z.object({
+  cardKind: WikiCardKindSchema.optional(),
   topicId: WikiTopicIdSchema.optional(),
   q: TextSchema.trim().optional(),
 })
@@ -227,7 +291,7 @@ export const ListWikiLogsQuerySchema = z.object({
 })
 export type ListWikiLogsQuery = z.infer<typeof ListWikiLogsQuerySchema>
 
-export const WikiEdgeRelationTypeSchema = z.enum(['prerequisite', 'contrast', 'supplement'])
+export const WikiEdgeRelationTypeSchema = z.enum(['prerequisite', 'applies', 'contrast', 'supplement'])
 export type WikiEdgeRelationType = z.infer<typeof WikiEdgeRelationTypeSchema>
 
 export const WikiEdgeSchema = z.object({
@@ -241,6 +305,7 @@ export const WikiEdgeSchema = z.object({
 export type WikiEdge = z.infer<typeof WikiEdgeSchema>
 
 export const WikiSearchQuerySchema = z.object({
+  cardKind: WikiCardKindSchema.optional(),
   q: TitleSchema,
   topicId: WikiTopicIdSchema.optional(),
   limit: z.coerce.number().int().min(1).max(50).default(10),
@@ -266,6 +331,7 @@ export const WikiSearchResultSchema = z.object({
 export type WikiSearchResult = z.infer<typeof WikiSearchResultSchema>
 
 export const WikiIndexQuerySchema = z.object({
+  cardKind: WikiCardKindSchema.optional(),
   topicId: WikiTopicIdSchema.optional(),
   includeUncategorized: z.stringbool({ truthy: ['true', '1'], falsy: ['false', '0'] }).or(z.boolean()).default(true),
 })
@@ -283,6 +349,7 @@ export type WikiIndexTopicNode = z.infer<typeof WikiIndexTopicNodeSchema>
 
 export const WikiIndexCardItemSchema = z.object({
   id: WikiCardIdSchema,
+  cardKind: WikiCardKindSchema.optional(),
   title: TitleSchema,
   summary: z.string(),
   currentVersionNo: VersionNoSchema,
@@ -302,6 +369,7 @@ export const WikiIndexResultSchema = z.object({
 export type WikiIndexResult = z.infer<typeof WikiIndexResultSchema>
 
 export const CheckDuplicateInputSchema = z.object({
+  cardKind: WikiCardKindSchema.optional(),
   title: TitleSchema,
   bodyMarkdown: MarkdownBodySchema,
   excludeCardId: WikiCardIdSchema.optional(),
@@ -313,6 +381,7 @@ const SimilaritySchema = z.number().min(0).max(1)
 
 export const DuplicateCandidateSchema = z.object({
   cardId: WikiCardIdSchema,
+  cardKind: WikiCardKindSchema.optional(),
   title: TitleSchema,
   summary: z.string(),
   similarity: SimilaritySchema,
@@ -338,6 +407,8 @@ export type SplitPreviewInput = z.infer<typeof SplitPreviewInputSchema>
 
 export const SplitDraftCardSchema = z.object({
   tempKey: TitleSchema,
+  cardKind: WikiCardKindSchema.optional(),
+  needsSplit: z.boolean().optional(),
   title: TitleSchema,
   summary: WikiSummaryTextSchema,
   bodyMarkdown: WritableMarkdownBodySchema,

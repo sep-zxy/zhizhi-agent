@@ -20,16 +20,26 @@ export interface StorageProvider {
   put(userId: UserId, relativeName: string, data: Uint8Array, contentType: string): Promise<StoredAsset>
   get(userId: UserId, key: string): Promise<Uint8Array>
   delete(userId: UserId, key: string): Promise<void>
+  putAtKey?(userId: UserId, key: string, data: Uint8Array, contentType: string): Promise<StoredAsset>
+  getText?(userId: UserId, key: string): Promise<string>
+  moveKey?(userId: UserId, fromKey: string, toKey: string, contentType: string): Promise<void>
+  deletePrefix?(userId: UserId, keyPrefix: string): Promise<void>
 }
 
 function assertOwnedKey(userId: UserId, key: string): void {
   const prefix = `u/${userId}/`
-  if (!key.startsWith(prefix) || key.includes('..')) {
+  const segments = key.replace(/\/$/, '').split('/')
+  if (!key.startsWith(prefix) || key === prefix || key.includes('..') || /[\\:\0]/.test(key)
+    || segments.some(segment => !segment || /[. ]$/.test(segment))) {
     throw new ZhizhiError({
       code: 'TENANT_ISOLATION_VIOLATION',
       message: `Asset key "${key}" is outside tenant scope`,
     })
   }
+}
+
+function isMissing(error: unknown): boolean {
+  return error instanceof Error && 'code' in error && error.code === 'ENOENT'
 }
 
 export class LocalFsStorageProvider implements StorageProvider {
@@ -48,10 +58,20 @@ export class LocalFsStorageProvider implements StorageProvider {
   ): Promise<StoredAsset> {
     const ext = path.extname(relativeName).replace(/[^a-zA-Z0-9.]/g, '') || '.bin'
     const digest = crypto.createHash('sha256').update(data).digest('hex').slice(0, 24)
-    const key = `u/${userId}/assets/${digest}${ext}`
+    return this.putAtKey(userId, `u/${userId}/assets/${digest}${ext}`, data, contentType)
+  }
+
+  async putAtKey(userId: UserId, key: string, data: Uint8Array, contentType: string): Promise<StoredAsset> {
+    assertOwnedKey(userId, key)
     const fullPath = path.resolve(this.rootDir, key)
     await fs.mkdir(path.dirname(fullPath), { recursive: true })
-    await fs.writeFile(fullPath, data)
+    const tempPath = path.join(path.dirname(fullPath), `.tmp-${crypto.randomBytes(16).toString('hex')}`)
+    try {
+      await fs.writeFile(tempPath, data, { flag: 'wx' })
+      await fs.rename(tempPath, fullPath)
+    } finally {
+      await fs.rm(tempPath, { force: true })
+    }
     return {
       key,
       assetUrl: `asset://${key}`,
@@ -68,11 +88,15 @@ export class LocalFsStorageProvider implements StorageProvider {
       return new Uint8Array(buf.buffer, buf.byteOffset, buf.byteLength)
     } catch (err) {
       throw new ZhizhiError({
-        code: 'NOT_FOUND',
-        message: `Asset not found: ${key}`,
+        code: isMissing(err) ? 'NOT_FOUND' : 'INTERNAL_ERROR',
+        message: isMissing(err) ? `Asset not found: ${key}` : `Unable to read asset: ${key}`,
         cause: err,
       })
     }
+  }
+
+  async getText(userId: UserId, key: string): Promise<string> {
+    return Buffer.from(await this.get(userId, key)).toString('utf8')
   }
 
   async delete(userId: UserId, key: string): Promise<void> {
@@ -80,8 +104,27 @@ export class LocalFsStorageProvider implements StorageProvider {
     const fullPath = path.resolve(this.rootDir, key)
     try {
       await fs.unlink(fullPath)
-    } catch (_err) {
-      // Deleting an already-absent file is idempotent by design.
+    } catch (err) {
+      if (!isMissing(err)) throw err
     }
+  }
+
+  async moveKey(userId: UserId, fromKey: string, toKey: string, contentType: string): Promise<void> {
+    assertOwnedKey(userId, fromKey)
+    assertOwnedKey(userId, toKey)
+    if (fromKey === toKey) return
+    const sourcePath = path.resolve(this.rootDir, fromKey)
+    const destinationPath = path.resolve(this.rootDir, toKey)
+    if (process.platform === 'win32' && sourcePath.toLowerCase() === destinationPath.toLowerCase()) {
+      await fs.rename(sourcePath, destinationPath)
+      return
+    }
+    await this.putAtKey(userId, toKey, await this.get(userId, fromKey), contentType)
+    await this.delete(userId, fromKey)
+  }
+
+  async deletePrefix(userId: UserId, keyPrefix: string): Promise<void> {
+    assertOwnedKey(userId, keyPrefix)
+    await fs.rm(path.resolve(this.rootDir, keyPrefix), { recursive: true, force: true })
   }
 }
