@@ -114,7 +114,7 @@ export type RollbackWikiCardInput = z.infer<typeof RollbackWikiCardInputSchema>
 
 export const WikiCardSummarySchema = z.object({
   id: WikiCardIdSchema,
-  cardKind: WikiCardKindSchema.optional(),
+  cardKind: WikiCardKindSchema,
   title: TitleSchema,
   summary: z.string(),
   needsSplit: z.boolean(),
@@ -150,7 +150,7 @@ export const WikiCardDetailSchema = WikiCardSummarySchema.extend({
   sourceRefs: z.array(WikiSourceRefSchema),
   personalNote: z.string().nullable(),
   wrongBookCount: CountSchema,
-  relations: WikiCardRelationsViewSchema.optional(),
+  relations: WikiCardRelationsViewSchema,
 })
 export type WikiCardDetail = z.infer<typeof WikiCardDetailSchema>
 
@@ -190,8 +190,8 @@ export const MergePreviewInputSchema = MergeCardIdsSchema.extend({
 export type MergePreviewInput = z.infer<typeof MergePreviewInputSchema>
 
 export const MergeDraftSchema = z.object({
-  cardKind: WikiCardKindSchema.optional(),
-  needsSplit: z.boolean().optional(),
+  cardKind: WikiCardKindSchema,
+  needsSplit: z.boolean(),
   title: TitleSchema,
   bodyMarkdown: MarkdownBodySchema,
   summary: WikiSummaryTextSchema,
@@ -349,7 +349,7 @@ export type WikiIndexTopicNode = z.infer<typeof WikiIndexTopicNodeSchema>
 
 export const WikiIndexCardItemSchema = z.object({
   id: WikiCardIdSchema,
-  cardKind: WikiCardKindSchema.optional(),
+  cardKind: WikiCardKindSchema,
   title: TitleSchema,
   summary: z.string(),
   currentVersionNo: VersionNoSchema,
@@ -381,7 +381,7 @@ const SimilaritySchema = z.number().min(0).max(1)
 
 export const DuplicateCandidateSchema = z.object({
   cardId: WikiCardIdSchema,
-  cardKind: WikiCardKindSchema.optional(),
+  cardKind: WikiCardKindSchema,
   title: TitleSchema,
   summary: z.string(),
   similarity: SimilaritySchema,
@@ -430,7 +430,7 @@ const SplitDraftCardsSchema = z.array(SplitDraftCardSchema).min(2).max(4)
 
 export const SplitPreviewResultSchema = z.object({
   sourceCardId: WikiCardIdSchema,
-  draftCards: SplitDraftCardsSchema,
+  draftCards: SplitDraftCardsSchema.element.extend({ cardKind: WikiCardKindSchema, needsSplit: z.boolean() }).array().min(2).max(4),
   suggestedEdges: z.array(SplitDraftEdgeSchema),
   clearImpact: SplitImpactSchema,
   isFaux: z.boolean(),

@@ -32,6 +32,7 @@ describe('LocalFs storage with explicit keys', () => {
     expect(asset).toEqual({ key: card, assetUrl: `asset://${card}`, byteLength: body.length, contentType: markdown })
     expect(await fs.readdir(path.dirname(path.join(root, card)))).toEqual(['card.md'])
     await storage.moveKey(owner, card, card, markdown)
+    await expect(storage.moveKey(owner, card, `${card}/`, markdown)).rejects.toMatchObject({ code: 'TENANT_ISOLATION_VIOLATION' })
     await storage.moveKey(owner, card, moved, markdown)
     await expect(storage.getText(owner, moved)).resolves.toBe(body.toString('utf8'))
     await expect(storage.getText(owner, card)).rejects.toMatchObject({ code: 'NOT_FOUND' })

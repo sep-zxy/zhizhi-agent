@@ -26,6 +26,8 @@ export default defineConfig({
     alias: sharedAlias,
   },
   test: {
+    // Cap concurrent PGlite startup to keep setup within the test hooks' timeout.
+    maxWorkers: 4,
     include: [
       'packages/*/*/tests/**/*.spec.ts',
       'apps/*/tests/**/*.spec.ts',

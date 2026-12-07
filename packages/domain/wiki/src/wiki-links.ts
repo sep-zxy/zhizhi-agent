@@ -5,10 +5,11 @@ import { wikiCards, wikiEdges } from '@zhizhi/db'
 import { insertWikiLog, type WikiTransaction } from './wiki-store.ts'
 
 export const INLINE_WIKI_LINK_REASON = '正文双链引用'
+export const INLINE_WIKI_LINK_PATTERN = /(\[(?:\\.|[^\]\\\r\n])+\])\(wiki:\/\/([a-zA-Z0-9_-]+)\)/g
 
 export function extractWikiLinkCardIds(bodyMarkdown: string): CardId[] {
   const ids = new Set<CardId>()
-  for (const [, id] of bodyMarkdown.matchAll(/\[[^\]]+\]\(wiki:\/\/([a-zA-Z0-9_-]+)\)/g)) {
+  for (const [, , id] of bodyMarkdown.matchAll(INLINE_WIKI_LINK_PATTERN)) {
     if (id !== undefined) ids.add(asBrand<CardId>(id))
   }
   return [...ids]

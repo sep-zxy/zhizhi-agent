@@ -463,7 +463,7 @@ export function createDefaultDependencies(
   storage: StorageProvider,
   jwtSecret: string,
   env: NodeJS.ProcessEnv = process.env,
-  wikiOverrides: Omit<WikiWorkerDeps, 'dbHandle'> = {},
+  wikiOverrides: Omit<WikiWorkerDeps, 'dbHandle' | 'storage'> = {},
 ): ServerDependencies {
   const jobs = new DbJobQueue(dbHandle)
   const plugins = new SourcePluginRegistry()
@@ -479,13 +479,13 @@ export function createDefaultDependencies(
   ingestPipeline.registerJobHandler(jobs)
 
   const embeddingProvider = wikiOverrides.embeddingProvider ?? resolveWikiEmbeddingProvider(env)
-  const wikiDeps = { ...wikiOverrides, dbHandle, embeddingProvider }
+  const wikiDeps = { ...wikiOverrides, dbHandle, storage, embeddingProvider }
   registerSummaryJobHandler(jobs, wikiDeps)
   registerAutoLinkJobHandler(jobs, wikiDeps)
 
   const wiki = new WikiService({ ...wikiDeps, jobs })
-  const wikiSearch = new WikiSearchService({ dbHandle, embeddingProvider })
-  const wikiIndex = new WikiIndexService({ dbHandle })
+  const wikiSearch = new WikiSearchService({ dbHandle, storage, embeddingProvider })
+  const wikiIndex = new WikiIndexService({ dbHandle, storage })
   const wikiLint = new WikiLintService({ dbHandle })
   const kbSearch: KbSearchProvider = {
     async search(tenant, q, limit) {

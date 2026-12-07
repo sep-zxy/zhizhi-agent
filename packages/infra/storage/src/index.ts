@@ -20,16 +20,16 @@ export interface StorageProvider {
   put(userId: UserId, relativeName: string, data: Uint8Array, contentType: string): Promise<StoredAsset>
   get(userId: UserId, key: string): Promise<Uint8Array>
   delete(userId: UserId, key: string): Promise<void>
-  putAtKey?(userId: UserId, key: string, data: Uint8Array, contentType: string): Promise<StoredAsset>
-  getText?(userId: UserId, key: string): Promise<string>
-  moveKey?(userId: UserId, fromKey: string, toKey: string, contentType: string): Promise<void>
-  deletePrefix?(userId: UserId, keyPrefix: string): Promise<void>
+  putAtKey(userId: UserId, key: string, data: Uint8Array, contentType: string): Promise<StoredAsset>
+  getText(userId: UserId, key: string): Promise<string>
+  moveKey(userId: UserId, fromKey: string, toKey: string, contentType: string): Promise<void>
+  deletePrefix(userId: UserId, keyPrefix: string): Promise<void>
 }
 
 function assertOwnedKey(userId: UserId, key: string): void {
   const prefix = `u/${userId}/`
-  const segments = key.replace(/\/$/, '').split('/')
-  if (!key.startsWith(prefix) || key === prefix || key.includes('..') || /[\\:\0]/.test(key)
+  const segments = key.split('/')
+  if (!key.startsWith(prefix) || key.includes('..') || /[\\:\0]/.test(key)
     || segments.some(segment => !segment || /[. ]$/.test(segment))) {
     throw new ZhizhiError({
       code: 'TENANT_ISOLATION_VIOLATION',
@@ -124,7 +124,8 @@ export class LocalFsStorageProvider implements StorageProvider {
   }
 
   async deletePrefix(userId: UserId, keyPrefix: string): Promise<void> {
-    assertOwnedKey(userId, keyPrefix)
-    await fs.rm(path.resolve(this.rootDir, keyPrefix), { recursive: true, force: true })
+    const directory = keyPrefix.replace(/\/$/, '')
+    assertOwnedKey(userId, directory)
+    await fs.rm(path.resolve(this.rootDir, directory), { recursive: true, force: true })
   }
 }

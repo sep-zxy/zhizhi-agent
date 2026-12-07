@@ -4,14 +4,19 @@ import { runPiSubLoopTask } from '@zhizhi/agent-runtime'
 import { mintId, type CardId, type WikiLogId } from '@zhizhi/brand'
 import type { EmbeddingProvider } from '@zhizhi/cap-embedding'
 import { WikiCardIdSchema, WikiSummaryTextSchema, type TenantContext } from '@zhizhi/contracts'
-import { users, wikiCards, wikiLogs, withTenant, type DatabaseHandle, type ZhizhiDatabase } from '@zhizhi/db'
+import { wikiCards, wikiLogs, type DatabaseHandle, type ZhizhiDatabase } from '@zhizhi/db'
 import type { DbJobQueue } from '@zhizhi/jobs'
+import type { StorageProvider } from '@zhizhi/storage'
+import { readCardTopics, syncTopicDirectories } from './index-service.ts'
+import { hashMarkdown, serializeCardMarkdown } from './md-codec.ts'
+import { extractSearchTerms } from './search-terms.ts'
 import { refreshCardEmbedding } from './wiki-embedding.ts'
-import { insertWikiLog, ownedCard, readSubLoopModelRoute, type WikiTransaction } from './wiki-store.ts'
+import { insertWikiLog, ownedCard, readCardMarkdown, readSubLoopModelRoute, withWikiRead, withWikiWrite } from './wiki-store.ts'
 import { parseWikiInput } from './wiki-validation.ts'
 
 export interface WikiWorkerDeps {
   readonly dbHandle: DatabaseHandle
+  readonly storage: StorageProvider
   readonly runSubLoop?: typeof runPiSubLoopTask
   readonly embeddingProvider?: EmbeddingProvider
 }
@@ -54,19 +59,21 @@ export function parseWikiModelJson(text: string): unknown {
 }
 
 export function registerSummaryJobHandler(jobs: DbJobQueue, deps: WikiWorkerDeps): () => void {
-  const { dbHandle, embeddingProvider, runSubLoop = runPiSubLoopTask } = deps
+  const { dbHandle, storage, embeddingProvider, runSubLoop = runPiSubLoopTask } = deps
   return jobs.registerHandler('card_auto_summary', async (job, tenant) => {
     const payload = parseWikiInput(SummaryJobPayloadSchema, job.payload, 'Invalid Wiki summary job payload')
     const { cardId, versionNo, summary: queuedSummary } = payload
-    const snapshot = await withTenant(dbHandle, tenant, async (db) => {
+    const snapshot = await withWikiRead(dbHandle, tenant, async (db) => {
+      const modelRoute = await readSubLoopModelRoute(db, tenant)
+      if (!modelRoute || modelRoute.provider === 'zhizhi-faux') return undefined
       const [card] = await db.select({
-        summary: wikiCards.summary, bodyMarkdown: wikiCards.bodyMarkdown,
+        summary: wikiCards.summary, filePath: wikiCards.filePath,
       }).from(wikiCards).where(and(
         ownedCard(tenant, cardId), eq(wikiCards.summary, queuedSummary), summaryJobStillApplies(db, tenant, cardId, versionNo),
       ))
       if (!card) return undefined
-      const modelRoute = await readSubLoopModelRoute(db, tenant)
-      return modelRoute && modelRoute.provider !== 'zhizhi-faux' ? { card, modelRoute } : undefined
+      const { bodyMarkdown } = await readCardMarkdown(storage, tenant, card.filePath, cardId)
+      return { card: { ...card, bodyMarkdown }, modelRoute }
     })
     if (!snapshot) return { updated: false }
 
@@ -82,18 +89,26 @@ export function registerSummaryJobHandler(jobs: DbJobQueue, deps: WikiWorkerDeps
     if (!output.success || output.data.summary === card.summary) return { updated: false }
     const { summary } = output.data
 
-    const updated = await withTenant(dbHandle, tenant, db => db.transaction(async (tx: WikiTransaction) => {
-      // Share WikiService's lock so the card update and the manual-summary log are checked together.
-      await tx.select({ id: users.id }).from(users).where(eq(users.id, tenant.userId)).for('no key update')
-      const [row] = await tx.update(wikiCards).set({ summary, ...(embeddingProvider?.isEnabled ? { embedding: null } : {}) })
-        .where(and(
-          ownedCard(tenant, cardId), eq(wikiCards.summary, card.summary), eq(wikiCards.bodyMarkdown, card.bodyMarkdown),
-          summaryJobStillApplies(tx, tenant, cardId, versionNo),
-        )).returning()
+    const updated = await withWikiWrite(dbHandle, storage, tenant, async (tx, files) => {
+      const match = and(
+        ownedCard(tenant, cardId), eq(wikiCards.summary, card.summary), summaryJobStillApplies(tx, tenant, cardId, versionNo),
+      )
+      const [row] = await tx.select().from(wikiCards).where(match)
       if (!row) return undefined
+      const document = await readCardMarkdown(storage, tenant, row.filePath, cardId)
+      if (document.bodyMarkdown !== card.bodyMarkdown) return undefined
+      const topics = await readCardTopics(tx, tenant, cardId)
+      const updatedAt = new Date()
+      const markdown = serializeCardMarkdown({ ...document, title: row.title, summary, topics, updatedAt })
+      await files.put(row.filePath, markdown)
+      await tx.update(wikiCards).set({
+        summary, updatedAt, contentHash: hashMarkdown(markdown), searchTerms: extractSearchTerms(document.bodyMarkdown),
+        ...(embeddingProvider?.isEnabled ? { embedding: null } : {}),
+      }).where(ownedCard(tenant, cardId))
+      await syncTopicDirectories(tx, files, storage, tenant, topics.map(({ id }) => id))
       await insertWikiLog(tx, tenant, 'card_summary_generated', { type: 'card', id: cardId }, `为「${row.title}」生成简介`)
-      return row
-    }))
+      return { ...row, summary, bodyMarkdown: document.bodyMarkdown }
+    })
     if (updated && embeddingProvider?.isEnabled) {
       await refreshCardEmbedding(dbHandle, tenant, embeddingProvider, {
         ...updated, id: cardId,

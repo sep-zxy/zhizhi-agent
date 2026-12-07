@@ -1,26 +1,47 @@
+import fs from 'node:fs/promises'
+import os from 'node:os'
+import path from 'node:path'
 import { and, eq, sql } from 'drizzle-orm'
 import { afterAll, beforeAll, expect, it, vi } from 'vitest'
 import { ListWikiLogsQuerySchema } from '@zhizhi/contracts'
 import { createDatabase, userMemories, wikiCardVersions, withTenant, type DatabaseHandle } from '@zhizhi/db'
 import { DbJobQueue } from '@zhizhi/jobs'
+import { LocalFsStorageProvider } from '@zhizhi/storage'
 import { WikiService } from '../src/index.ts'
 import { createTenant, fixtureQuestionPayload, readEdges, readPractice, seedEdge, seedPractice } from './fixtures.ts'
 
 let dbHandle: DatabaseHandle
+let storageRoot: string
+let storage: LocalFsStorageProvider
 
 beforeAll(async () => {
+  storageRoot = await fs.mkdtemp(path.join(os.tmpdir(), 'zhizhi-wiki-'))
+  storage = new LocalFsStorageProvider(storageRoot)
   dbHandle = await createDatabase({ databaseUrl: 'memory://' })
   await dbHandle.bootstrap()
 }, 30_000)
 
 afterAll(async () => {
   await dbHandle?.close()
+  if (storageRoot) await fs.rm(storageRoot, { recursive: true, force: true })
+})
+
+it('accepts an unchanged merge preview when the Markdown omits a blank personal note', async () => {
+  const tenant = await createTenant(dbHandle)
+  const wiki = new WikiService({ dbHandle, storage, jobs: new DbJobQueue(dbHandle) })
+  const target = await wiki.createCard(tenant, { title: '保留卡', bodyMarkdown: '目标正文', personalNote: '' })
+  const source = await wiki.createCard(tenant, { title: '来源卡', bodyMarkdown: '来源正文', personalNote: '  ' })
+  const ids = { targetCardId: target.id, sourceCardId: source.id }
+  const preview = await wiki.previewMerge(tenant, ids)
+  await expect(wiki.mergeCards(tenant, {
+    ...ids, mergedTitle: preview.draft.title, mergedBodyMarkdown: preview.draft.bodyMarkdown,
+  }, preview.revision)).resolves.toMatchObject({ card: { id: target.id, personalNote: '' }, deletedSourceCardId: source.id })
 })
 
 it('rolls back all merge writes after a late log failure, then preserves original practice snapshots across successful merges', async () => {
   const tenant = await createTenant(dbHandle)
   const neighborTenant = await createTenant(dbHandle)
-  const wiki = new WikiService({ dbHandle, jobs: new DbJobQueue(dbHandle) })
+  const wiki = new WikiService({ dbHandle, storage, jobs: new DbJobQueue(dbHandle) })
   const t1 = await wiki.createTopic(tenant, { title: '共同主题' })
   const t2 = await wiki.createTopic(tenant, { title: '来源主题' })
   const target = await wiki.createCard(tenant, {
@@ -63,7 +84,7 @@ it('rolls back all merge writes after a late log failure, then preserves origina
   try {
     await withTenant(dbHandle, tenant, async (db) => {
       await db.execute(sql`
-        ALTER TABLE wiki_logs ADD CONSTRAINT wiki_test_reject_merge CHECK (action <> 'card_merged')
+        ALTER TABLE wiki_logs ADD CONSTRAINT wiki_test_reject_merge CHECK (action <> 'card_merged') NOT VALID
       `)
     })
     await expect(wiki.mergeCards(tenant, confirmed, preview.revision)).rejects.toMatchObject({
@@ -151,7 +172,7 @@ it('rolls back all merge writes after a late log failure, then preserves origina
 
 it('marks a missing original snapshot without substituting another card version on a later merge', async () => {
   const tenant = await createTenant(dbHandle)
-  const wiki = new WikiService({ dbHandle, jobs: new DbJobQueue(dbHandle) })
+  const wiki = new WikiService({ dbHandle, storage, jobs: new DbJobQueue(dbHandle) })
   const source = await wiki.createCard(tenant, { title: '缺少历史的来源卡', bodyMarkdown: '来源 v1' })
   const target = await wiki.createCard(tenant, { title: '第一次目标卡', bodyMarkdown: '不同内容的 v1' })
   const final = await wiki.createCard(tenant, { title: '第二次目标卡', bodyMarkdown: '另一张卡的正文' })
@@ -184,7 +205,7 @@ it('enqueues only registered quiz hooks after commit and keeps queue payloads sc
   const tenant = await createTenant(dbHandle)
   const disabled = await createTenant(dbHandle)
   const jobs = new DbJobQueue(dbHandle)
-  const wiki = new WikiService({ dbHandle, jobs })
+  const wiki = new WikiService({ dbHandle, storage, jobs })
   await wiki.createCard(tenant, { title: '无注册处理器', bodyMarkdown: '原正文' })
   expect(await jobs.listByTenant(tenant)).toEqual([])
   await withTenant(dbHandle, disabled, async (db) => {
@@ -237,8 +258,8 @@ it('enqueues only registered quiz hooks after commit and keeps queue payloads sc
 it('keeps versions and the topic tree consistent across concurrent service calls', async () => {
   const tenant = await createTenant(dbHandle)
   const jobs = new DbJobQueue(dbHandle)
-  const wiki = new WikiService({ dbHandle, jobs })
-  const concurrent = new WikiService({ dbHandle, jobs })
+  const wiki = new WikiService({ dbHandle, storage, jobs })
+  const concurrent = new WikiService({ dbHandle, storage, jobs })
   const card = await wiki.createCard(tenant, { title: '标题', bodyMarkdown: 'v1' })
   const edits = await Promise.all([
     wiki.updateCard(tenant, card.id, { title: '新标题' }), concurrent.updateCard(tenant, card.id, { bodyMarkdown: '新正文' }),

@@ -1,23 +1,35 @@
+import fs from 'node:fs/promises'
+import os from 'node:os'
+import path from 'node:path'
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest'
 import type { runPiSubLoopTask } from '@zhizhi/agent-runtime'
 import { mintSourceId } from '@zhizhi/brand'
 import { ListWikiLogsQuerySchema, type TenantContext, type WikiSourceRef } from '@zhizhi/contracts'
-import { createDatabase, userApiKeys, withTenant, type DatabaseHandle } from '@zhizhi/db'
+import { createDatabase, userApiKeys, wikiCards, wikiCardTopics, wikiTopics, withTenant, type DatabaseHandle } from '@zhizhi/db'
+import { and, eq } from 'drizzle-orm'
 import { DbJobQueue } from '@zhizhi/jobs'
-import { WikiService } from '../src/index.ts'
+import { LocalFsStorageProvider } from '@zhizhi/storage'
+import {
+  buildCardFilePath, buildTopicFilePath, buildVersionHistoryFilePath, parseCardMarkdown, WikiIndexService, WikiService,
+} from '../src/index.ts'
 import { createTenant, readEdges, readPractice, seedEdge, seedPractice } from './fixtures.ts'
 
 let dbHandle: DatabaseHandle
+let storageRoot: string
+let storage: LocalFsStorageProvider
 let wiki: WikiService
 
 beforeAll(async () => {
+  storageRoot = await fs.mkdtemp(path.join(os.tmpdir(), 'zhizhi-wiki-'))
+  storage = new LocalFsStorageProvider(storageRoot)
   dbHandle = await createDatabase({ databaseUrl: 'memory://' })
   await dbHandle.bootstrap()
-  wiki = new WikiService({ dbHandle, jobs: new DbJobQueue(dbHandle) })
+  wiki = new WikiService({ dbHandle, storage, jobs: new DbJobQueue(dbHandle) })
 }, 30_000)
 
 afterAll(async () => {
   await dbHandle?.close()
+  if (storageRoot) await fs.rm(storageRoot, { recursive: true, force: true })
 })
 
 const logs = (tenant: TenantContext) => wiki.listLogs(tenant, ListWikiLogsQuerySchema.parse({}))
@@ -28,6 +40,70 @@ function createPair(tenant: TenantContext) {
     wiki.createCard(tenant, { title: '来源卡', bodyMarkdown: '同一段正文', personalNote: '保留我的笔记' }),
   ])
 }
+
+it('syncs card classifications, history files and the topic directory through edits and deletion', async () => {
+  const tenant = await createTenant(dbHandle)
+  const foreign = await createTenant(dbHandle)
+  const topic = await wiki.createTopic(tenant, { title: '系统实践', guideMarkdown: '隔离事务知识' })
+  const topicPath = buildTopicFilePath(tenant.userId, topic.title, topic.id)
+  const sources = [{ title: '手册', url: 'https://example.invalid/handbook' }]
+  const entity = await wiki.createCard(tenant, {
+    cardKind: 'entity', title: '运行环境', bodyMarkdown: '介绍环境要求', topicIds: [topic.id],
+  })
+  const concept = await wiki.createCard(tenant, {
+    title: '幂等', bodyMarkdown: '## 自定义标题\n避免重试重复执行。', topicIds: [topic.id], sourceRefs: sources,
+  })
+  const playbook = await wiki.createCard(tenant, {
+    cardKind: 'playbook', title: '启动与恢复', bodyMarkdown: '先检查连接', topicIds: [topic.id],
+  })
+  const entityPath = buildCardFilePath(tenant.userId, 'entity', entity.title, entity.id)
+  const conceptPath = buildCardFilePath(tenant.userId, 'concept', concept.title, concept.id)
+  const playbookPath = buildCardFilePath(tenant.userId, 'playbook', playbook.title, playbook.id)
+  const headingDirectory = await storage.getText(tenant.userId, topicPath)
+  const categories = [['entity', '### 实体卡'], ['concept', '### 概念卡'], ['playbook', '### 操作卡']] as const
+  for (const [cardKind, text] of categories) {
+    expect(headingDirectory).toContain(text)
+    expect(await wiki.listCards(tenant, { cardKind })).toHaveLength(1)
+  }
+  expect(parseCardMarkdown(await storage.getText(tenant.userId, entityPath))).toMatchObject({ kind: 'entity' })
+  expect(parseCardMarkdown(await storage.getText(tenant.userId, playbookPath))).toMatchObject({ kind: 'playbook' })
+  expect(parseCardMarkdown(await storage.getText(tenant.userId, conceptPath))).toMatchObject({
+    kind: 'concept', topics: [`${topic.id} (系统实践)`], sources,
+  })
+  await expect(storage.getText(foreign.userId, conceptPath)).rejects.toMatchObject({ code: 'TENANT_ISOLATION_VIOLATION' })
+  const index = new WikiIndexService({ dbHandle, storage })
+  const root = await index.browseIndex(tenant, { topicId: topic.id, cardKind: 'entity' })
+  expect(root).toMatchObject({ currentTopic: { directCardCount: 1 }, totalCardCount: 1, cards: [{ id: entity.id }] })
+
+  await wiki.updateCard(tenant, concept.id, { cardKind: 'playbook', bodyMarkdown: 'v2 学习笔记' })
+  const movedPath = buildCardFilePath(tenant.userId, 'playbook', concept.title, concept.id)
+  await expect(storage.getText(tenant.userId, conceptPath)).rejects.toMatchObject({ code: 'NOT_FOUND' })
+  expect(parseCardMarkdown(await storage.getText(tenant.userId, movedPath))).toMatchObject({ kind: 'playbook', version: 2 })
+  const [row] = await withTenant(dbHandle, tenant, db => db.select({ key: wikiCards.filePath }).from(wikiCards)
+    .where(and(eq(wikiCards.userId, tenant.userId), eq(wikiCards.id, concept.id))))
+  expect(row?.key).toEqual(movedPath)
+  await wiki.updateCard(tenant, concept.id, { bodyMarkdown: 'v3 学习笔记' })
+  const back = await wiki.rollbackCard(tenant, concept.id, { targetVersionNo: 1 })
+  expect(back).toMatchObject({ currentVersionNo: 4, bodyMarkdown: concept.bodyMarkdown })
+  const history = Array.from({ length: 4 }, (_, i) => buildVersionHistoryFilePath(tenant.userId, concept.id, i + 1))
+  const versions = await Promise.all(history.map(key => storage.getText(tenant.userId, key)))
+  expect(versions.map(markdown => parseCardMarkdown(markdown).version)).toEqual([1, 2, 3, 4])
+
+  await wiki.setCardTopics(tenant, concept.id, { topicIds: [] })
+  expect(parseCardMarkdown(await storage.getText(tenant.userId, movedPath)).topics).toEqual([])
+  expect(await storage.getText(tenant.userId, topicPath)).not.toContain(concept.id)
+  const membership = await withTenant(dbHandle, tenant, db => db.select({ cardId: wikiCardTopics.cardId }).from(wikiCardTopics)
+    .where(and(eq(wikiCardTopics.userId, tenant.userId), eq(wikiCardTopics.topicId, topic.id))))
+  expect(membership.map(item => item.cardId).sort()).toEqual([entity.id, playbook.id].sort())
+  const [topicIndex] = await withTenant(dbHandle, tenant, db => db.select({ terms: wikiTopics.searchTerms }).from(wikiTopics)
+    .where(and(eq(wikiTopics.userId, tenant.userId), eq(wikiTopics.id, topic.id))))
+  expect(topicIndex?.terms).toContain('事务')
+  expect(topicIndex?.terms).not.toContain(playbook.id)
+  await wiki.deleteCard(tenant, concept.id)
+  for (const key of [movedPath, ...history]) {
+    await expect(storage.getText(tenant.userId, key)).rejects.toMatchObject({ code: 'NOT_FOUND' })
+  }
+})
 
 describe('WikiService', () => {
   it('creates version 1, filters by topic and literal text, and rolls back as a new version', async () => {
@@ -185,22 +261,27 @@ describe('WikiService', () => {
     }
     const [target, source] = await createPair(tenant)
     const runSubLoop = vi.fn<typeof runPiSubLoopTask>(async () => ({
-      text: '```json\n{"title":"模型标题","summary":"模型简介","bodyMarkdown":"模型正文","personalNote":null,"changeSummary":"整合"}\n```',
+      text: JSON.stringify({
+        kind: 'concept', title: '模型标题', summary: '模型简介',
+        definition: '把两张相关的知识卡合在一起，集中解释它们共享的概念。',
+        sections: [{ heading: '例子', body: '把分别解释缓存查询和更新的流程写在一张卡上，便于练习。' }],
+        boundariesAndPitfalls: '合并前要核对两个知识点的边界，避免把不同概念强行混为一谈。',
+      }),
       isFaux: false, modelId: 'fake', provider: 'fake', tokensUsed: 42,
     }))
-    const injected = new WikiService({ dbHandle, jobs: new DbJobQueue(dbHandle), runSubLoop })
+    const injected = new WikiService({ dbHandle, storage, jobs: new DbJobQueue(dbHandle), runSubLoop })
     const mergeIds = { targetCardId: target.id, sourceCardId: source.id }
-    expect(await injected.previewMerge(tenant, { ...mergeIds, mergeInstruction: '保留完整示例' })).toMatchObject({
-      isFaux: false, draft: { title: '模型标题', summary: '模型简介', bodyMarkdown: '模型正文', personalNote: null },
+    const preview = await injected.previewMerge(tenant, { ...mergeIds, mergeInstruction: '保留完整示例' })
+    expect(preview).toMatchObject({
+      isFaux: false, draft: { title: '模型标题', summary: '模型简介', cardKind: 'concept', personalNote: '保留我的笔记' },
     })
+    expect(preview.draft.bodyMarkdown).toContain('## 概念定义')
     expect(runSubLoop).toHaveBeenCalledWith(expect.objectContaining({
       modelRoute: { provider: 'fake', modelId: tenant.userId, baseUrl: 'https://example.invalid', apiKey: 'placeholder' },
     }))
     expect(runSubLoop.mock.calls[0]?.[0].userPrompt).toContain('保留完整示例')
     runSubLoop.mockResolvedValueOnce({ text: '{"title":3}', isFaux: false, modelId: 'fake', provider: 'fake', tokensUsed: 42 })
-    expect(await injected.previewMerge(tenant, mergeIds)).toMatchObject({
-      isFaux: false, draft: { title: target.title, summary: '同一段正文', bodyMarkdown: '[预览草稿]\n\n同一段正文' },
-    })
+    await expect(injected.previewMerge(tenant, mergeIds)).rejects.toMatchObject({ code: 'VALIDATION_FAILED' })
     await expect(injected.previewMerge(foreign, mergeIds)).rejects.toMatchObject({ code: 'NOT_FOUND' })
     expect(runSubLoop).toHaveBeenCalledTimes(2)
   })

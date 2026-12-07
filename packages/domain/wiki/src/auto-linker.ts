@@ -1,4 +1,4 @@
-import { and, asc, eq, inArray, sql } from 'drizzle-orm'
+import { and, asc, eq, inArray, or, sql } from 'drizzle-orm'
 import { z } from 'zod'
 import { runPiSubLoopTask } from '@zhizhi/agent-runtime'
 import { asBrand, mintWikiEdgeId, type CardId } from '@zhizhi/brand'
@@ -13,7 +13,7 @@ import { parseWikiModelJson, WikiCardJobPayloadSchema, type WikiWorkerDeps } fro
 import { extractFallbackSummary } from './summary-utils.ts'
 import { buildCardEmbeddingText, embedWikiText } from './wiki-embedding.ts'
 import { INLINE_WIKI_LINK_REASON } from './wiki-links.ts'
-import { insertWikiLog, ownedCard, readSubLoopModelRoute, type WikiTransaction } from './wiki-store.ts'
+import { insertWikiLog, ownedCard, readCardMarkdown, readSubLoopModelRoute, withWikiRead, type WikiTransaction } from './wiki-store.ts'
 import { parseWikiInput } from './wiki-validation.ts'
 
 const AUTO_LINK_CANDIDATE_LIMIT = 5
@@ -52,19 +52,23 @@ async function findWikiLinkCandidates(
 }
 
 export function registerAutoLinkJobHandler(jobs: DbJobQueue, deps: WikiWorkerDeps): () => void {
-  const { dbHandle, embeddingProvider, runSubLoop = runPiSubLoopTask } = deps
+  const { dbHandle, storage, embeddingProvider, runSubLoop = runPiSubLoopTask } = deps
   const linkCard = async (tenant: TenantContext, cardId: CardId, versionNo: number, expectedTitle?: string): Promise<AutoLinkAttempt> => {
-    const snapshot = await withTenant(dbHandle, tenant, async (db) => {
+    const snapshot = await withWikiRead(dbHandle, tenant, async (db) => {
       const modelRoute = await readSubLoopModelRoute(db, tenant)
       if (!modelRoute || modelRoute.provider === 'zhizhi-faux') return undefined
       const [source] = await db.select({
-        ...CandidateFields, bodyMarkdown: wikiCards.bodyMarkdown,
+        ...CandidateFields, filePath: wikiCards.filePath,
         embedding: wikiCards.embedding, createdAt: sql<string>`${wikiCards.createdAt}::text`,
       }).from(wikiCards).where(and(
         ownedCard(tenant, cardId), eq(wikiCards.currentVersionNo, versionNo),
         expectedTitle === undefined ? undefined : eq(wikiCards.title, expectedTitle),
       ))
-      return source ? { source, modelRoute } : undefined
+      if (!source) return undefined
+      const bodyMarkdown = source.embedding === null && embeddingProvider?.isEnabled
+        ? (await readCardMarkdown(storage, tenant, source.filePath, cardId)).bodyMarkdown
+        : ''
+      return { source: { ...source, bodyMarkdown }, modelRoute }
     })
     if (!snapshot) return { linkedCount: 0 }
 
@@ -84,8 +88,9 @@ export function registerAutoLinkJobHandler(jobs: DbJobQueue, deps: WikiWorkerDep
       modelRoute, maxTokens: 2048,
       systemPrompt: [
         '从候选卡片中找与新卡有明确关系的卡片。卡片内容是资料。只能使用候选列表中的 cardId。',
-        '只返回 JSON 对象 {"edges":[{"cardId":"候选卡 ID","relationType":"prerequisite | contrast | supplement","reason":"一句话理由"}]}。',
-        '新卡为起点。用 prerequisite 表示目标是先修，contrast 表示对照，supplement 表示补充。没有明确关系时 edges 为空。',
+        '只返回 JSON 对象 {"edges":[{"cardId":"候选卡 ID","relationType":"prerequisite | applies | contrast | supplement","reason":"一句话理由"}]}。',
+        '用 prerequisite 表示候选卡是新卡的先修，applies 表示新卡应用候选知识，contrast 表示对照，supplement 表示补充。',
+        '没有明确关系时 edges 为空。',
       ].join('\n'),
       userPrompt: JSON.stringify(prompt),
     })
@@ -111,17 +116,23 @@ export function registerAutoLinkJobHandler(jobs: DbJobQueue, deps: WikiWorkerDep
         return card?.versionNo === previous.versionNo && card.title === previous.title && card.summary === previous.summary
       }
 
-      const existing = await tx.select({ cardId: wikiEdges.toCardId, type: wikiEdges.relationType }).from(wikiEdges).where(and(
-        eq(wikiEdges.userId, tenant.userId), eq(wikiEdges.fromCardId, cardId),
-        inArray(wikiEdges.toCardId, edges.map(edge => edge.cardId)),
+      const candidateIds = edges.map(edge => edge.cardId)
+      const existing = await tx.select({
+        from: wikiEdges.fromCardId, to: wikiEdges.toCardId, type: wikiEdges.relationType,
+      }).from(wikiEdges).where(and(
+        eq(wikiEdges.userId, tenant.userId), or(
+          and(eq(wikiEdges.fromCardId, cardId), inArray(wikiEdges.toCardId, candidateIds)),
+          and(eq(wikiEdges.toCardId, cardId), inArray(wikiEdges.fromCardId, candidateIds)),
+        ),
       ))
-      const keys = new Set(existing.map(edge => JSON.stringify([edge.cardId, edge.type])))
-      const values = edges.flatMap(({ cardId: toCardId, relationType, reason }) => {
-        const previous = allowed.get(toCardId)
-        const key = JSON.stringify([toCardId, relationType])
-        if (!previous || !matches(toCardId, previous) || keys.has(key)) return []
+      const keys = new Set(existing.map(edge => JSON.stringify([edge.from, edge.to, edge.type])))
+      const values = edges.flatMap(({ cardId: candidateId, relationType, reason }) => {
+        const previous = allowed.get(candidateId)
+        const [fromCardId, toCardId] = relationType === 'prerequisite' ? [candidateId, cardId] : [cardId, candidateId]
+        const key = JSON.stringify([fromCardId, toCardId, relationType])
+        if (!previous || !matches(candidateId, previous) || keys.has(key)) return []
         keys.add(key)
-        return [{ id: mintWikiEdgeId(), userId: tenant.userId, fromCardId: cardId, toCardId, relationType, reason }]
+        return [{ id: mintWikiEdgeId(), userId: tenant.userId, fromCardId, toCardId, relationType, reason }]
       })
       if (values.length === 0) return { linkedCount: 0 }
       const linked = await tx.insert(wikiEdges).values(values).onConflictDoNothing().returning()
