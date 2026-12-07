@@ -3,8 +3,8 @@
   "short_name": "知枝",
   "start_url": "/chat",
   "display": "standalone",
-  "background_color": "#f5f4ee",
-  "theme_color": "#0F766E",
+  "background_color": "#f0f2ec",
+  "theme_color": "#e8ede8",
   "lang": "zh-CN",
   "icons": [
     { "src": "/icons/icon-192.png", "sizes": "192x192", "type": "image/png" },
