@@ -5,7 +5,7 @@
     "com.zhizhi.figma": {
       "fileKey": "rD3fYZVSpzQV52atQPNhky",
       "fileUrl": "https://www.figma.com/design/rD3fYZVSpzQV52atQPNhky/",
-      "syncedAt": "2026-11-26",
+      "syncedAt": "2026-12-07",
       "collections": {
         "primitives": {
           "id": "VariableCollectionId:16:2",
@@ -372,6 +372,32 @@
             "hiddenFromPublishing": true
           }
         }
+      },
+      "paper-50": {
+        "$value": "#faf8f3",
+        "$description": "暖米白纸张底色",
+        "$extensions": {
+          "com.zhizhi.cssVar": "--zz-paper-50",
+          "com.zhizhi.figma": {
+            "variableId": "VariableID:136:376",
+            "name": "palette/paper-50",
+            "hiddenFromPublishing": true,
+            "scopes": ["FRAME_FILL"]
+          }
+        }
+      },
+      "sage-ink-08": {
+        "$value": "#3c483e14",
+        "$description": "纸面点阵用的半透明灰绿色",
+        "$extensions": {
+          "com.zhizhi.cssVar": "--zz-sage-ink-08",
+          "com.zhizhi.figma": {
+            "variableId": "VariableID:136:377",
+            "name": "palette/sage-ink-08",
+            "hiddenFromPublishing": true,
+            "scopes": ["SHAPE_FILL"]
+          }
+        }
       }
     },
     "size": {
@@ -632,6 +658,18 @@
             "scopes": ["FRAME_FILL", "SHAPE_FILL"]
           }
         }
+      },
+      "source-paper": {
+        "$value": "{primitives.palette.paper-50}",
+        "$description": "知识来源原文的纸面底色",
+        "$extensions": {
+          "com.zhizhi.cssVar": "--zz-bg-color-source-paper",
+          "com.zhizhi.figma": {
+            "variableId": "VariableID:136:378",
+            "name": "bg/source-paper",
+            "scopes": ["FRAME_FILL"]
+          }
+        }
       }
     },
     "text": {
@@ -819,6 +857,60 @@
             "variableId": "VariableID:63:5",
             "name": "border/nav-glass",
             "scopes": ["STROKE_COLOR"]
+          }
+        }
+      }
+    },
+    "pattern": {
+      "$type": "color",
+      "source-dot": {
+        "$value": "{primitives.palette.sage-ink-08}",
+        "$description": "知识来源原文的点阵纹理颜色",
+        "$extensions": {
+          "com.zhizhi.cssVar": "--zz-pattern-source-dot",
+          "com.zhizhi.figma": {
+            "variableId": "VariableID:136:379",
+            "name": "pattern/source-dot",
+            "scopes": ["SHAPE_FILL"]
+          }
+        }
+      }
+    },
+    "map": {
+      "$type": "color",
+      "edge": {
+        "$value": "{primitives.palette.neutral-500}",
+        "$description": "知识地图普通关系连线",
+        "$extensions": {
+          "com.zhizhi.cssVar": "--zz-map-edge",
+          "com.zhizhi.figma": {
+            "variableId": "VariableID:136:380",
+            "name": "map/edge",
+            "scopes": ["STROKE_COLOR"]
+          }
+        }
+      },
+      "membership": {
+        "$value": "{primitives.palette.neutral-300}",
+        "$description": "知识地图主题归属点线",
+        "$extensions": {
+          "com.zhizhi.cssVar": "--zz-map-membership",
+          "com.zhizhi.figma": {
+            "variableId": "VariableID:136:381",
+            "name": "map/membership",
+            "scopes": ["STROKE_COLOR"]
+          }
+        }
+      },
+      "gap-surface": {
+        "$value": "{primitives.palette.neutral-25}",
+        "$description": "知识地图待补缺口节点的底色",
+        "$extensions": {
+          "com.zhizhi.cssVar": "--zz-map-gap-surface",
+          "com.zhizhi.figma": {
+            "variableId": "VariableID:136:382",
+            "name": "map/gap-surface",
+            "scopes": ["FRAME_FILL"]
           }
         }
       }

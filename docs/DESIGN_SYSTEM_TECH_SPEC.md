@@ -17,8 +17,8 @@
   - `03 · 布局与交互规范`
   - `04 · 绿色版应用示例`（全部 6 个核心页面的 `1280 × 900` 可编辑设计稿）
 - **变量分层原则**：
-  1. **`Zhizhi / Primitives`（底层原语，41 个）**：仅存放无业务语义的色阶和尺寸数值，在 Figma 中已设为**隐藏发布**（`hiddenFromPublishing = true`），业务组件和页面禁止直接消费。
-  2. **`Zhizhi / Semantic`（语义层，49 个）**：100% 通过引用（Alias）指向 `Primitives`，按**用途 + 角色 + 状态**命名，统一输出 `--zz-*` 全小写短横线 CSS 变量，供设计与前端直接消费。
+  1. **`Zhizhi / Primitives`（底层原语，43 个）**：仅存放无业务语义的色阶和尺寸数值，在 Figma 中已设为**隐藏发布**（`hiddenFromPublishing = true`），业务组件和页面禁止直接消费。
+  2. **`Zhizhi / Semantic`（语义层，54 个）**：100% 通过引用（Alias）指向 `Primitives`，按**用途 + 角色 + 状态**命名，统一输出 `--zz-*` 全小写短横线 CSS 变量，供设计与前端直接消费。
   3. **组件层**：当前知枝为单一产品，**不强制引入第三层 Component Token**；常规组件直接消费 `Semantic` 变量，保持最低维护成本。
 
 ### 1.2 核心视觉特征
@@ -45,6 +45,9 @@
 | `bg/emphasis-inactive` | `--zz-bg-color-emphasis-inactive` | `palette/neutral-700` | `#464B43` | 进度条轨道与深色块未活跃节点 |
 | `bg/disabled` | `--zz-bg-color-disabled` | `palette/neutral-100` | `#E9EDE6` | 禁用态输入框与按钮背景 |
 | `bg/showcase-canvas` | `--zz-bg-color-showcase` | `palette/neutral-400` | `#A7ADB5` | 外部预览展示底板（不用于产品正文区） |
+| `bg/source-paper` | `--zz-bg-color-source-paper` | `palette/paper-50` | `#FAF8F3` | 知识来源原文的暖米白纸面 |
+| `pattern/source-dot` | `--zz-pattern-source-dot` | `palette/sage-ink-08` | `#3C483E14` | 原文纸面上的半透明点阵 |
+| `map/gap-surface` | `--zz-map-gap-surface` | `palette/neutral-25` | `#F7F9F3` | 知识地图待补缺口节点底色 |
 
 #### B. 文字与图标（Text & Icon）
 
@@ -75,6 +78,8 @@
 | `border/default` | `--zz-border-color-default` | `palette/neutral-200` | `#DDE3D9` | 浅底分割线与默认控件描边 |
 | `border/glass` | `--zz-border-color-glass` | `palette/white-42` | `rgba(255, 255, 255, 0.42)` | 常规玻璃卡片边缘微描边 |
 | `border/nav-glass` | `--zz-border-color-nav-glass` | `palette/white-72` | `rgba(255, 255, 255, 0.72)` | 顶部高光玻璃主导航外描边 |
+| `map/edge` | `--zz-map-edge` | `palette/neutral-500` | `#7D887F` | 知识地图普通关系线 |
+| `map/membership` | `--zz-map-membership` | `palette/neutral-300` | `#CCD2C7` | 知识地图主题归属点线 |
 
 #### E. 功能反馈色（Feedback）
 
@@ -283,7 +288,7 @@ apps/web/src/**                           （禁止硬编码色值，仅引用 v
 ```
 
 ### 6.2 与当前 `apps/web`（React 19 + Tailwind CSS v4）的接入策略
-- **全局入口接入**：已在 `apps/web/src/main.tsx` 中引入 `../../../Design/zhizhi-tokens.css`，在 `:root` 声明全部 104 个 `--zz-*` 变量与玻璃降级规则，供 Tailwind CSS v4 任意值类（如 `bg-[var(--zz-bg-color-glass)]`、`text-[var(--zz-text-color-primary)]`）与自定义样式直接消费。
+- **全局入口接入**：已在 `apps/web/src/main.tsx` 中引入 `../../../Design/zhizhi-tokens.css`，在 `:root` 声明全部 111 个 `--zz-*` 变量与玻璃降级规则，供 Tailwind CSS v4 任意值类（如 `bg-[var(--zz-bg-color-glass)]`、`text-[var(--zz-text-color-primary)]`）与自定义样式直接消费。
 - **JS/TS 侧读取**：Canvas、知识图谱或内联样式可直接从 `Design/zhizhi-tokens.ts` 导入 `zhizhiVars`（CSS 变量表达式）与 `zhizhiTokens`（Light 模式解析常量）。
 - **静态校验**：通过 `pnpm run tokens:build` 重新生成产物，`pnpm run tokens:check` 与 `scripts/build-tokens.spec.ts` 校验产物同步及 WCAG AA 对比度门禁。
 
@@ -326,6 +331,8 @@ apps/web/src/**                           （禁止硬编码色值，仅引用 v
   --zz-amber-700: #8a5a14;
   --zz-slate-100: #e6f1f3;
   --zz-slate-700: #2e5963;
+  --zz-paper-50: #faf8f3;
+  --zz-sage-ink-08: #3c483e14;
 
   --zz-size-1: 4px;
   --zz-size-2: 8px;
@@ -350,6 +357,7 @@ apps/web/src/**                           （禁止硬编码色值，仅引用 v
   --zz-bg-color-emphasis-hover: var(--zz-neutral-800);
   --zz-bg-color-emphasis-inactive: var(--zz-neutral-700);
   --zz-bg-color-disabled: var(--zz-neutral-100);
+  --zz-bg-color-source-paper: var(--zz-paper-50);
 
   --zz-text-color-primary: var(--zz-neutral-900);
   --zz-text-color-secondary: var(--zz-neutral-600);
@@ -368,6 +376,11 @@ apps/web/src/**                           （禁止硬编码色值，仅引用 v
   --zz-border-color-default: var(--zz-neutral-200);
   --zz-border-color-glass: var(--zz-white-42);
   --zz-border-color-nav-glass: var(--zz-white-72);
+
+  --zz-pattern-source-dot: var(--zz-sage-ink-08);
+  --zz-map-edge: var(--zz-neutral-500);
+  --zz-map-membership: var(--zz-neutral-300);
+  --zz-map-gap-surface: var(--zz-neutral-25);
 
   --zz-success-color: var(--zz-green-700);
   --zz-success-color-light: var(--zz-green-100);
