@@ -23,10 +23,11 @@
   --workspace-top: max(var(--workspace-inset), env(safe-area-inset-top));
   --dock-inset: max(12px, env(safe-area-inset-bottom));
   --dock-clearance: calc(var(--dock-inset) + 72px);
+  scrollbar-gutter: stable;
   scroll-padding-top: calc(var(--workspace-top) + var(--zz-layout-nav-height) + var(--zz-spacing-md));
 }
 :root:has(.bottom-nav) { scroll-padding-bottom: var(--dock-clearance); }
-:root:has(.chat-dialog[open]) { overflow: hidden; scrollbar-gutter: stable; }
+:root:has(.chat-dialog[open]) { overflow: hidden; }
 body {
   /* The HTML prototype lights the workspace from the upper right. */
   --zz-bg-app-gradient:
@@ -245,7 +246,12 @@ main { display: flex; flex: 1; min-width: 0; flex-direction: column; gap: 12px; 
 }
 .chat-dialog[open] { display: flex; flex-direction: column; gap: var(--orb-gap); }
 .chat-dialog > .assistant-orb { align-self: flex-end; flex: none; }
-.chat-dialog::backdrop { background: rgb(38 43 39 / .16); }
+.chat-dialog::backdrop {
+  background: rgb(38 43 39 / .16);
+  opacity: 0;
+  transition: opacity 240ms ease-in-out;
+}
+.chat-dialog[data-phase='open']::backdrop { opacity: 1; }
 .chat-panel {
   --step: 0;
   max-height: calc(var(--available-height) - var(--orb-gap) - var(--orb-size));
@@ -274,6 +280,7 @@ main { display: flex; flex: 1; min-width: 0; flex-direction: column; gap: 12px; 
   transition-duration: 85ms; transition-delay: calc((3 - var(--step)) * 32ms);
 }
 @starting-style {
+  .chat-dialog[data-phase='open']::backdrop { opacity: 0; }
   .chat-dialog[open] .chat-panel { transform: scale(.04); opacity: 0; }
   .chat-panel :is(.row-between, .chat-feed, .chat-tools, .composer, .chat-slots) { opacity: 0; translate: 0 8px; }
 }
