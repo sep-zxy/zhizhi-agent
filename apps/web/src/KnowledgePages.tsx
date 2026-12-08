@@ -62,8 +62,16 @@ function LibraryTabs({ active }: { active: string }) {
   </nav>
 }
 
-function KnowledgeCard({ cardKey, practice }: { cardKey: ExampleCardKey, practice: boolean }) {
-  const [back, setBack] = useState(practice)
+function KnowledgeCard({ cardKey }: { cardKey: ExampleCardKey }) {
+  const [params, setParams] = useSearchParams()
+  const back = params.get('face') === 'practice'
+  function flip() {
+    const next = new URLSearchParams(params)
+    next.set('card', cardKey)
+    if (back) next.delete('face')
+    else next.set('face', 'practice')
+    setParams(next, { replace: true })
+  }
   const card = exampleCards[cardKey]
   return <article className="reading-stack">
     <div className="glass stack reading-face">
@@ -79,7 +87,7 @@ function KnowledgeCard({ cardKey, practice }: { cardKey: ExampleCardKey, practic
         )}</div>
       </>}
     </div>
-    <button className="card-switch" onClick={() => setBack(!back)}>{back ? '知识正文' : '关联练习'}<span className="caption">点击切换 ↗</span></button>
+    <button className="card-switch" onClick={flip}>{back ? '知识正文' : '关联练习'}<span className="caption">点击切换 ↗</span></button>
   </article>
 }
 
@@ -122,7 +130,7 @@ export function WikiPage() {
         <Link className="btn" to="/map">在知识地图中探索 ↗</Link>
       </aside>
       {selected
-        ? <KnowledgeCard key={selected + (params.get('face') ?? '')} cardKey={selected} practice={params.get('face') === 'practice'}/>
+        ? <KnowledgeCard cardKey={selected}/>
         : <section className="glass empty"><h2>没有匹配的知识卡</h2><p>试试其他关键词或主题。</p></section>}
     </div>
   </>

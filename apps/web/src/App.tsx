@@ -5,6 +5,7 @@ import { FloatingAssistant } from './FloatingAssistant.tsx'
 import { HomePage, SearchPage, WikiPage, WrongBookPage } from './KnowledgePages.tsx'
 import { MapPage } from './MapPage.tsx'
 import { SourcesScenePage } from './SourcesPage.tsx'
+import { playWorkspaceEntry } from './workspaceEntry.ts'
 
 const pages = [
   { to: '/', label: '首页', short: '首页' },
@@ -27,6 +28,7 @@ export function App() {
   const navigate = useNavigate()
   const location = useLocation()
   const main = useRef<HTMLElement>(null)
+  const initialLocation = useRef<string | null>(location.key)
   const navSlot = useRef<HTMLDivElement>(null)
   const [bottomNav, setBottomNav] = useState(false)
 
@@ -44,6 +46,14 @@ export function App() {
     observer.observe(nav)
     return () => observer.disconnect()
   }, [])
+
+  useLayoutEffect(() => {
+    if (initialLocation.current !== location.key) {
+      initialLocation.current = null
+      return
+    }
+    if (main.current) return playWorkspaceEntry(main.current)
+  }, [location.key])
 
   useEffect(() => {
     window.scrollTo(0, 0)

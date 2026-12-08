@@ -85,6 +85,31 @@ small, .small { font-size: 13px; line-height: 20px; }
 .logo, .assistant-orb { background: var(--zz-bg-color-emphasis); color: var(--zz-brand-color-accent); }
 .logo { width: 32px; height: 32px; }
 .brand .logo { width: 40px; height: 40px; font-size: 16px; }
+@media (prefers-reduced-motion: no-preference) {
+  #root[data-entry] { --entry-speed: 1; }
+  #root[data-entry='reload'] { --entry-speed: .55; }
+  #root[data-entry] .brand .logo {
+    pointer-events: none;
+    animation: workspace-entry-brand calc(580ms * var(--entry-speed)) cubic-bezier(.42, 0, .18, 1)
+      calc(200ms * var(--entry-speed)) backwards;
+  }
+  #root[data-entry] :is(.nav-slot, .top-actions, .bottom-nav, .chat-launcher, main) {
+    animation: workspace-entry-fade calc(260ms * var(--entry-speed)) ease-out calc(420ms * var(--entry-speed)) backwards;
+  }
+  #root[data-entry] [data-entry-card] {
+    animation: workspace-entry-card calc(320ms * var(--entry-speed)) cubic-bezier(.2, .65, .3, 1)
+      calc((620ms + 60ms * var(--entry-order)) * var(--entry-speed)) backwards;
+  }
+}
+@keyframes workspace-entry-brand {
+  from { transform: translate(var(--entry-x), var(--entry-y)) scale(1.6); }
+  to { transform: none; }
+}
+@keyframes workspace-entry-fade { from { opacity: 0; } to { opacity: 1; } }
+@keyframes workspace-entry-card {
+  from { opacity: 0; translate: 0 8px; }
+  to { opacity: 1; translate: 0 0; }
+}
 .top-actions { justify-self: end; }
 .main-nav, .bottom-nav {
   display: flex;

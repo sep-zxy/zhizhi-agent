@@ -1,0 +1,189 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>知枝 · 首次进入与刷新</title>
+  <style>
+    :root { color-scheme: light; font: 16px/1.65 system-ui, 'Microsoft YaHei', sans-serif; color: #262b27; background: #fafbf7; }
+    * { box-sizing: border-box; }
+    body { max-width: 990px; margin: auto; padding: clamp(24px, 5vw, 64px) 20px 60px; }
+    h1, h2, h3, p, dl, dd { margin: 0; }
+    h1 { font-size: clamp(32px, 5vw, 54px); letter-spacing: -.055em; line-height: 1.15; margin: 5px 0 12px; }
+    h2 { font-size: 21px; margin: 28px 0 8px; }
+    p, dd { color: #49564c; }
+    a { color: #276342; text-underline-offset: 3px; }
+    .caption { font-size: 13px; color: #59645b; }
+    .player { margin-top: 22px; border: 1px solid #ccd2c7; border-radius: 22px; background: #fff; overflow: hidden; }
+    .stage { position: relative; isolation: isolate; height: clamp(290px, 36vw, 360px); overflow: hidden; background: linear-gradient(125deg, #e9ede6, #f3f7ed 68%, #e2eddd); }
+    .top { position: absolute; inset: 16px 16px auto; height: 46px; display: flex; align-items: center; gap: 14px; padding: 0 10px; z-index: 3; pointer-events: none; }
+    .nav-surface { position: absolute; inset: 0; border: 1px solid #ffffffbb; background: #ffffffbe; border-radius: 30px; opacity: 0; }
+    .slot { width: 30px; height: 30px; flex: none; position: relative; }
+    .brand { position: absolute; inset: 0; display: grid; place-items: center; color: #b5e875; background: #2b2e2a; border-radius: 50%; font: 600 15px/1 system-ui, sans-serif; will-change: transform; }
+    .nav-copy { position: relative; opacity: 0; font-size: 12px; color: #465249; }
+    .workspace { position: absolute; inset: 74px 20px 12px; display: grid; place-content: center; justify-items: center; text-align: center; opacity: 0; }
+    .workspace small { color: #426348; font-size: 12px; }
+    .workspace h3 { margin: 5px 0 12px; font-size: clamp(24px, 4vw, 38px); letter-spacing: -.06em; line-height: 1.2; }
+    .reading { border: 1px solid #fff; background: #ffffffbb; border-radius: 14px; max-width: 430px; padding: 9px 16px; font-size: 13px; }
+    .reading b { display: block; }
+    .cards { display: flex; justify-content: center; gap: 12px; flex-wrap: wrap; }
+    .reading { text-align: left; min-width: min(200px, 100%); }
+    .controls { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; padding: 15px 18px 3px; border-top: 1px solid #d7ded3; }
+    button { min-height: 40px; border: 1px solid #bdc9bc; border-radius: 99px; padding: 6px 16px; background: white; color: #263328; font: inherit; font-size: 14px; font-weight: 600; cursor: pointer; }
+    button[aria-pressed="true"] { background: #2b2e2a; border-color: #2b2e2a; color: white; }
+    button:focus-visible, input:focus-visible, a:focus-visible { outline: 3px solid #276342; outline-offset: 3px; }
+    .timeline { display: flex; align-items: center; gap: 12px; padding: 10px 18px 14px; font-size: 13px; color: #526051; }
+    .timeline input { flex: 1; min-width: 42px; height: 22px; accent-color: #276342; cursor: pointer; }
+    .timeline output { min-width: 8.3em; text-align: right; font-variant-numeric: tabular-nums; }
+    dl div { border-top: 1px solid #d7ded3; display: grid; grid-template-columns: 115px 1fr; gap: 18px; padding: 11px 0; }
+    dt { font-weight: 650; }
+    @media (max-width: 480px) {
+      body { padding-inline: 14px; }
+      .stage { height: 390px; }
+      dl div { grid-template-columns: 1fr; gap: 2px; }
+      .nav-copy { font-size: 11px; }
+      .cards { gap: 6px; }
+    }
+  </style>
+</head>
+<body>
+  <header>
+    <p class="caption">知枝 / 工作区动效</p>
+    <h1>首次进入与刷新</h1>
+    <p>「枝」从中央回到左上导航，当前页卡面在各自的位置轻轻上移、显现，随后停住供阅读。</p>
+  </header>
+  <main>
+    <section class="player" aria-label="启动动效预览">
+      <div class="stage" id="stage" aria-hidden="true">
+        <div class="top">
+          <div class="nav-surface" id="nav-surface"></div>
+          <div class="slot" id="slot"><b class="brand" id="brand">枝</b></div>
+          <span class="nav-copy" id="nav-copy">首页　 知识来源　 知识库　 知识地图</span>
+        </div>
+        <div class="workspace" id="workspace">
+          <small id="scene">首页</small><h3 id="heading">让今天的实践，长出新知。</h3>
+          <div class="cards">
+            <div class="reading"><b id="card-title">待学清单</b><p id="detail">选一张知识卡开始学习。</p></div>
+            <div class="reading" id="recent"><b>最近知识卡</b><p>异步任务的错误边界</p></div>
+            <div class="reading" id="next-card"><b>下一步值得学</b><p>任务取消与错误传播</p></div>
+          </div>
+        </div>
+      </div>
+      <div class="controls">
+        <button type="button" id="enter" aria-pressed="true">播放首次进入</button>
+        <button type="button" id="refresh" aria-pressed="false">播放卡片页刷新</button>
+      </div>
+      <div class="timeline">
+        <label for="scrub">逐帧查看</label>
+        <input type="range" min="0" max="1060" step="1" value="0" id="scrub">
+        <output for="scrub" id="timestamp" aria-live="off">0.00 秒 · 中央标志</output>
+      </div>
+    </section>
+    <section>
+      <h2>两种播放节奏</h2>
+      <dl>
+        <div><dt>首次进入</dt><dd>首页约 1.06 秒。标志快到导航时，「待学清单」「最近知识卡」「下一步值得学」按阅读顺序错开 60 毫秒，各自轻移 8 像素并淡入。</dd></div>
+        <div><dt>刷新当前页</dt><dd>刷新沿用同样动作，时长缩至首次进入的 55%。在知识卡练习面刷新，约半秒后原题完整呈现。</dd></div>
+        <div><dt>站内切换</dt><dd>导航和卡片按日常方式打开。从浏览器往返缓存恢复时沿用原页面。系统开启「减少动态效果」时，两种播放都直接显示目标页。</dd></div>
+      </dl>
+    </section>
+    <section>
+      <h2>参考与适配</h2>
+      <p>知枝沿用中央标志缩小、落入导航的转场。参与后半段动效的就是页面上可以阅读的卡面。<a href="https://save.design/element/9d626d2e-2235-49b9-b0df-240f5ee01683">Save.design 作品</a> · <a href="https://premotio.com/">Premotio 原站</a></p>
+    </section>
+  </main>
+  <script>
+    const byId = id => document.getElementById(id)
+    const stage = byId('stage')
+    const slot = byId('slot')
+    const brand = byId('brand')
+    const cards = Array.from(document.querySelectorAll('.reading'))
+    const scrub = byId('scrub')
+    const motion = matchMedia('(prefers-reduced-motion: reduce)')
+    const scenes = {
+      enter: { duration: 1060, speed: 1, labels: ['首页', '让今天的实践，长出新知。', '待学清单', '选一张知识卡开始学习。'] },
+      refresh: { duration: 517, speed: .55, labels: ['知识库 / 关联练习', '异步任务的错误边界', '关联练习', '并发同步一批文档时，一份文档拉取失败，如何保留其余文档的成功结果？'] },
+    }
+    let scene = scenes.enter
+    let elapsed = 0
+    let frame = 0
+    let bounds, target
+    const segment = (value, start, end) => Math.min(1, Math.max(0, (value - start) / (end - start)))
+    const ease = t => t * t * (3 - 2 * t)
+
+    function draw(time) {
+      elapsed = time
+      const t = time / scene.speed
+      const flight = ease(segment(t, 200, 780))
+      const centerX = bounds.left + bounds.width / 2
+      const centerY = bounds.top + bounds.height / 2
+      const dx = (centerX - target.left - target.width / 2) * (1 - flight)
+      const dy = (centerY - target.top - target.height / 2) * (1 - flight)
+      brand.style.transform = 'translate(' + dx + 'px,' + dy + 'px) scale(' + (1.6 - .6 * flight) + ')'
+      const fade = ease(segment(t, 420, 680))
+      byId('nav-surface').style.opacity = fade
+      byId('nav-copy').style.opacity = fade
+      byId('workspace').style.opacity = fade
+      cards.forEach((card, index) => {
+        const start = 620 + index * 60
+        const reveal = ease(segment(t, start, start + 320))
+        card.style.opacity = reveal
+        card.style.transform = 'translateY(' + ((1 - reveal) * 8) + 'px)'
+      })
+      const phase = time >= scene.duration ? '页面就绪' : t < 200 ? '中央标志' : t < 620 ? '图标归位' : '卡面入场'
+      scrub.value = time
+      const readout = (time / 1000).toFixed(2) + ' 秒 · ' + phase
+      byId('timestamp').value = readout
+      scrub.setAttribute('aria-valuetext', readout)
+    }
+
+    function measure() {
+      bounds = stage.getBoundingClientRect()
+      target = slot.getBoundingClientRect()
+      draw(elapsed)
+    }
+
+    function play(mode) {
+      cancelAnimationFrame(frame)
+      scene = scenes[mode]
+      byId('recent').hidden = mode === 'refresh'
+      byId('next-card').hidden = mode === 'refresh'
+      scrub.max = scene.duration
+      for (const id of Object.keys(scenes)) byId(id).setAttribute('aria-pressed', String(id === mode))
+      const labels = ['scene', 'heading', 'card-title', 'detail']
+      labels.forEach((id, index) => { byId(id).textContent = scene.labels[index] })
+      if (motion.matches) {
+        draw(scene.duration)
+        return
+      }
+      draw(0)
+      const start = performance.now()
+      function tick(now) {
+        draw(Math.min(scene.duration, Math.max(0, now - start)))
+        if (elapsed < scene.duration) frame = requestAnimationFrame(tick)
+      }
+      frame = requestAnimationFrame(tick)
+    }
+
+    function updateMotionPreference() {
+      scrub.disabled = motion.matches
+      if (motion.matches) {
+        cancelAnimationFrame(frame)
+        draw(scene.duration)
+      }
+    }
+
+    byId('enter').addEventListener('click', () => play('enter'))
+    byId('refresh').addEventListener('click', () => play('refresh'))
+    scrub.addEventListener('input', () => {
+      cancelAnimationFrame(frame)
+      draw(Number(scrub.value))
+    })
+    new ResizeObserver(measure).observe(stage)
+    motion.addEventListener('change', updateMotionPreference)
+    measure()
+    updateMotionPreference()
+    play('enter')
+  </script>
+</body>
+</html>
