@@ -1,6 +1,7 @@
 import { useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { Link, NavLink, Navigate, Route, Routes, useLocation, useNavigate } from 'react-router'
 import { ChatPage } from './ChatPage.tsx'
+import { FloatingAssistant } from './FloatingAssistant.tsx'
 import { HomePage, SearchPage, WikiPage, WrongBookPage } from './KnowledgePages.tsx'
 import { MapPage } from './MapPage.tsx'
 import { SourcesScenePage } from './SourcesPage.tsx'
@@ -25,8 +26,6 @@ function Navigation({ mobile = false }: { mobile?: boolean }) {
 export function App() {
   const navigate = useNavigate()
   const location = useLocation()
-  const assistant = useRef<HTMLDialogElement>(null)
-  const [chatOpen, setChatOpen] = useState(false)
   const main = useRef<HTMLElement>(null)
   const navSlot = useRef<HTMLDivElement>(null)
   const [bottomNav, setBottomNav] = useState(false)
@@ -54,7 +53,6 @@ export function App() {
     function search(event: KeyboardEvent) {
       if ((event.ctrlKey || event.metaKey) && event.key.toLowerCase() === 'k') {
         event.preventDefault()
-        assistant.current?.close()
         void navigate('/search')
       }
     }
@@ -62,22 +60,14 @@ export function App() {
     return () => window.removeEventListener('keydown', search)
   }, [navigate])
 
-  function openChat() {
-    if (location.pathname === '/chat') {
-      main.current?.querySelector('input')?.focus()
-      return
-    }
-    setChatOpen(true)
-    assistant.current?.showModal()
-  }
-
   return <>
     <div className="app-shell" data-bottom-nav={bottomNav || undefined}>
       <header className="topbar">
         <Link to="/" className="brand" aria-label="知枝，返回首页"><span className="logo">枝</span></Link>
         <div className="nav-slot" ref={navSlot}><Navigation/></div>
         <div className="top-actions">
-          <button className="btn dark" onClick={openChat} aria-haspopup="dialog">AI 助手</button>
+          {location.pathname === '/chat' && <button className="assistant-orb" aria-label="聚焦提问输入框"
+            onClick={() => main.current?.querySelector('input')?.focus()}>知</button>}
           <NavLink className="icon-btn" to="/search" aria-label="全局搜索" title="全局搜索（Ctrl / ⌘ K）">
             <svg width="18" height="18" viewBox="0 0 24 24" aria-hidden="true"><circle cx="10.8" cy="10.8" r="6.8"/><path d="m16 16 4.5 4.5"/></svg>
           </NavLink>
@@ -98,15 +88,6 @@ export function App() {
       </main>
     </div>
     {bottomNav && <Navigation mobile/>}
-    {location.pathname !== '/chat' && <button className="chat-launcher" aria-label="打开全局 AI 对话" aria-haspopup="dialog" onClick={openChat}>
-      <span className="logo">知</span>AI 助手
-    </button>}
-    <dialog ref={assistant} className="chat-dialog" aria-label="AI 对话" onClose={() => setChatOpen(false)}>
-      <div className="row-between">
-        <Link className="text-btn" to="/chat" onClick={() => assistant.current?.close()}>打开问答页 ↗</Link>
-        <button className="icon-btn" aria-label="关闭对话" onClick={() => assistant.current?.close()}>×</button>
-      </div>
-      {chatOpen && <ChatPage compact/>}
-    </dialog>
+    {location.pathname !== '/chat' && <FloatingAssistant key={location.key}/>}
   </>
 }

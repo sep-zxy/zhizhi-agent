@@ -30,21 +30,23 @@ export function ChatPage({ compact = false }: { compact?: boolean }) {
   return <div className={compact ? 'chat-workspace compact-chat' : 'chat-workspace'}>
     <section className={`glass stack chat-slots ${drawerOpen ? 'is-open' : ''}`} id="chat-cards">
       <div className="row-between"><h2>画布卡片</h2><button className="btn compact drawer-toggle" onClick={() => setDrawerOpen(false)}>收起</button></div>
-      {slots.map(slot => <article className="unit" key={slot.slotId}>
-        <div className="row-between"><h3>{slot.title}</h3><button className="filter" aria-pressed={slot.isPinned}
-          onClick={() => togglePin(slot.slotId)}>{slot.isPinned ? '已钉住' : '钉住'}</button></div>
-        {typeof slot.payload['summary'] === 'string' && <p className="small muted">{slot.payload['summary']}</p>}
-        {typeof slot.payload['stem'] === 'string' && <p className="small">{slot.payload['stem']}</p>}
-        <details className="small"><summary>卡片内容</summary><pre>{JSON.stringify(slot.payload, null, 2)}</pre></details>
-      </article>)}
+      <div className="chat-slot-list chat-scroll-area">
+        {slots.map(slot => <article className="unit" key={slot.slotId}>
+          <div className="row-between"><h3>{slot.title}</h3><button className="filter" aria-pressed={slot.isPinned}
+            onClick={() => togglePin(slot.slotId)}>{slot.isPinned ? '已钉住' : '钉住'}</button></div>
+          {typeof slot.payload['summary'] === 'string' && <p className="small muted">{slot.payload['summary']}</p>}
+          {typeof slot.payload['stem'] === 'string' && <p className="small">{slot.payload['stem']}</p>}
+          <details className="small"><summary>卡片内容</summary><pre>{JSON.stringify(slot.payload, null, 2)}</pre></details>
+        </article>)}
+      </div>
     </section>
     <section className="glass stack conversation">
       <div className="row-between"><h2>AI 助手</h2><button className="btn compact drawer-toggle" aria-controls="chat-cards"
         aria-expanded={drawerOpen} onClick={() => setDrawerOpen(!drawerOpen)}>画布卡片 ({slots.length})</button></div>
-      <div ref={feed} className="chat-feed" role="log" aria-label="对话记录">{messages.map(message => (
+      <div ref={feed} className="chat-feed chat-scroll-area" role="log" aria-label="对话记录">{messages.map(message => (
         <div key={message.id} className={`message ${message.role}`}>{message.content}</div>
       ))}</div>
-      <details className="chat-tools"><summary>技能与题型</summary>
+      <details className="chat-tools chat-scroll-area"><summary>技能与题型</summary>
         <div className="wrap">
           <button className="filter" aria-pressed={switches.skillGenCard} onClick={toggleSkillGenCard}>生成知识卡</button>
           {(Object.keys(quizLabels) as (keyof typeof quizLabels)[]).map(key =>
