@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react'
+import { useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { Link, NavLink, Navigate, Route, Routes, useLocation, useNavigate } from 'react-router'
 import { ChatPage } from './ChatPage.tsx'
 import { HomePage, SearchPage, WikiPage, WrongBookPage } from './KnowledgePages.tsx'
@@ -28,6 +28,23 @@ export function App() {
   const assistant = useRef<HTMLDialogElement>(null)
   const [chatOpen, setChatOpen] = useState(false)
   const main = useRef<HTMLElement>(null)
+  const navSlot = useRef<HTMLDivElement>(null)
+  const [bottomNav, setBottomNav] = useState(false)
+
+  useLayoutEffect(() => {
+    const slot = navSlot.current
+    const nav = slot?.firstElementChild
+    if (!slot || !nav) return
+
+    const updatePlacement = () => {
+      setBottomNav(nav.getBoundingClientRect().width > slot.getBoundingClientRect().width)
+    }
+    updatePlacement()
+    const observer = new ResizeObserver(updatePlacement)
+    observer.observe(slot)
+    observer.observe(nav)
+    return () => observer.disconnect()
+  }, [])
 
   useEffect(() => {
     window.scrollTo(0, 0)
@@ -55,10 +72,10 @@ export function App() {
   }
 
   return <>
-    <div className="app-shell">
+    <div className="app-shell" data-bottom-nav={bottomNav || undefined}>
       <header className="topbar">
         <Link to="/" className="brand" aria-label="知枝，返回首页"><span className="logo">枝</span></Link>
-        <Navigation/>
+        <div className="nav-slot" ref={navSlot}><Navigation/></div>
         <div className="top-actions">
           <button className="btn dark" onClick={openChat} aria-haspopup="dialog">AI 助手</button>
           <NavLink className="icon-btn" to="/search" aria-label="全局搜索" title="全局搜索（Ctrl / ⌘ K）">
@@ -80,7 +97,7 @@ export function App() {
         </Routes>
       </main>
     </div>
-    <Navigation mobile/>
+    {bottomNav && <Navigation mobile/>}
     {location.pathname !== '/chat' && <button className="chat-launcher" aria-label="打开全局 AI 对话" aria-haspopup="dialog" onClick={openChat}>
       <span className="logo">知</span>AI 助手
     </button>}

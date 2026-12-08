@@ -21,8 +21,11 @@
 :root {
   --workspace-inset: var(--zz-layout-inset);
   --workspace-top: max(var(--workspace-inset), env(safe-area-inset-top));
+  --dock-inset: max(12px, env(safe-area-inset-bottom));
+  --dock-clearance: calc(var(--dock-inset) + 72px);
   scroll-padding-top: calc(var(--workspace-top) + var(--zz-layout-nav-height) + var(--zz-spacing-md));
 }
+:root:has(.bottom-nav) { scroll-padding-bottom: var(--dock-clearance); }
 body {
   /* The HTML prototype lights the workspace from the upper right. */
   --zz-bg-app-gradient:
@@ -66,10 +69,14 @@ small, .small { font-size: 13px; line-height: 20px; }
   z-index: 3;
   pointer-events: none;
   display: grid;
-  grid-template-columns: 1fr auto 1fr;
+  grid-template-columns: 1fr minmax(0, max-content) 1fr;
   align-items: center;
   gap: 12px;
 }
+.main-nav { width: max-content; }
+.app-shell[data-bottom-nav] { padding-bottom: var(--dock-clearance); }
+/* Keep the full labels measurable when the bottom navigation is active. */
+.app-shell[data-bottom-nav] .nav-slot { height: 0; overflow: clip; visibility: hidden; }
 .topbar :is(.brand, .main-nav, .top-actions > *) { pointer-events: auto; }
 .brand, .logo { display: grid; place-items: center; border-radius: 50%; }
 .brand { width: 40px; height: 40px; }
@@ -87,7 +94,12 @@ small, .small { font-size: 13px; line-height: 20px; }
   box-shadow: var(--zz-shadow-nav-glass);
   backdrop-filter: var(--zz-blur-glass);
 }
-.bottom-nav { display: none; }
+.bottom-nav {
+  position: fixed; z-index: 5; inset-inline: 0; bottom: var(--dock-inset);
+  width: fit-content; max-width: calc(100% - 24px); margin-inline: auto;
+  padding: 6px; background: var(--zz-bg-color-glass);
+}
+.bottom-nav .nav-pill { min-height: 44px; padding: 0 14px; }
 .nav-pill, .btn, .tab, .filter, .icon-btn, .tag {
   display: inline-flex;
   align-items: center;
@@ -110,6 +122,7 @@ small, .small { font-size: 13px; line-height: 20px; }
 }
 .btn.dark:hover { background: var(--zz-bg-color-emphasis-hover); }
 .top-actions .btn, .icon-btn { height: 40px; min-height: 40px; }
+.top-actions .btn { padding-inline: clamp(12px, 2vw, 20px); }
 .top-actions :is(.icon-btn, .jobs-btn) { backdrop-filter: var(--zz-blur-glass); }
 .icon-btn, .jobs-btn { border: 1px solid var(--zz-border-color-glass); background: var(--zz-bg-color-glass); }
 .icon-btn { width: 40px; flex-shrink: 0; font-size: 18px; }
@@ -213,6 +226,7 @@ main { display: flex; flex: 1; min-width: 0; flex-direction: column; gap: 12px; 
   box-shadow: var(--zz-shadow-panel); font-size: 13px;
 }
 .chat-launcher .logo { background: var(--zz-bg-color-emphasis-inactive); }
+.bottom-nav ~ .chat-launcher { bottom: var(--dock-clearance); }
 .chat-dialog {
   position: fixed; inset: auto 24px 24px auto; margin: 0; width: min(450px, calc(100vw - 48px));
   max-height: calc(100dvh - 48px); padding: 16px; border: 1px solid var(--zz-border-color-glass); border-radius: var(--zz-radius-md);
@@ -233,11 +247,6 @@ main { display: flex; flex: 1; min-width: 0; flex-direction: column; gap: 12px; 
   .app-shell:has(> main > .chat-workspace) { height: 100dvh; }
   main:has(> .chat-workspace) { min-height: 0; }
 }
-@media (min-width: 900px) and (max-width: 1100px), (min-width: 600px) and (max-width: 760px) {
-  :root { scroll-padding-top: calc(var(--workspace-top) + 2 * var(--zz-layout-nav-height) + var(--zz-spacing-lg)); }
-  .topbar { grid-template-columns: 1fr auto; }
-  .main-nav { grid-column: 1 / -1; grid-row: 2; justify-self: center; }
-}
 @media (max-width: 899px) {
   :root { --workspace-inset: 20px; }
   .nav-pill { padding: 0 12px; }
@@ -251,26 +260,8 @@ main { display: flex; flex: 1; min-width: 0; flex-direction: column; gap: 12px; 
   .reading-face { min-height: 320px; }
   .chat-launcher { bottom: 12px; }
 }
-@media (min-width: 761px) and (max-width: 899px) {
-  .topbar { grid-template-columns: auto 1fr auto; }
-  .main-nav { justify-self: center; }
-}
 @media (max-width: 599px) {
-  :root {
-    --workspace-inset: 16px;
-    scroll-padding-bottom: calc(72px + env(safe-area-inset-bottom));
-  }
-  .topbar { display: flex; justify-content: space-between; gap: 6px; }
-  .top-actions { gap: 6px; }
-  .top-actions .btn { padding-inline: 12px; }
-  .main-nav { display: none; }
-  .bottom-nav {
-    --dock-inset: max(12px, env(safe-area-inset-bottom));
-    display: flex; width: fit-content; max-width: calc(100% - 24px); margin: 0 auto var(--dock-inset);
-    position: sticky; z-index: 5; bottom: var(--dock-inset); padding: 6px; background: var(--zz-bg-color-glass);
-  }
-  .bottom-nav .nav-pill { min-height: 44px; padding: 0 14px; }
-  .chat-launcher { bottom: calc(84px + env(safe-area-inset-bottom)); }
+  :root { --workspace-inset: 16px; }
   .chat-dialog { inset: 0; width: 100%; max-width: none; height: 100dvh; max-height: none; border-radius: 0; }
   .compact-chat .conversation { height: calc(100dvh - 96px); }
   .compact-chat:has(.chat-slots.is-open) .conversation { height: 55dvh; }
