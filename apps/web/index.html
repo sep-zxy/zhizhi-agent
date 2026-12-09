@@ -3,13 +3,26 @@
   <head>
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
-    <meta name="theme-color" content="#0F766E" />
+    <meta name="theme-color" content="#e8ede8" />
     <link rel="icon" type="image/svg+xml" href="/favicon.svg" />
     <link rel="apple-touch-icon" href="/icons/icon-192.png" />
     <link rel="manifest" href="/manifest.webmanifest" />
     <title>知枝 Web · Agent-Native LLM Wiki</title>
+    <style>
+      /* Paint the same mark while the application module is loading. */
+      body { margin: 0; }
+      #root:empty { min-height: 100dvh; background: var(--zz-bg-app-gradient, #e8ede8); }
+      @media (prefers-reduced-motion: no-preference) {
+        #root:empty::before {
+          content: '枝' / '';
+          position: fixed; top: 50%; left: 50%; transform: translate(-50%, -50%);
+          display: grid; place-items: center; width: 64px; height: 64px; border-radius: 50%;
+          color: #b5e875; background: #2b2e2a; font: 26px/1.6 "Microsoft YaHei", sans-serif;
+        }
+      }
+    </style>
   </head>
-  <body class="bg-[#f5f4ee] text-[#172922] antialiased">
+  <body>
     <div id="root"></div>
     <script type="module" src="/src/main.tsx"></script>
   </body>
