@@ -5,6 +5,7 @@ import { serve } from '@hono/node-server'
 import { createDatabase } from '@zhizhi/db'
 import { LocalFsStorageProvider } from '@zhizhi/storage'
 import { createDefaultDependencies, createServerApp } from './app.ts'
+import { bootstrapWikiMarkdown } from './wiki-markdown-migration.ts'
 
 function loadLocalEnvFiles(): void {
   const serverDir = path.dirname(fileURLToPath(import.meta.url))
@@ -36,9 +37,8 @@ async function main(): Promise<void> {
     ...(databaseUrl !== undefined ? { databaseUrl } : {}),
     dataDir,
   })
-  await dbHandle.bootstrap()
-
   const storage = new LocalFsStorageProvider(path.resolve(dataDir, 'storage'))
+  await bootstrapWikiMarkdown(dbHandle, storage)
   const deps = createDefaultDependencies(dbHandle, storage, jwtSecret)
   const app = createServerApp(deps)
 

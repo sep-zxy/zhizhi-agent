@@ -1,5 +1,22 @@
 import { WIKI_EMBEDDING_DIMENSIONS } from '@zhizhi/contracts'
 
+// A populated legacy database keeps its source columns until the server has written every Markdown file.
+export const FINALIZE_WIKI_MARKDOWN_SQL = `
+DO $$
+BEGIN
+  IF EXISTS (SELECT 1 FROM wiki_cards WHERE file_path IS NULL OR content_hash IS NULL)
+    OR EXISTS (SELECT 1 FROM wiki_card_versions WHERE file_path IS NULL)
+    OR EXISTS (SELECT 1 FROM wiki_topics WHERE file_path IS NULL) THEN
+    RETURN;
+  END IF;
+
+  ALTER TABLE wiki_cards ALTER COLUMN file_path SET NOT NULL, ALTER COLUMN content_hash SET NOT NULL,
+    DROP COLUMN IF EXISTS body_markdown;
+  ALTER TABLE wiki_card_versions ALTER COLUMN file_path SET NOT NULL, DROP COLUMN IF EXISTS body_markdown;
+  ALTER TABLE wiki_topics ALTER COLUMN file_path SET NOT NULL, DROP COLUMN IF EXISTS guide_markdown;
+END $$;
+`
+
 /**
  * 基座初始化 SQL（幂等执行，PGlite 与标准 PostgreSQL 100% 通用）。
  * 后续演进迁移通过 drizzle-kit 生成增量 SQL 文件。
@@ -58,7 +75,11 @@ CREATE TABLE IF NOT EXISTS wiki_cards (
   id TEXT PRIMARY KEY,
   user_id TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
   title TEXT NOT NULL,
-  body_markdown TEXT NOT NULL,
+  card_kind TEXT NOT NULL DEFAULT 'concept',
+  file_path TEXT NOT NULL,
+  content_hash TEXT NOT NULL,
+  char_count INTEGER NOT NULL DEFAULT 0,
+  search_terms TEXT NOT NULL DEFAULT '',
   summary TEXT NOT NULL DEFAULT '',
   embedding vector(${WIKI_EMBEDDING_DIMENSIONS}),
   current_version_no INTEGER NOT NULL DEFAULT 1,
@@ -75,7 +96,7 @@ CREATE TABLE IF NOT EXISTS wiki_card_versions (
   card_id TEXT NOT NULL REFERENCES wiki_cards(id) ON DELETE CASCADE,
   version_no INTEGER NOT NULL,
   title TEXT NOT NULL,
-  body_markdown TEXT NOT NULL,
+  file_path TEXT NOT NULL,
   change_summary TEXT,
   created_at TIMESTAMPTZ NOT NULL DEFAULT now(),
   UNIQUE (card_id, version_no)
@@ -86,7 +107,8 @@ CREATE TABLE IF NOT EXISTS wiki_topics (
   user_id TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
   parent_topic_id TEXT,
   title TEXT NOT NULL,
-  guide_markdown TEXT NOT NULL DEFAULT '',
+  file_path TEXT NOT NULL,
+  search_terms TEXT NOT NULL DEFAULT '',
   embedding vector(${WIKI_EMBEDDING_DIMENSIONS}),
   created_at TIMESTAMPTZ NOT NULL DEFAULT now()
 );
@@ -222,4 +244,13 @@ CREATE INDEX IF NOT EXISTS idx_async_jobs_user_status ON async_jobs(user_id, sta
 ALTER TABLE wiki_cards ADD COLUMN IF NOT EXISTS summary TEXT NOT NULL DEFAULT '';
 ALTER TABLE wiki_cards ADD COLUMN IF NOT EXISTS embedding vector(${WIKI_EMBEDDING_DIMENSIONS});
 ALTER TABLE wiki_topics ADD COLUMN IF NOT EXISTS embedding vector(${WIKI_EMBEDDING_DIMENSIONS});
+ALTER TABLE wiki_cards ADD COLUMN IF NOT EXISTS card_kind TEXT NOT NULL DEFAULT 'concept',
+  ADD COLUMN IF NOT EXISTS file_path TEXT,
+  ADD COLUMN IF NOT EXISTS content_hash TEXT,
+  ADD COLUMN IF NOT EXISTS char_count INTEGER NOT NULL DEFAULT 0,
+  ADD COLUMN IF NOT EXISTS search_terms TEXT NOT NULL DEFAULT '';
+ALTER TABLE wiki_card_versions ADD COLUMN IF NOT EXISTS file_path TEXT;
+ALTER TABLE wiki_topics ADD COLUMN IF NOT EXISTS file_path TEXT,
+  ADD COLUMN IF NOT EXISTS search_terms TEXT NOT NULL DEFAULT '';
+${FINALIZE_WIKI_MARKDOWN_SQL}
 `

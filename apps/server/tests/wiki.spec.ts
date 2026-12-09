@@ -1,3 +1,6 @@
+import fs from 'node:fs/promises'
+import os from 'node:os'
+import path from 'node:path'
 import { and, eq, or } from 'drizzle-orm'
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest'
 import { z } from 'zod'
@@ -37,11 +40,13 @@ import {
   wikiCardTopics,
   wikiCardVersions,
   wikiEdges,
+  wikiTopics,
   withTenant,
   wrongBook,
   type DatabaseHandle,
 } from '@zhizhi/db'
-import type { StorageProvider } from '@zhizhi/storage'
+import { buildCardFilePath, buildTopicFilePath, buildVersionHistoryFilePath, parseCardMarkdown } from '@zhizhi/domain-wiki'
+import { LocalFsStorageProvider } from '@zhizhi/storage'
 import { createDefaultDependencies, createServerApp, type ServerDependencies } from '../src/app.ts'
 
 const AccountSchema = z.object({
@@ -57,11 +62,12 @@ const TopicsBody = z.object({ topics: WikiTopicSchema.array() })
 const LogsBody = z.object({ logs: WikiLogSchema.array() })
 
 const draft = {
+  kind: 'concept',
   title: '模拟模型整理标题',
-  bodyMarkdown: '## 模拟模型整理后的正文',
   summary: '模拟模型整理后的简介',
-  personalNote: null,
-  changeSummary: '合并两张卡片',
+  definition: '这是合卡后关于知识点定义和基本背景的详细说明，包含适用范围。',
+  sections: [{ heading: '模拟模型整理后的正文', body: '### 进一步说明\n\n本段保留两个来源的有效信息，并移除[失效链接](wiki://crd_fake)。' }],
+  boundariesAndPitfalls: '应用时应检查环境和前提条件，并区分概念相似但使用方式不同的情况。',
 }
 const modelResult = {
   text: JSON.stringify(draft),
@@ -91,6 +97,8 @@ async function expectError(response: Response, status: number, code: string): Pr
 
 describe('Wiki HTTP API', () => {
   let dbHandle: DatabaseHandle
+  let tempStorageDir: string
+  let storage: LocalFsStorageProvider
   let app: ReturnType<typeof createServerApp>
   let deps: ServerDependencies
   const runSubLoop = vi.fn(async () => modelResult)
@@ -98,13 +106,8 @@ describe('Wiki HTTP API', () => {
   beforeAll(async () => {
     dbHandle = await createDatabase({ databaseUrl: 'memory://' })
     await dbHandle.bootstrap()
-    const unexpectedStorage = new Error('Wiki HTTP tests must not access object storage')
-    const storage: StorageProvider = {
-      driver: 'local',
-      put: vi.fn<StorageProvider['put']>().mockRejectedValue(unexpectedStorage),
-      get: vi.fn<StorageProvider['get']>().mockRejectedValue(unexpectedStorage),
-      delete: vi.fn<StorageProvider['delete']>().mockRejectedValue(unexpectedStorage),
-    }
+    tempStorageDir = await fs.mkdtemp(path.join(os.tmpdir(), 'zhizhi-wiki-http-'))
+    storage = new LocalFsStorageProvider(tempStorageDir)
     deps = createDefaultDependencies(dbHandle, storage, 'test-secret-key-32-bytes-minimum!!', {}, {
       embeddingProvider: new DisabledEmbeddingProvider(), runSubLoop,
     })
@@ -112,7 +115,11 @@ describe('Wiki HTTP API', () => {
   }, 20_000)
 
   afterAll(async () => {
-    await dbHandle?.close()
+    try {
+      await dbHandle?.close()
+    } finally {
+      if (tempStorageDir) await fs.rm(tempStorageDir, { recursive: true, force: true })
+    }
   })
 
   async function login(name: string): Promise<Account> {
@@ -242,10 +249,62 @@ describe('Wiki HTTP API', () => {
     const history = await readJson(await request(owner, 'GET', `${route}/versions`), 200, VersionsBody)
     expect(history.versions.map(version => version.versionNo)).toEqual([4, 3, 2, 1])
     expect(history.versions[0]).toMatchObject({ ...initial, changeSummary: '回退自 v1' })
+    for (const version of history.versions) {
+      const { userId } = owner.tenant
+      const text = await storage.getText(userId, buildVersionHistoryFilePath(userId, card.id, version.versionNo))
+      expect(parseCardMarkdown(text)).toMatchObject({ version: version.versionNo, bodyMarkdown: version.bodyMarkdown })
+    }
     const { logs } = await readJson(await request(owner, 'GET', `/logs?targetId=${card.id}`), 200, LogsBody)
     expect(logs.filter(log => log.action === 'card_updated')).toHaveLength(3)
     const limited = await readJson(await request(owner, 'GET', `/logs?targetId=${card.id}&limit=1`), 200, LogsBody)
     expect(limited.logs).toMatchObject([{ action: 'card_rolled_back' }])
+  })
+
+  it('keeps card YAML and the topic directory in sync when kind or membership changes', async () => {
+    const owner = await login('file-topics')
+    const { userId } = owner.tenant
+    const topic = await createTopic(owner, { title: '运行工具', guideMarkdown: '按用途组织工具。' })
+    const topicKey = buildTopicFilePath(userId, topic.title, topic.id)
+    const refs = [{ title: '内部资料' }]
+    const entity = await createCard(owner, { cardKind: 'entity', title: '软件', bodyMarkdown: '用途描述', sourceRefs: refs, topicIds: [topic.id] })
+    const concept = await createCard(owner, { cardKind: 'concept', title: '运行原理', bodyMarkdown: '概念说明', topicIds: [topic.id] })
+    const playbook = await createCard(owner, { cardKind: 'playbook', title: '安装步骤', bodyMarkdown: '详细步骤', topicIds: [topic.id] })
+    const directory = await storage.getText(userId, topicKey)
+    expect(directory).toContain('按用途组织工具。')
+    expect(directory).toMatch(/### 实体卡[\s\S]*### 概念卡[\s\S]*### 操作卡/u)
+    for (const card of [entity, concept, playbook]) {
+      const fileKey = buildCardFilePath(userId, card.cardKind, card.title, card.id)
+      const [indexCard] = (await readCardState(owner.tenant, card.id)).cards
+      expect(indexCard?.filePath).toBe(fileKey)
+      expect(parseCardMarkdown(await storage.getText(userId, fileKey))).toMatchObject({
+        kind: card.cardKind, bodyMarkdown: card.bodyMarkdown, sources: card.sourceRefs, topics: [`${topic.id} (${topic.title})`],
+      })
+      expect(directory).toContain(`[${card.title}](wiki://${card.id})`)
+    }
+    const oldKey = buildCardFilePath(userId, concept.cardKind, concept.title, concept.id)
+    const { card: moved } = await readJson(await request(owner, 'PATCH', `/cards/${concept.id}`, {
+      cardKind: 'playbook',
+    }), 200, CardBody)
+    expect(moved.cardKind).toBe('playbook')
+    const movedKey = buildCardFilePath(userId, moved.cardKind, moved.title, moved.id)
+    await expect(storage.getText(userId, oldKey)).rejects.toMatchObject({ code: 'NOT_FOUND' })
+    expect(parseCardMarkdown(await storage.getText(userId, movedKey)).kind).toBe('playbook')
+    expect((await readCardState(owner.tenant, moved.id)).cards[0]?.filePath).toBe(movedKey)
+    expect(await storage.getText(userId, topicKey)).not.toContain('### 概念卡')
+
+    await readJson(await request(owner, 'PUT', `/cards/${moved.id}/topics`, { topicIds: [] }), 200, CardBody)
+    expect(parseCardMarkdown(await storage.getText(userId, movedKey)).topics).toEqual([])
+    expect(await storage.getText(userId, topicKey)).not.toContain(`wiki://${moved.id}`)
+    const links = await withTenant(dbHandle, owner.tenant, db => db.$count(wikiCardTopics, and(
+      eq(wikiCardTopics.userId, userId), eq(wikiCardTopics.cardId, moved.id),
+    )))
+    expect(links).toBe(0)
+    const [indexedTopic] = await withTenant(dbHandle, owner.tenant, db => db.select({ filePath: wikiTopics.filePath })
+      .from(wikiTopics).where(and(eq(wikiTopics.userId, userId), eq(wikiTopics.id, topic.id))))
+    expect(indexedTopic?.filePath).toBe(topicKey)
+    expect((await request(owner, 'DELETE', `/cards/${moved.id}`)).status).toBe(204)
+    await expect(storage.getText(userId, movedKey)).rejects.toMatchObject({ code: 'NOT_FOUND' })
+    await expect(fs.readdir(path.join(tempStorageDir, `u/${userId}/wiki/.history/${moved.id}`))).rejects.toMatchObject({ code: 'ENOENT' })
   })
 
   it('previews delete impact, cascades every association and retains the deletion log', async () => {
@@ -318,9 +377,15 @@ describe('Wiki HTTP API', () => {
     const revision = WikiMergePreviewRevisionSchema.parse(previewResponse.headers.get(WikiMergePreviewHeader))
     const preview = await readJson(previewResponse, 200, MergePreviewResultSchema)
     expect(preview).toMatchObject({
-      draft: { ...draft, sourceRefs: [sharedRef, extraRef] }, isFaux: false,
+      draft: { cardKind: draft.kind, title: draft.title, summary: draft.summary, sourceRefs: [sharedRef, extraRef] }, isFaux: false,
       impact: { questionCount: 2, wrongBookCount: 1, attemptCount: 1, topicCount: 2, edgeCount: 4 },
     })
+    expect(preview.draft.bodyMarkdown).toContain('## 概念定义')
+    expect(preview.draft.bodyMarkdown).toContain('## 适用边界与常见误区')
+    expect(preview.draft.bodyMarkdown).toContain('失效链接')
+    expect(preview.draft.bodyMarkdown).not.toContain('wiki://crd_fake')
+    runSubLoop.mockResolvedValueOnce({ ...modelResult, text: JSON.stringify({ ...draft, boundariesAndPitfalls: '' }) })
+    await expectError(await request(owner, 'POST', '/cards/merge-preview', selection), 400, 'VALIDATION_FAILED')
     for (const isFaux of [true, false]) {
       runSubLoop.mockResolvedValueOnce({ ...modelResult, text: 'invalid JSON', isFaux })
       const fallback = await readJson(await request(owner, 'POST', '/cards/merge-preview', selection), 200, MergePreviewResultSchema)
@@ -334,7 +399,7 @@ describe('Wiki HTTP API', () => {
     expect(await readCardState(owner.tenant, target.id)).toEqual(targetBefore)
     expect(await readJson(await request(owner, 'GET', '/logs'), 200, LogsBody)).toEqual(logsBefore)
 
-    const confirmed = { ...selection, mergedTitle: '确认标题', mergedBodyMarkdown: '## 确认正文' }
+    const confirmed = { ...selection, mergedTitle: preview.draft.title, mergedBodyMarkdown: preview.draft.bodyMarkdown }
     const merged = await readJson(await request(owner, 'POST', '/cards/merge', confirmed, revision), 200, MergeWikiCardsResultSchema)
     expect(merged).toMatchObject({
       deletedSourceCardId: source.id,
@@ -344,6 +409,12 @@ describe('Wiki HTTP API', () => {
     })
     expect(new Set(merged.card.topicIds)).toEqual(new Set([first.id, second.id]))
     await expectError(await request(owner, 'GET', `/cards/${source.id}`), 404, 'NOT_FOUND')
+    const { userId } = owner.tenant
+    const mergedKey = buildCardFilePath(userId, merged.card.cardKind, merged.card.title, merged.card.id)
+    expect(parseCardMarkdown(await storage.getText(userId, mergedKey)).bodyMarkdown).toEqual(preview.draft.bodyMarkdown)
+    await expect(storage.getText(userId, buildCardFilePath(userId, source.cardKind, source.title, source.id))).rejects
+      .toMatchObject({ code: 'NOT_FOUND' })
+    await expect(storage.getText(userId, buildVersionHistoryFilePath(userId, source.id, 1))).rejects.toMatchObject({ code: 'NOT_FOUND' })
     const after = await readCardState(owner.tenant, target.id)
     expect(after.versions.map(version => version.versionNo).sort()).toEqual([1, 2])
     expect(new Set(after.questions.map(question => question.id)))

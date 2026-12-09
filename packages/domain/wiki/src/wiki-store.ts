@@ -4,12 +4,16 @@ import { asBrand, mintCardVersionId, mintWikiLogId, type CardId, type TopicId } 
 import {
   SetCardTopicsInputSchema,
   WIKI_CARD_SOFT_MAX_CHARS,
+  WikiCardRelationsViewSchema,
+  WikiEdgeRelationTypeSchema,
   WikiEdgeSchema,
   WikiSourceRefSchema,
   type DeleteCardImpact,
   type ListWikiCardsQuery,
   type TenantContext,
   type WikiCardDetail,
+  type WikiCardKind,
+  type WikiCardRelationsView,
   type WikiCardSummary,
   type WikiEdge,
   type WikiIndexCardItem,
@@ -17,33 +21,155 @@ import {
   type WikiSourceRef,
 } from '@zhizhi/contracts'
 import {
-  cardQuestions, quizAttempts, userApiKeys, wikiCards, wikiCardTopics, wikiCardVersions, wikiEdges,
-  wikiLogs, wikiTopics, wrongBook, type ZhizhiDatabase,
+  cardQuestions, quizAttempts, userApiKeys, users, wikiCards, wikiCardTopics, wikiCardVersions, wikiEdges,
+  wikiLogs, wikiTopics, withTenant, wrongBook, type DatabaseHandle, type ZhizhiDatabase,
 } from '@zhizhi/db'
-import { ZhizhiError } from '@zhizhi/errors'
-import { extractFallbackSummary } from './summary-utils.ts'
+import { isZhizhiError, ZhizhiError } from '@zhizhi/errors'
+import type { StorageProvider } from '@zhizhi/storage'
+import { parseCardMarkdown, WIKI_MARKDOWN_CONTENT_TYPE } from './md-codec.ts'
+import { extractSearchTerms } from './search-terms.ts'
+import { parseTopicMarkdown } from './topic-md.ts'
 
 export type WikiTransaction = Parameters<Parameters<ZhizhiDatabase['transaction']>[0]>[0]
 export type WikiReader = Pick<ZhizhiDatabase, 'select' | '$count'>
 export type CardRow = typeof wikiCards.$inferSelect
 
+export interface WikiFileWrites {
+  put(key: string, text: string): Promise<void>
+  move(from: string, to: string): Promise<void>
+  deleteAfterCommit(key: string): void
+  deletePrefixAfterCommit(prefix: string): void
+}
+
+async function withWikiLock<T>(
+  dbHandle: DatabaseHandle, tenant: TenantContext, strength: 'share' | 'no key update', fn: (tx: WikiTransaction) => Promise<T>,
+): Promise<T> {
+  return withTenant(dbHandle, tenant, db => db.transaction(async (tx) => {
+    await tx.select({ id: users.id }).from(users).where(eq(users.id, tenant.userId)).for(strength)
+    return fn(tx)
+  }, { isolationLevel: 'read committed' }))
+}
+
+export function withWikiRead<T>(
+  dbHandle: DatabaseHandle, tenant: TenantContext, fn: (tx: WikiTransaction) => Promise<T>,
+): Promise<T> {
+  return withWikiLock(dbHandle, tenant, 'share', fn)
+}
+
+export async function withWikiWrite<T>(
+  dbHandle: DatabaseHandle,
+  storage: StorageProvider,
+  tenant: TenantContext,
+  fn: (tx: WikiTransaction, files: WikiFileWrites) => Promise<T>,
+  onCommit?: (result: T) => void,
+): Promise<T> {
+  const { userId } = tenant
+  const undo = new Map<string, Uint8Array | undefined>()
+  const cleanup: (() => Promise<void>)[] = []
+
+  async function remember(key: string): Promise<void> {
+    if (undo.has(key)) return
+    try {
+      undo.set(key, await storage.get(userId, key))
+    } catch (error) {
+      if (!isZhizhiError(error) || error.code !== 'NOT_FOUND') throw error
+      undo.set(key, undefined)
+    }
+  }
+
+  const files: WikiFileWrites = {
+    async put(key, text) {
+      await remember(key)
+      await storage.putAtKey(userId, key, Buffer.from(text, 'utf8'), WIKI_MARKDOWN_CONTENT_TYPE)
+    },
+    async move(from, to) {
+      if (from === to) return
+      await remember(from)
+      await remember(to)
+      await storage.moveKey(userId, from, to, WIKI_MARKDOWN_CONTENT_TYPE)
+    },
+    deleteAfterCommit(key) {
+      cleanup.push(() => storage.delete(userId, key))
+    },
+    deletePrefixAfterCommit(prefix) {
+      cleanup.push(() => storage.deletePrefix(userId, prefix))
+    },
+  }
+
+  let awaitingCommit = false
+  const result = await withWikiLock(dbHandle, tenant, 'no key update', async (tx) => {
+    try {
+      const value = await fn(tx, files)
+      // Check deferred constraints while the tenant lock still protects file recovery.
+      await tx.execute(sql`SET CONSTRAINTS ALL IMMEDIATE`)
+      awaitingCommit = true
+      return value
+    } catch (error) {
+      const failures: unknown[] = []
+      for (const [key, previous] of [...undo].reverse()) {
+        try {
+          if (previous === undefined) await storage.delete(userId, key)
+          else await storage.putAtKey(userId, key, previous, WIKI_MARKDOWN_CONTENT_TYPE)
+        } catch (cause) {
+          failures.push(new Error(`Failed to restore Wiki Markdown file: ${key}`, { cause }))
+        }
+      }
+      if (failures.length > 0) {
+        throw new ZhizhiError({
+          code: 'INTERNAL_ERROR', message: 'Wiki write failed and could not restore all Markdown files',
+          cause: new AggregateError(failures, 'Markdown file rollback failed', { cause: error }),
+        })
+      }
+      throw error
+    }
+  }).catch((error: unknown) => {
+    if (!awaitingCommit || (undo.size === 0 && cleanup.length === 0)) throw error
+    // A lost COMMIT response can also mean success. Restoring here could overwrite a committed or newer write.
+    throw new ZhizhiError({
+      code: 'INTERNAL_ERROR', message: 'Wiki database commit could not be confirmed',
+      details: { commitStatus: 'unknown' }, cause: error,
+    })
+  })
+
+  const failures: unknown[] = []
+  try {
+    onCommit?.(result)
+  } catch (error) {
+    failures.push(error)
+  }
+  const cleanupResults = await Promise.allSettled(cleanup.map(async remove => remove()))
+  let cleanupFailed = false
+  for (const entry of cleanupResults) {
+    if (entry.status === 'rejected') {
+      cleanupFailed = true
+      failures.push(entry.reason)
+    }
+  }
+  if (failures.length > 0) {
+    throw new ZhizhiError({
+      code: 'INTERNAL_ERROR',
+      message: cleanupFailed ? 'Wiki change committed but Markdown cleanup failed' : 'Wiki change committed but its follow-up action failed',
+      details: { committed: true }, cause: new AggregateError(failures),
+    })
+  }
+  return result
+}
+
 export interface WikiCardProfile {
   readonly cardId: CardId
+  readonly cardKind: WikiCardKind
   readonly title: string
   readonly summary: string
   readonly embedding: number[] | null
 }
 
-const fallbackBody = sql<string | null>`CASE WHEN ${wikiCards.summary} = '' THEN ${wikiCards.bodyMarkdown} END`
-
 export async function readCardProfiles(db: WikiReader, tenant: TenantContext, excludeCardId?: CardId): Promise<WikiCardProfile[]> {
-  const rows = await db.select({ cardId: wikiCards.id, title: wikiCards.title, summary: wikiCards.summary,
-    fallbackBody, embedding: wikiCards.embedding }).from(wikiCards).where(and(
+  const rows = await db.select({
+    cardId: wikiCards.id, cardKind: wikiCards.cardKind, title: wikiCards.title, summary: wikiCards.summary, embedding: wikiCards.embedding,
+  }).from(wikiCards).where(and(
     eq(wikiCards.userId, tenant.userId), excludeCardId === undefined ? undefined : ne(wikiCards.id, excludeCardId),
   )).orderBy(asc(wikiCards.id))
-  return rows.map(({ cardId, title, summary, fallbackBody: body, embedding }) => ({
-    cardId: asBrand<CardId>(cardId), title, summary: summary || extractFallbackSummary(body ?? ''), embedding,
-  }))
+  return rows.map(({ cardId, ...row }) => ({ ...row, cardId: asBrand<CardId>(cardId) }))
 }
 
 export async function readSubLoopModelRoute(db: WikiReader, tenant: TenantContext): Promise<ModelRouteSpec | undefined> {
@@ -107,21 +233,19 @@ export function parseSourceRefs(value: unknown): WikiSourceRef[] {
 export function cardIndexFields(db: WikiReader, tenant: TenantContext) {
   return {
     id: wikiCards.id,
+    cardKind: wikiCards.cardKind,
     title: wikiCards.title,
     summary: wikiCards.summary,
-    fallbackBody,
     currentVersionNo: wikiCards.currentVersionNo,
-    // PostgreSQL counts code points. The write schema uses JavaScript UTF-16 length.
-    needsSplit: sql<boolean>`length(${wikiCards.bodyMarkdown})
-      + regexp_count(${wikiCards.bodyMarkdown}, ${'[\u{10000}-\u{10ffff}]'}) > ${WIKI_CARD_SOFT_MAX_CHARS}`,
+    needsSplit: sql<boolean>`${wikiCards.charCount} > ${WIKI_CARD_SOFT_MAX_CHARS}`,
     questionCount: db.$count(cardQuestions, and(eq(cardQuestions.userId, tenant.userId), eq(cardQuestions.cardId, wikiCards.id))),
   }
 }
 
-type IndexCardRow = Omit<WikiIndexCardItem, 'id'> & { id: string; fallbackBody: string | null }
+type IndexCardRow = Omit<WikiIndexCardItem, 'id'> & { id: string }
 
-export function toIndexCard({ id, summary, fallbackBody: body, ...row }: IndexCardRow): WikiIndexCardItem {
-  return { ...row, id: asBrand<CardId>(id), summary: summary || extractFallbackSummary(body ?? '') }
+export function toIndexCard({ id, ...row }: IndexCardRow): WikiIndexCardItem {
+  return { ...row, id: asBrand<CardId>(id) }
 }
 
 export function summaryFields(db: WikiReader, tenant: TenantContext) {
@@ -157,10 +281,32 @@ export function toSummary(row: SummaryRow): WikiCardSummary {
   }
 }
 
-export async function readCardDetail(db: WikiReader, tenant: TenantContext, cardId: CardId): Promise<WikiCardDetail> {
+export async function readCardMarkdown(
+  storage: StorageProvider, tenant: TenantContext, filePath: string, cardId: CardId,
+): Promise<ReturnType<typeof parseCardMarkdown>> {
+  const markdown = parseCardMarkdown(await storage.getText(tenant.userId, filePath))
+  if (markdown.id !== cardId) {
+    throw new ZhizhiError({ code: 'SCHEMA_INVALID', message: 'Wiki Markdown card ID does not match its index' })
+  }
+  return markdown
+}
+
+export async function readTopicMarkdown(
+  storage: StorageProvider, tenant: TenantContext, filePath: string, topicId: TopicId,
+): Promise<ReturnType<typeof parseTopicMarkdown>> {
+  const markdown = parseTopicMarkdown(await storage.getText(tenant.userId, filePath))
+  if (markdown.id !== topicId) {
+    throw new ZhizhiError({ code: 'SCHEMA_INVALID', message: 'Wiki Markdown topic ID does not match its index' })
+  }
+  return markdown
+}
+
+export async function readCardDetail(
+  db: WikiReader, storage: StorageProvider, tenant: TenantContext, cardId: CardId,
+): Promise<WikiCardDetail> {
   const [row] = await db.select({
     ...summaryFields(db, tenant),
-    bodyMarkdown: wikiCards.bodyMarkdown,
+    filePath: wikiCards.filePath,
     personalNote: wikiCards.personalNote,
     sourceRefsJson: wikiCards.sourceRefsJson,
     wrongBookCount: db.$count(wrongBook, and(
@@ -168,8 +314,44 @@ export async function readCardDetail(db: WikiReader, tenant: TenantContext, card
     )),
   }).from(wikiCards).where(ownedCard(tenant, cardId))
   if (!row) throw notFound('Card')
-  const { bodyMarkdown, personalNote, sourceRefsJson, wrongBookCount, ...summary } = row
-  return { ...toSummary(summary), bodyMarkdown, personalNote, sourceRefs: parseSourceRefs(sourceRefsJson), wrongBookCount }
+  const { filePath, personalNote, sourceRefsJson, wrongBookCount, ...summary } = row
+  const [{ bodyMarkdown }, relations] = await Promise.all([
+    readCardMarkdown(storage, tenant, filePath, cardId),
+    readCardRelationsView(db, tenant, cardId),
+  ])
+  return { ...toSummary(summary), bodyMarkdown, personalNote, sourceRefs: parseSourceRefs(sourceRefsJson), wrongBookCount, relations }
+}
+
+export async function readCardRelationsView(db: WikiReader, tenant: TenantContext, cardId: CardId): Promise<WikiCardRelationsView> {
+  const rows = await db.select({
+    cardId: wikiCards.id,
+    title: wikiCards.title,
+    cardKind: wikiCards.cardKind,
+    fromCardId: wikiEdges.fromCardId,
+    relationType: wikiEdges.relationType,
+    reason: wikiEdges.reason,
+  }).from(wikiEdges).innerJoin(wikiCards, and(
+    eq(wikiCards.userId, tenant.userId),
+    ne(wikiCards.id, cardId),
+    eq(wikiCards.id, sql`CASE WHEN ${wikiEdges.fromCardId} = ${cardId} THEN ${wikiEdges.toCardId} ELSE ${wikiEdges.fromCardId} END`),
+  )).where(incidentEdges(tenant, cardId)).orderBy(asc(wikiEdges.createdAt), asc(wikiEdges.id))
+
+  const related: WikiCardRelationsView = {
+    prerequisites: [], followups: [], appliesTo: [], appliedBy: [], contrasts: [], supplements: [],
+  }
+  for (const { fromCardId, relationType, ...item } of rows) {
+    const type = WikiEdgeRelationTypeSchema.safeParse(relationType)
+    if (!type.success) throw new ZhizhiError({ code: 'SCHEMA_INVALID', message: 'Invalid Wiki edge type', cause: type.error })
+    const outgoing = fromCardId === cardId
+    const group = {
+      prerequisite: outgoing ? related.followups : related.prerequisites,
+      applies: outgoing ? related.appliesTo : related.appliedBy,
+      contrast: related.contrasts,
+      supplement: related.supplements,
+    }[type.data]
+    if (!group.some(neighbor => neighbor.cardId === item.cardId)) group.push({ ...item, cardId: asBrand<CardId>(item.cardId) })
+  }
+  return WikiCardRelationsViewSchema.parse(related)
 }
 
 export async function readCardEdges(db: WikiReader, tenant: TenantContext, cardId: CardId): Promise<WikiEdge[]> {
@@ -194,14 +376,17 @@ export function cardTopicFilter(db: WikiReader, tenant: TenantContext, topicId: 
 }
 
 export async function readCardList(db: WikiReader, tenant: TenantContext, query: ListWikiCardsQuery): Promise<WikiCardSummary[]> {
-  const { q, topicId } = query
+  const { q, topicId, cardKind } = query
   const topicFilter = topicId === undefined ? undefined : cardTopicFilter(db, tenant, topicId)
+  const kindFilter = cardKind === undefined ? undefined : eq(wikiCards.cardKind, cardKind)
+  const terms = q ? extractSearchTerms(q).split(' ').filter(Boolean) : []
   const keywordFilter = q ? or(
     sql`strpos(lower(${wikiCards.title}), lower(${q})) > 0`,
-    sql`strpos(lower(${wikiCards.bodyMarkdown}), lower(${q})) > 0`,
+    sql`strpos(lower(${wikiCards.summary}), lower(${q})) > 0`,
+    ...terms.map(term => sql`strpos(' ' || ${wikiCards.searchTerms} || ' ', ${` ${term} `}) > 0`),
   ) : undefined
   const rows = await db.select(summaryFields(db, tenant)).from(wikiCards)
-    .where(and(eq(wikiCards.userId, tenant.userId), topicFilter, keywordFilter))
+    .where(and(eq(wikiCards.userId, tenant.userId), topicFilter, kindFilter, keywordFilter))
     .orderBy(desc(wikiCards.updatedAt), asc(wikiCards.id))
   return rows.map(toSummary)
 }
@@ -254,11 +439,11 @@ export async function insertCardVersion(
   tx: WikiTransaction,
   tenant: TenantContext,
   cardId: CardId,
-  card: Pick<CardRow, 'currentVersionNo' | 'title' | 'bodyMarkdown'>,
+  card: Pick<CardRow, 'currentVersionNo' | 'title' | 'filePath'>,
   changeSummary: string | undefined,
 ): Promise<void> {
   await tx.insert(wikiCardVersions).values({
     id: mintCardVersionId(), userId: tenant.userId, cardId, versionNo: card.currentVersionNo,
-    title: card.title, bodyMarkdown: card.bodyMarkdown, changeSummary: changeSummary ?? null,
+    title: card.title, filePath: card.filePath, changeSummary: changeSummary ?? null,
   })
 }

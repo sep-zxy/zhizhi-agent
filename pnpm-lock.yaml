@@ -234,9 +234,15 @@ importers:
       '@zhizhi/jobs':
         specifier: workspace:*
         version: link:../../infra/jobs
+      '@zhizhi/storage':
+        specifier: workspace:*
+        version: link:../../infra/storage
       drizzle-orm:
         specifier: ^0.45.4
         version: 0.45.4(@electric-sql/pglite@0.6.0)(postgres@4.1.1)
+      yaml:
+        specifier: 2.9.1
+        version: 2.9.1
       zod:
         specifier: ^4.6.7
         version: 4.6.7

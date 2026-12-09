@@ -334,7 +334,7 @@ function registerWikiTools(registry: ZhizhiToolRegistry, kbSearch: KbSearchProvi
     name: 'kb_read_card',
     label: '读取知识卡',
     category: 'core',
-    description: '按卡片编号读取正文、出处、个人笔记和关联边。',
+    description: '按卡片编号读取 Markdown 正文、出处、个人笔记和六组方向关系。',
     parameters: { type: 'object', properties: { cardId: { type: 'string' } }, required: ['cardId'] },
     async execute(args, ctx) {
       const { cardId } = toolInput(KbReadCardToolInputSchema.safeParse(args))

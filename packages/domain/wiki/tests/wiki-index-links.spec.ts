@@ -1,25 +1,36 @@
+import fs from 'node:fs/promises'
+import os from 'node:os'
+import path from 'node:path'
 import { afterAll, beforeAll, describe, expect, it } from 'vitest'
 import { and, eq } from 'drizzle-orm'
 import { mintCardId } from '@zhizhi/brand'
-import { createDatabase, wikiCards, wikiCardVersions, withTenant, type DatabaseHandle } from '@zhizhi/db'
+import { createDatabase, wikiCards, withTenant, type DatabaseHandle } from '@zhizhi/db'
 import { DbJobQueue } from '@zhizhi/jobs'
-import { WikiIndexService, WikiService } from '../src/index.ts'
+import { LocalFsStorageProvider } from '@zhizhi/storage'
+import { buildCardFilePath, buildVersionHistoryFilePath, serializeCardMarkdown, WIKI_MARKDOWN_CONTENT_TYPE, WikiIndexService, WikiService } from '../src/index.ts'
 import { extractFallbackSummary } from '../src/summary-utils.ts'
 import { extractWikiLinkCardIds } from '../src/wiki-links.ts'
 import { createTenant, seedEdge, seedPractice } from './fixtures.ts'
 
 let dbHandle: DatabaseHandle
+let storageRoot: string
+let storage: LocalFsStorageProvider
 let wiki: WikiService
 let index: WikiIndexService
 
 beforeAll(async () => {
+  storageRoot = await fs.mkdtemp(path.join(os.tmpdir(), 'zhizhi-wiki-'))
+  storage = new LocalFsStorageProvider(storageRoot)
   dbHandle = await createDatabase({ databaseUrl: 'memory://' })
   await dbHandle.bootstrap()
-  wiki = new WikiService({ dbHandle, jobs: new DbJobQueue(dbHandle) })
-  index = new WikiIndexService({ dbHandle })
+  wiki = new WikiService({ dbHandle, storage, jobs: new DbJobQueue(dbHandle) })
+  index = new WikiIndexService({ dbHandle, storage })
 }, 30_000)
 
-afterAll(async () => { await dbHandle.close() })
+afterAll(async () => {
+  await dbHandle?.close()
+  if (storageRoot) await fs.rm(storageRoot, { recursive: true, force: true })
+})
 
 describe('Wiki 摘要、正文长度和双链', () => {
   it('清理首段语法并截取 80 字', () => {
@@ -33,7 +44,7 @@ describe('Wiki 摘要、正文长度和双链', () => {
     const tenant = await createTenant(dbHandle)
     const jobs = new DbJobQueue(dbHandle)
     jobs.registerHandler('card_auto_summary', async () => ({}))
-    const service = new WikiService({ dbHandle, jobs })
+    const service = new WikiService({ dbHandle, storage, jobs })
     const long = '字'.repeat(3600)
     const card = await service.createCard(tenant, { title: '长卡', bodyMarkdown: long })
     expect(card).toMatchObject({ summary: `${'字'.repeat(80)}...`, needsSplit: true })
@@ -70,16 +81,22 @@ describe('Wiki 摘要、正文长度和双链', () => {
     expect(merged.card).toMatchObject({ summary: '合并简介', needsSplit: false })
   })
 
-  it('能读历史超长正文和空简介，回退写入遵守硬上限', async () => {
+  it('能读历史超长正文，回退写入遵守硬上限', async () => {
     const tenant = await createTenant(dbHandle)
     const card = await wiki.createCard(tenant, { title: '历史卡片', bodyMarkdown: '原始正文' })
     const legacyBody = `# 历史首段\n\n${'字'.repeat(6001)}`
     await withTenant(dbHandle, tenant, async (db) => {
-      await db.update(wikiCards).set({ summary: '', bodyMarkdown: legacyBody })
+      await db.update(wikiCards).set({ summary: '历史首段', charCount: legacyBody.length })
         .where(and(eq(wikiCards.userId, tenant.userId), eq(wikiCards.id, card.id)))
-      await db.update(wikiCardVersions).set({ bodyMarkdown: legacyBody })
-        .where(and(eq(wikiCardVersions.userId, tenant.userId), eq(wikiCardVersions.cardId, card.id)))
     })
+    const document = serializeCardMarkdown({
+      id: card.id, kind: card.cardKind, title: card.title, summary: '历史首段', updatedAt: card.updatedAt,
+      bodyMarkdown: legacyBody, version: 1, topics: [], sources: [],
+    })
+    const currentPath = buildCardFilePath(tenant.userId, card.cardKind, card.title, card.id)
+    for (const key of [currentPath, buildVersionHistoryFilePath(tenant.userId, card.id, 1)]) {
+      await storage.putAtKey(tenant.userId, key, Buffer.from(document), WIKI_MARKDOWN_CONTENT_TYPE)
+    }
     await expect(wiki.getCard(tenant, card.id)).resolves.toMatchObject({ bodyMarkdown: legacyBody, summary: '历史首段', needsSplit: true })
     await expect(wiki.listCards(tenant, {})).resolves.toMatchObject([{ summary: '历史首段', needsSplit: true }])
     await expect(wiki.listVersions(tenant, card.id)).resolves.toMatchObject([{ bodyMarkdown: legacyBody }])
@@ -175,9 +192,11 @@ describe('Wiki 逐层目录', () => {
     }
     await expect(index.browseIndex(owner, { topicId: foreignTopic.id })).rejects.toMatchObject({ code: 'NOT_FOUND' })
     await withTenant(dbHandle, owner, async (db) => {
-      await db.insert(wikiCards).values(Array.from({ length: 18 }, (_, number) => ({
-        id: mintCardId(), userId: owner.userId, title: `未归类 ${number}`, bodyMarkdown: '正文',
-      })))
+      await db.insert(wikiCards).values(Array.from({ length: 18 }, (_, number) => {
+        const id = mintCardId()
+        const title = `未归类 ${number}`
+        return { id, userId: owner.userId, title, filePath: buildCardFilePath(owner.userId, 'concept', title, id), contentHash: '' }
+      }))
     })
     expect(await index.browseIndex(owner)).toMatchObject({ totalCardCount: 31, uncategorizedCardCount: 19, cards: [] })
   })

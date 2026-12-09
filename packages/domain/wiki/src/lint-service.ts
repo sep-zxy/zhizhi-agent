@@ -9,8 +9,8 @@ export class WikiLintService {
 
   async lint(tenant: TenantContext): Promise<WikiLintResult> {
     const rows = await withTenant(this.deps.dbHandle, tenant, db => db.select({
-      id: wikiCards.id, title: wikiCards.title, embedding: wikiCards.embedding,
-      charCount: sql<number>`length(${wikiCards.bodyMarkdown})`.mapWith(Number),
+      id: wikiCards.id, title: wikiCards.title, embedding: wikiCards.embedding, cardKind: wikiCards.cardKind,
+      charCount: wikiCards.charCount,
       isUnsourced: sql<boolean>`${wikiCards.sourceRefsJson} = '[]'::jsonb`,
       isOrphan: sql<boolean>`${notExists(db.select({ cardId: wikiCardTopics.cardId }).from(wikiCardTopics).where(and(
         eq(wikiCardTopics.userId, tenant.userId), eq(wikiCardTopics.cardId, wikiCards.id),
@@ -31,7 +31,7 @@ export class WikiLintService {
       if (isOrphan) result.orphanCards.push({ cardId, title })
       if (isUnsourced) result.unsourcedCards.push({ cardId, title })
       for (const other of cards) {
-        if (cardId >= other.cardId) continue
+        if (cardId >= other.cardId || card.cardKind !== other.cardKind) continue
         const { similarity } = scoreCardSimilarity(card, other)
         if (similarity >= WIKI_DUPLICATE_MERGE_THRESHOLD) {
           result.duplicatePairs.push({ cardAId: cardId, cardATitle: title, cardBId: other.cardId, cardBTitle: other.title, similarity })

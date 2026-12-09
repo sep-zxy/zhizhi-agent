@@ -1,8 +1,11 @@
+import fs from 'node:fs/promises'
+import os from 'node:os'
+import path from 'node:path'
 import { and, eq } from 'drizzle-orm'
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest'
 import { z } from 'zod'
 import type { runPiSubLoopTask } from '@zhizhi/agent-runtime'
-import { mintAttemptId, mintQuestionId, mintWrongBookId } from '@zhizhi/brand'
+import { mintAttemptId, mintQuestionId, mintWikiEdgeId, mintWrongBookId } from '@zhizhi/brand'
 import { DisabledEmbeddingProvider, EMBEDDING_DIMENSIONS, type EmbeddingProvider } from '@zhizhi/cap-embedding'
 import {
   CheckDuplicateResultSchema,
@@ -11,6 +14,7 @@ import {
   WIKI_CARD_HARD_MAX_CHARS,
   WIKI_CARD_SOFT_MAX_CHARS,
   WikiCardDetailSchema,
+  WikiCardSummarySchema,
   WikiEdgeSchema,
   WikiIndexResultSchema,
   WikiLintResultSchema,
@@ -23,12 +27,14 @@ import {
   type SseEvent,
   type TenantContext,
 } from '@zhizhi/contracts'
-import { cardQuestions, createDatabase, quizAttempts, withTenant, wrongBook, type DatabaseHandle } from '@zhizhi/db'
-import type { StorageProvider } from '@zhizhi/storage'
+import { cardQuestions, createDatabase, quizAttempts, userApiKeys, wikiEdges, withTenant, wrongBook, type DatabaseHandle } from '@zhizhi/db'
+import { buildCardFilePath, buildVersionHistoryFilePath, parseCardMarkdown } from '@zhizhi/domain-wiki'
+import { LocalFsStorageProvider } from '@zhizhi/storage'
 import { createDefaultDependencies, createServerApp } from '../src/app.ts'
 import { registerUser, signAccessToken } from '../src/auth.ts'
 
 const CardResponseSchema = z.object({ card: WikiCardDetailSchema })
+const CardsResponseSchema = z.object({ cards: WikiCardSummarySchema.array() })
 const TopicResponseSchema = z.object({ topic: WikiTopicSchema })
 const ErrorResponseSchema = z.object({ error: z.object({ code: z.string() }) })
 const SearchToolResultSchema = z.strictObject({
@@ -55,13 +61,6 @@ const runSubLoop = vi.fn<typeof runPiSubLoopTask>().mockResolvedValue({
 })
 const unexpectedIo = new Error('Wiki P1 tests must not access external services')
 const networkFetch = vi.fn<typeof fetch>().mockRejectedValue(unexpectedIo)
-const storage: StorageProvider = {
-  driver: 'local',
-  put: vi.fn<StorageProvider['put']>().mockRejectedValue(unexpectedIo),
-  get: vi.fn<StorageProvider['get']>().mockRejectedValue(unexpectedIo),
-  delete: vi.fn<StorageProvider['delete']>().mockRejectedValue(unexpectedIo),
-}
-
 async function readJson<T>(response: Response, status: number, schema: z.ZodType<T>): Promise<T> {
   const data: unknown = await response.json()
   expect(response.status, JSON.stringify(data)).toBe(status)
@@ -75,6 +74,8 @@ async function expectError(response: Response, status: number, code: string) {
 
 describe('Wiki P1 server', () => {
   let dbHandle: DatabaseHandle
+  let tempStorageDir: string
+  let storage: LocalFsStorageProvider
   let deps: ReturnType<typeof createDefaultDependencies>
   let app: ReturnType<typeof createServerApp>
 
@@ -82,6 +83,8 @@ describe('Wiki P1 server', () => {
     vi.stubGlobal('fetch', networkFetch)
     dbHandle = await createDatabase({ databaseUrl: 'memory://' })
     await dbHandle.bootstrap()
+    tempStorageDir = await fs.mkdtemp(path.join(os.tmpdir(), 'zhizhi-wiki-p1-'))
+    storage = new LocalFsStorageProvider(tempStorageDir)
     deps = createDefaultDependencies(dbHandle, storage, jwtSecret, {}, {
       embeddingProvider: new DisabledEmbeddingProvider(), runSubLoop,
     })
@@ -94,6 +97,7 @@ describe('Wiki P1 server', () => {
       expect(networkFetch).not.toHaveBeenCalled()
     } finally {
       vi.unstubAllGlobals()
+      if (tempStorageDir) await fs.rm(tempStorageDir, { recursive: true, force: true })
     }
   })
 
@@ -153,6 +157,8 @@ describe('Wiki P1 server', () => {
       '/search', '/search?q=%20', '/search?q=one&q=two', '/search?q=query&limit=51', '/search?q=query&limit=0x1',
       '/search?q=query&limit=1.5', '/search?q=query&topicId=', '/search?q=query&userId=another',
       '/index?includeUncategorized=nope', '/index?includeUncategorized=true&includeUncategorized=false', '/lint?userId=another',
+      '/cards?cardKind=invalid', '/cards?cardKind=concept&cardKind=entity',
+      '/search?q=query&cardKind=invalid', '/index?cardKind=invalid',
     ]
     for (const route of invalidQueries) await expectError(await owner.request('GET', route), 400, 'VALIDATION_FAILED')
 
@@ -233,6 +239,44 @@ describe('Wiki P1 server', () => {
     expect(queued.find(job => job.jobType === 'card_auto_summary')?.payload['cardId']).toBe(exactSoft.id)
   })
 
+  it('filters all three HTTP entry points by kind and searches only final Markdown hits', async () => {
+    const owner = await account('taxonomy-search')
+    const bodyMarkdown = '## 自由编辑\n\n缓存穿透可能触发 409 CONFLICT。'
+    const entity = await owner.createCard({
+      cardKind: 'entity', title: 'Claude Code', bodyMarkdown, summary: '问题复盘',
+    })
+    const playbook = await owner.createCard({
+      cardKind: 'playbook', title: '处理步骤', bodyMarkdown, summary: '操作指南',
+    })
+    await owner.createCard({ title: '无关卡片', bodyMarkdown: '其他主题' })
+    const query = new URLSearchParams({ q: '缓存穿透', cardKind: 'entity', limit: '1' })
+    const readMarkdown = vi.spyOn(storage, 'getText')
+    try {
+      const list = await readJson(await owner.request('GET', `/cards?${query}`), 200, CardsResponseSchema)
+      expect(list.cards.map(card => card.id)).toEqual([entity.id])
+      const index = await readJson(await owner.request('GET', '/index?cardKind=playbook'), 200, WikiIndexResultSchema)
+      expect(index.cards.map(card => card.id)).toEqual([playbook.id])
+      for (const keyword of ['缓存穿透', '409 CONFLICT']) {
+        query.set('q', keyword)
+        const result = await readJson(await owner.request('GET', `/search?${query}`), 200, WikiSearchResultSchema)
+        expect(result.hits).toMatchObject([{ card: { id: entity.id }, matchedBy: ['keyword'] }])
+        expect(result.hits[0]?.snippet).toContain(keyword)
+      }
+      const key = buildCardFilePath(owner.tenant.userId, entity.cardKind, entity.title, entity.id)
+      expect(readMarkdown.mock.calls).toEqual([[owner.tenant.userId, key], [owner.tenant.userId, key]])
+    } finally {
+      readMarkdown.mockRestore()
+    }
+
+    for (const [cardKind, recommendation] of [['entity', 'suggest_merge'], ['playbook', 'suggest_create']] as const) {
+      const duplicate = await readJson(await owner.request('POST', '/cards/check-duplicate', {
+        cardKind, title: entity.title, bodyMarkdown, excludeCardId: playbook.id, limit: 1,
+      }), 200, CheckDuplicateResultSchema)
+      expect(duplicate).toMatchObject({ recommendation, candidates: [{ cardId: entity.id, similarity: 1 }] })
+      if (cardKind === 'playbook') expect(duplicate.candidates[0]?.reason).toContain('跨类型')
+    }
+  })
+
   it('exposes only the split fingerprint header and requires a fresh preview to confirm', async () => {
     const owner = await account('split')
     const card = await owner.createCard({
@@ -284,16 +328,54 @@ describe('Wiki P1 server', () => {
 
     const fresh = await preview()
     expect(fresh.revision).not.toBe(first.revision)
-    const [left, right] = fresh.draft.draftCards
+    const structured = {
+      kind: 'concept',
+      summary: '整理实际使用条件与具体操作的知识点，提供可以直接使用的示例说明。',
+      definition: '此处详细描述所需的知识点、背景条件与使用目标，以便分别复习。',
+      boundariesAndPitfalls: '遇到不同条件时应重新检查实际行为，并根据适用范围选择做法。',
+    }
+    await withTenant(dbHandle, owner.tenant, async (db) => {
+      await db.insert(userApiKeys).values({
+        id: `test-split-${userId}`, userId, scene: 'sub_loop', provider: 'test-fixture',
+        modelId: 'wiki-test', encryptedSecret: 'unused-test-secret',
+      })
+    })
+    runSubLoop.mockResolvedValueOnce({
+      provider: 'zhizhi-faux', modelId: 'wiki-test', tokensUsed: 0, isFaux: false,
+      text: JSON.stringify({
+        draftCards: [
+          { ...structured, tempKey: 'left', title: '左侧要点',
+            sections: [{ heading: '具体用法', body: '# 使用说明\n\n本段进一步介绍[右侧](wiki://right)以及[无效引用](wiki://crd_fake)。' }] },
+          { ...structured, tempKey: 'right', title: '右侧要点',
+            sections: [{ heading: '示例解释', body: '给出可以复现操作效果的独立示例，说明各项步骤依赖的条件。' }] },
+        ],
+        suggestedEdges: [{ fromTempKey: 'left', toTempKey: 'right', relationType: 'applies', reason: '左侧流程应用右侧概念' }],
+      }),
+    })
+    const structuredPreview = await preview()
+    expect(structuredPreview.draft.isFaux).toBe(false)
+    const [left, right] = structuredPreview.draft.draftCards
     if (!left || !right) throw new Error('Expected two draft cards')
+    expect(left.bodyMarkdown).toContain('### 使用说明')
+    expect(left.bodyMarkdown).toContain('[右侧](wiki://right)')
+    expect(left.bodyMarkdown).toContain('无效引用')
+    expect(left.bodyMarkdown).not.toContain('wiki://crd_fake')
     const split = await readJson(await owner.request('POST', `${path}/split`, {
-      cards: [{ ...left, bodyMarkdown: `${left.bodyMarkdown}\n[右侧](wiki://${right.tempKey})` }, right],
-    }, fresh.revision), 200, ConfirmSplitCardResultSchema)
-    expect(split).toMatchObject({ deletedSourceCardId: card.id, clearedImpact: impact, createdEdgeCount: 1 })
+      cards: [left, right], edges: structuredPreview.draft.suggestedEdges,
+    }, structuredPreview.revision), 200, ConfirmSplitCardResultSchema)
+    expect(split).toMatchObject({ deletedSourceCardId: card.id, clearedImpact: impact, createdEdgeCount: 2 })
     expect(split.createdCards).toHaveLength(2)
     expect(split.createdCards.map(created => created.currentVersionNo)).toEqual([1, 1])
     expect(split.createdCards[0]?.bodyMarkdown).toContain(`wiki://${split.createdCards[1]?.id}`)
     expect(split.createdCards[0]?.sourceRefs).toEqual(card.sourceRefs)
+    for (const created of split.createdCards) {
+      const markdown = await storage.getText(userId, buildCardFilePath(userId, created.cardKind, created.title, created.id))
+      expect(parseCardMarkdown(markdown).bodyMarkdown).toEqual(created.bodyMarkdown)
+    }
+    const oldKey = buildCardFilePath(userId, card.cardKind, '拆卡更新', card.id)
+    await expect(storage.getText(userId, oldKey)).rejects.toMatchObject({ code: 'NOT_FOUND' })
+    await expect(storage.getText(userId, buildVersionHistoryFilePath(userId, card.id, 1))).rejects
+      .toMatchObject({ code: 'NOT_FOUND' })
     await expectError(await owner.request('GET', path), 404, 'NOT_FOUND')
     const remainingImpact = await withTenant(dbHandle, owner.tenant, async db => ({
       questionCount: await db.$count(cardQuestions, and(eq(cardQuestions.userId, userId), eq(cardQuestions.cardId, card.id))),
@@ -328,7 +410,39 @@ describe('Wiki P1 server', () => {
     await readJson(await owner.request('PATCH', `/cards/${incoming.id}`, {
       bodyMarkdown: `[入边](wiki://${source.id})`,
     }, undefined, vectorApp), 200, CardResponseSchema)
+    const { userId } = owner.tenant
+    await withTenant(dbHandle, owner.tenant, async (db) => {
+      await db.insert(wikiEdges).values([
+        { id: mintWikiEdgeId(), userId, fromCardId: incoming.id, toCardId: source.id, relationType: 'prerequisite', reason: '需前置' },
+        { id: mintWikiEdgeId(), userId, fromCardId: source.id, toCardId: outgoing.id, relationType: 'prerequisite', reason: '可进阶' },
+        { id: mintWikiEdgeId(), userId, fromCardId: source.id, toCardId: outgoing.id, relationType: 'applies', reason: '使用概念' },
+        { id: mintWikiEdgeId(), userId, fromCardId: incoming.id, toCardId: source.id, relationType: 'applies', reason: '由示例应用' },
+        { id: mintWikiEdgeId(), userId, fromCardId: outgoing.id, toCardId: source.id, relationType: 'contrast', reason: '案例对比' },
+      ])
+    })
     const current = await deps.wiki.getCard(owner.tenant, source.id)
+    const sourceKey = buildCardFilePath(userId, source.cardKind, source.title, source.id)
+    const originalMarkdown = await storage.getText(userId, sourceKey)
+    const updatedBody = current.bodyMarkdown.replace('完整的私有正文', '文件中的私有正文')
+    const updatedMarkdown = originalMarkdown.replace(current.bodyMarkdown, updatedBody)
+    const relations = {
+      prerequisites: [{ cardId: incoming.id }], followups: [{ cardId: outgoing.id }],
+      appliesTo: [{ cardId: outgoing.id }], appliedBy: [{ cardId: incoming.id }],
+      contrasts: [{ cardId: outgoing.id }],
+    }
+    try {
+      await storage.putAtKey(userId, sourceKey, Buffer.from(updatedMarkdown), 'text/markdown')
+      const { card } = await readJson(await owner.request('GET', `/cards/${source.id}`), 200, CardResponseSchema)
+      expect(card).toMatchObject({ bodyMarkdown: updatedBody, relations })
+      expect(new Set(card.relations.supplements.map(peer => peer.cardId))).toEqual(new Set([incoming.id, outgoing.id]))
+      const toolsForOwner = tools(owner.tenant, false, [], vectorDeps)
+      const read = ReadToolResultSchema.parse((await execute(toolsForOwner, 'kb_read_card', { cardId: source.id })).details)
+      expect(read.card).toEqual(card)
+    } finally {
+      await storage.putAtKey(userId, sourceKey, Buffer.from(originalMarkdown), 'text/markdown')
+    }
+    await expect(storage.getText(other.tenant.userId, sourceKey)).rejects.toMatchObject({ code: 'TENANT_ISOLATION_VIOLATION' })
+    await expectError(await other.request('GET', `/cards/${source.id}`), 404, 'NOT_FOUND')
 
     const searchPath = '/search?q=semantic-probe'
     await expect.poll(async () => {
@@ -350,7 +464,7 @@ describe('Wiki P1 server', () => {
     expect(leafIndex.cards).toHaveLength(6)
     const read = ReadToolResultSchema.parse((await execute(core, 'kb_read_card', { cardId: source.id })).details)
     expect(read.card).toEqual(current)
-    expect(read.edges).toHaveLength(2)
+    expect(read.edges).toHaveLength(7)
     expect(read.edges).toEqual(expect.arrayContaining([
       expect.objectContaining({ fromCardId: source.id, toCardId: outgoing.id }),
       expect.objectContaining({ fromCardId: incoming.id, toCardId: source.id }),

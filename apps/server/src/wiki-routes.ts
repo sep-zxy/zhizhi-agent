@@ -92,7 +92,7 @@ export function createWikiRoutes({ wiki, wikiSearch, wikiIndex, wikiLint }: Pick
   })
 
   routes.get('/cards', async (c) => {
-    const query = parseInput(ListWikiCardsQuerySchema, c.req.query())
+    const query = parseQuery(ListWikiCardsQuerySchema, c.req)
     const cards = await wiki.listCards(c.get('tenant'), query)
     return c.json({ cards })
   })
