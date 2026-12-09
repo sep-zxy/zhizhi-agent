@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useMemo, useState, type ReactElement } from 'react'
+import { Link, useSearchParams } from 'react-router'
 import Markdown from 'react-markdown'
 import remarkGfm from 'remark-gfm'
 import {
@@ -127,7 +128,7 @@ function MarkdownPreview({
   readonly api: ZhizhiApiClient
 }): ReactElement {
   return (
-    <div className="space-y-3 text-sm leading-7 text-[#1c2b25]">
+    <div className="space-y-3 text-sm leading-7 text-ink">
       <Markdown
         remarkPlugins={[remarkGfm]}
         urlTransform={(url) => {
@@ -141,23 +142,23 @@ function MarkdownPreview({
         }}
         components={{
           h1: ({ children }) => (
-            <h1 className="border-b border-[#d4dcd0] pb-2 text-lg font-extrabold text-[#14362a]">{children}</h1>
+            <h1 className="border-b border-line pb-2 text-lg font-semibold text-ink">{children}</h1>
           ),
           h2: ({ children }) => (
-            <h2 className="mt-4 text-base font-extrabold text-[#14362a]">{children}</h2>
+            <h2 className="mt-4 text-base font-semibold text-ink">{children}</h2>
           ),
           h3: ({ children }) => (
-            <h3 className="mt-3 text-sm font-bold text-[#1f5e47]">{children}</h3>
+            <h3 className="mt-3 text-sm font-medium text-brand">{children}</h3>
           ),
           h4: ({ children }) => (
-            <h4 className="mt-2.5 text-sm font-bold text-[#2b4c3f]">{children}</h4>
+            <h4 className="mt-2.5 text-sm font-medium text-ink">{children}</h4>
           ),
           p: ({ children }) => <p className="my-2">{children}</p>,
           ul: ({ children }) => <ul className="my-2 list-disc space-y-1 pl-5">{children}</ul>,
           ol: ({ children }) => <ol className="my-2 list-decimal space-y-1 pl-5">{children}</ol>,
           li: ({ children }) => <li className="leading-relaxed">{children}</li>,
           blockquote: ({ children }) => (
-            <blockquote className="my-2 border-l-4 border-[#1f5e47] bg-[#f4faf6] px-3 py-1.5 text-[#2d463c]">
+            <blockquote className="my-2 border-l-4 border-brand bg-leaf px-3 py-1.5 text-ink">
               {children}
             </blockquote>
           ),
@@ -165,13 +166,13 @@ function MarkdownPreview({
             const isBlock = Boolean(className)
             if (isBlock) {
               return (
-                <code className="block overflow-x-auto rounded-lg bg-[#16231e] p-3 font-mono text-xs text-[#e6f0ea]">
+                <code className="block overflow-x-auto rounded-lg bg-dark p-3 font-mono text-xs text-anti">
                   {children}
                 </code>
               )
             }
             return (
-              <code className="rounded bg-[#e8efe9] px-1.5 py-0.5 font-mono text-xs text-[#14362a]">
+              <code className="rounded bg-leaf px-1.5 py-0.5 font-mono text-xs text-ink">
                 {children}
               </code>
             )
@@ -181,7 +182,7 @@ function MarkdownPreview({
               href={href}
               target="_blank"
               rel="noreferrer"
-              className="font-semibold text-[#1f5e47] underline underline-offset-2 hover:text-[#14362a]"
+              className="font-semibold text-brand underline underline-offset-2 hover:text-ink"
             >
               {children}
             </a>
@@ -192,23 +193,23 @@ function MarkdownPreview({
             </div>
           ),
           th: ({ children }) => (
-            <th className="border border-[#c9d6c7] bg-[#edf4ef] px-2.5 py-1.5 text-left font-bold text-[#14362a]">
+            <th className="border border-line bg-leaf px-2.5 py-1.5 text-left font-medium text-ink">
               {children}
             </th>
           ),
-          td: ({ children }) => <td className="border border-[#d4dcd0] px-2.5 py-1.5">{children}</td>,
+          td: ({ children }) => <td className="border border-line px-2.5 py-1.5">{children}</td>,
           img: ({ src, alt }) => {
             if (!src) return null
             return (
-              <span className="my-3 block overflow-hidden rounded-lg border border-[#d4dcd0] bg-[#f7f9f6]">
+              <span className="my-3 block overflow-hidden rounded-lg border border-line bg-surface">
                 <img
                   src={src}
                   alt={alt ?? '关键帧截图'}
                   loading="lazy"
-                  className="max-h-96 w-full bg-[#101815] object-contain"
+                  className="max-h-96 w-full bg-dark object-contain"
                 />
                 {alt ? (
-                  <span className="block border-t border-[#e1e8de] px-3 py-1.5 text-xs text-[#495b53]">
+                  <span className="block border-t border-line px-3 py-1.5 text-xs text-muted">
                     {alt}
                   </span>
                 ) : null}
@@ -226,7 +227,8 @@ function MarkdownPreview({
 export function SourcesScenePage(): ReactElement {
   const api = useMemo(() => new ZhizhiApiClient(), [])
 
-  const [activeTab, setActiveTab] = useState<WorkbenchTab>('douyin_ingest')
+  const [params, setParams] = useSearchParams()
+  const showJobs = params.get('view') === 'jobs'
   const [session, setSession] = useState<AuthSession | null>(() => loadStoredSession())
   const [email, setEmail] = useState('dev@zhizhi.local')
   const [displayName, setDisplayName] = useState('本地测试账号')
@@ -336,6 +338,8 @@ export function SourcesScenePage(): ReactElement {
     setSources([])
     setSelectedSourceId(null)
     setTrackingJobId(null)
+    setStatusNotice(null)
+    setErrorNotice(null)
   }
 
   async function handleIngestSubmit(runNow: boolean): Promise<void> {
@@ -378,417 +382,135 @@ export function SourcesScenePage(): ReactElement {
   }
 
   const selectedSource = sources.find(s => s.id === selectedSourceId) ?? sources[0] ?? null
-  const activeSlotMeta = WORKBENCH_SLOTS.find(s => s.id === activeTab) ?? WORKBENCH_SLOTS[0]
   const selectedSourceJob = selectedSource
     ? jobs.find(j => j.result?.sourceId === selectedSource.id) ?? null
     : null
 
   return (
-    <div className="space-y-4">
-      {/* 顶部测试台栏 + 租户认证 */}
-      <section className="rounded-xl border border-[#d4dcd0] bg-[#fffdf9] p-4">
-        <div className="flex flex-wrap items-center justify-between gap-3">
-          <div>
-            <div className="flex flex-wrap items-center gap-2">
-              <span className="rounded-full bg-[#1f5e47] px-2.5 py-0.5 text-xs font-bold text-white">
-                功能测试工作台 · Test Workbench
-              </span>
-              <span className="rounded-full bg-[#e4f0ea] px-2.5 py-0.5 text-xs font-bold text-[#14362a]">
-                PGlite + LocalFs 本地持久化
-              </span>
-            </div>
-            <h1 className="mt-1.5 text-xl font-extrabold text-[#14362a]">知枝能力联调测试面板</h1>
-            <p className="text-xs text-[#6c7c74]">
-              直接跑通来源采集、ASR 字幕、L1/L2 截帧落盘与 Markdown 图文渲染；其余模块已预留功能槽位方便逐个挂载联调。
-            </p>
-          </div>
+    <div className="source-page stack">
+      <div className="row-between source-toolbar">
+        <nav className="tabs" aria-label="知识来源分类">
+          <Link to="/sources" className="tab" aria-current={!showJobs ? 'page' : undefined}>全部来源</Link>
+          <Link to="/sources?view=jobs" className="tab" aria-current={showJobs ? 'page' : undefined}>后台任务</Link>
+        </nav>
+        {session && <div className="wrap small"><span>{session.user.displayName}</span>
+          <button className="btn compact" onClick={() => void refreshAll(session.accessToken)}>刷新数据</button>
+          <button className="btn compact" onClick={handleLogout}>切换账号</button>
+        </div>}
+      </div>
 
-          {session ? (
-            <div className="flex flex-wrap items-center gap-2">
-              <span className="rounded-lg border border-[#b8d4c4] bg-[#e4f0ea] px-3 py-1.5 text-xs font-bold text-[#14362a]">
-                租户：{session.user.displayName} · <code className="font-mono">{session.user.userId}</code>
-              </span>
-              <button
-                type="button"
-                onClick={() => void refreshAll(session.accessToken)}
-                className="rounded-lg border border-[#b4c2b2] bg-white px-3 py-1.5 text-xs font-bold text-[#1f5e47] hover:bg-[#e4f0ea]"
-              >
-                刷新数据
-              </button>
-              <button
-                type="button"
-                onClick={handleLogout}
-                className="rounded-lg border border-[#e6c6b1] bg-[#f9ece2] px-3 py-1.5 text-xs font-bold text-[#9c4f21]"
-              >
-                切换账号
-              </button>
-            </div>
-          ) : null}
+      {!session && <form className="glass stack" onSubmit={(event) => {
+        event.preventDefault()
+        void handleQuickDevAuth()
+      }}>
+        <div><h2>登录知枝</h2><p className="small muted">登录后可导入资料，查看自己的来源和解析任务。</p></div>
+        <div className="login-fields">
+          <label>邮箱<input type="email" className="input" autoComplete="username" required value={email} onChange={e => setEmail(e.target.value)}/></label>
+          <label>昵称<input className="input" autoComplete="nickname" value={displayName} onChange={e => setDisplayName(e.target.value)}/></label>
+          <label>密码<input className="input" type="password" autoComplete="current-password" required minLength={8}
+            value={password} onChange={e => setPassword(e.target.value)}/></label>
+          <button className="btn dark" disabled={authBusy}>{authBusy ? '认证中…' : '一键登录 / 注册'}</button>
         </div>
+        {authError && <p className="error-text" role="alert">{authError}</p>}
+      </form>}
 
-        {/* 功能槽位导航（当前抖音采集已就绪，其余核心能力预留槽位） */}
-        <div className="mt-4 grid grid-cols-1 gap-2 sm:grid-cols-2 xl:grid-cols-5">
-          {WORKBENCH_SLOTS.map((slot) => {
-            const isActive = activeTab === slot.id
-            return (
-              <button
-                key={slot.id}
-                type="button"
-                onClick={() => setActiveTab(slot.id)}
-                className={`rounded-lg border p-2.5 text-left transition ${
-                  isActive
-                    ? 'border-[#1f5e47] bg-[#e4f0ea] shadow-xs'
-                    : slot.ready
-                      ? 'border-[#c8d8cc] bg-white hover:bg-[#f4faf6]'
-                      : 'border-dashed border-[#cfd8cc] bg-[#fafaf6] hover:bg-[#f1f4ef]'
-                }`}
-              >
-                <div className="flex items-center justify-between gap-1.5">
-                  <span className="truncate text-xs font-extrabold text-[#14362a]">{slot.label}</span>
-                  <span
-                    className={`shrink-0 rounded-full px-1.5 py-0.5 text-[10px] font-bold ${
-                      slot.ready
-                        ? 'bg-[#1f5e47] text-white'
-                        : 'bg-[#ebe8df] text-[#6c6b60]'
-                    }`}
-                  >
-                    {slot.badge}
-                  </span>
-                </div>
-                <div className="mt-1 line-clamp-2 text-[11px] leading-snug text-[#5b6c64]">
-                  {slot.description}
-                </div>
-              </button>
-            )
-          })}
-        </div>
-
-        {!session ? (
-          <div className="mt-4 rounded-lg border border-dashed border-[#b4c2b2] bg-[#f5f4ee] p-4">
-            <div className="mb-2 text-sm font-bold text-[#14362a]">
-              先登录或一键创建本地持久化账号（刷新页面或重启服务后记录与图片都会保留）
+      {showJobs ? <section className="glass stack">
+        <div className="row-between"><h2>后台任务</h2><span className="caption muted">{session && hasActiveJobs ? '正在处理' : '来源解析'}</span></div>
+        {session ? <>
+          {jobs.length === 0 ? (
+            <div className="rounded-lg border border-dashed border-line p-3 text-xs text-muted">
+              暂无任务，提交链接后这里实时显示解析 → ASR → 截帧 → LLM 子循环进度。
             </div>
-            <div className="grid grid-cols-1 gap-2 md:grid-cols-4">
-              <input
-                value={email}
-                onChange={e => setEmail(e.target.value)}
-                placeholder="邮箱"
-                className="rounded-lg border border-[#b4c2b2] bg-white px-3 py-2 text-sm outline-none focus:border-[#1f5e47]"
-              />
-              <input
-                value={displayName}
-                onChange={e => setDisplayName(e.target.value)}
-                placeholder="昵称（首次注册用）"
-                className="rounded-lg border border-[#b4c2b2] bg-white px-3 py-2 text-sm outline-none focus:border-[#1f5e47]"
-              />
-              <input
-                type="password"
-                value={password}
-                onChange={e => setPassword(e.target.value)}
-                placeholder="密码（至少 8 位）"
-                className="rounded-lg border border-[#b4c2b2] bg-white px-3 py-2 text-sm outline-none focus:border-[#1f5e47]"
-              />
-              <button
-                type="button"
-                disabled={authBusy}
-                onClick={() => void handleQuickDevAuth()}
-                className="rounded-lg bg-[#1f5e47] px-4 py-2 text-sm font-bold text-white hover:bg-[#14362a] disabled:opacity-60"
-              >
-                {authBusy ? '认证中...' : '一键登录 / 注册'}
-              </button>
-            </div>
-            {authError ? (
-              <div className="mt-2 text-xs font-semibold text-[#9f2d2d]">{authError}</div>
-            ) : null}
-          </div>
-        ) : null}
-      </section>
-
-      {/* 非来源采集槽位的占位面板 */}
-      {activeTab !== 'douyin_ingest' && activeSlotMeta ? (
-        <section className="rounded-xl border border-dashed border-[#b8c6b8] bg-[#fffdf9] p-6">
-          <div className="inline-block rounded-full bg-[#ebe8df] px-2.5 py-0.5 text-xs font-bold text-[#5e5c52]">
-            预留功能测试槽位 · {activeSlotMeta.id}
-          </div>
-          <h2 className="mt-2 text-lg font-extrabold text-[#14362a]">{activeSlotMeta.label}</h2>
-          <p className="mt-1 text-sm text-[#495b53]">{activeSlotMeta.description}</p>
-          <div className="mt-4 rounded-lg bg-[#f4f6f2] p-3 font-mono text-xs text-[#31473e]">
-            预留契约挂载点：{activeSlotMeta.plannedContract}
-          </div>
-          <button
-            type="button"
-            onClick={() => setActiveTab('douyin_ingest')}
-            className="mt-4 rounded-lg bg-[#1f5e47] px-3.5 py-1.5 text-xs font-bold text-white hover:bg-[#14362a]"
-          >
-            返回来源采集测试台
-          </button>
-        </section>
-      ) : null}
-
-      {/* 已就绪：来源采集测试台（左输入/队列/历史，右直接看 Markdown 图文渲染输出） */}
-      {session && activeTab === 'douyin_ingest' ? (
-        <div className="grid grid-cols-1 gap-4 xl:grid-cols-[420px_minmax(0,1fr)]">
-          {/* 左列：插件状态 + 输入表单 + 任务队列 + 已落盘历史列表 */}
-          <div className="space-y-4">
-            {/* 插件插槽状态 */}
-            <section className="rounded-xl border border-[#d4dcd0] bg-[#fffdf9] p-3.5">
-              <div className="mb-2 flex items-center justify-between">
-                <h2 className="text-xs font-extrabold uppercase tracking-wide text-[#14362a]">
-                  已挂载来源插件（{plugins.length}）
-                </h2>
-                <span className="text-[11px] text-[#6c7c74]">ADR-02 可拆卸</span>
-              </div>
-              <div className="space-y-2">
-                {plugins.map(p => (
-                  <div
-                    key={p.pluginId}
-                    className={`rounded-lg border p-2.5 ${
-                      p.ok ? 'border-[#b8d4c4] bg-[#f4faf6]' : 'border-[#e4bd7d] bg-[#fff9ee]'
-                    }`}
-                  >
-                    <div className="flex items-center justify-between gap-2">
-                      <span className="text-xs font-bold text-[#14362a]">
-                        {p.displayName} <code className="ml-1 font-mono text-[11px] text-[#495b53]">({p.mode})</code>
-                      </span>
-                      <span
-                        className={`rounded-full px-2 py-0.5 text-[10px] font-bold text-white ${
-                          p.ok ? 'bg-[#1f5e47]' : 'bg-[#9c4f21]'
-                        }`}
-                      >
-                        {p.ok ? '在线就绪' : '降级'}
-                      </span>
-                    </div>
-                    {p.detail ? <div className="mt-1 text-[11px] text-[#495b53]">{p.detail}</div> : null}
-                  </div>
-                ))}
-              </div>
-            </section>
-
-            {/* 采集输入表单 */}
-            <section className="rounded-xl border border-[#d4dcd0] bg-[#fffdf9] p-3.5">
-              <div className="flex items-center justify-between gap-2">
-                <h2 className="text-sm font-extrabold text-[#14362a]">1. 粘贴分享口令 / 链接</h2>
+          ) : (
+            <div className="max-h-52 space-y-2 overflow-y-auto pr-1">
+              {jobs.map(job => (
                 <button
+                  key={job.id}
                   type="button"
-                  onClick={() => setShareInput(SAMPLE_DOUYIN_INPUT)}
-                  className="rounded border border-[#b8d4c4] bg-[#f4faf6] px-2 py-0.5 text-[11px] font-bold text-[#1f5e47] hover:bg-[#e4f0ea]"
+                  onClick={() => {
+                    if (job.result?.sourceId) {
+                      setSelectedSourceId(job.result.sourceId)
+                      setParams({})
+                    }
+                  }}
+                  className="block w-full rounded-lg border border-line bg-surface p-2 text-left hover:border-brand"
                 >
-                  填入示例口令
-                </button>
-              </div>
-
-              <textarea
-                rows={4}
-                value={shareInput}
-                onChange={e => setShareInput(e.target.value)}
-                placeholder="粘贴抖音 App 分享口令、短链（v.douyin.com）或视频/图文链接..."
-                className="mt-2.5 w-full rounded-lg border border-[#b4c2b2] bg-white p-2.5 text-sm outline-none focus:border-[#1f5e47]"
-              />
-
-              <div className="mt-2 grid grid-cols-1 gap-2 sm:grid-cols-[minmax(0,1fr)_110px]">
-                <input
-                  value={titleHint}
-                  onChange={e => setTitleHint(e.target.value)}
-                  placeholder="可选：自定义标题（留空自动提取）"
-                  className="rounded-lg border border-[#b4c2b2] bg-white px-2.5 py-1.5 text-xs outline-none focus:border-[#1f5e47]"
-                />
-                <label className="flex items-center justify-between rounded-lg border border-[#b4c2b2] bg-white px-2.5 py-1.5 text-xs text-[#495b53]">
-                  <span>截帧数</span>
-                  <input
-                    type="number"
-                    min={1}
-                    max={8}
-                    value={maxKeyframes}
-                    onChange={e => setMaxKeyframes(Math.max(1, Math.min(8, Number(e.target.value) || 4)))}
-                    className="w-10 text-right font-mono font-bold text-[#14362a] outline-none"
-                  />
-                </label>
-              </div>
-
-              <div className="mt-2.5 flex flex-wrap gap-1.5">
-                {DISPOSITION_OPTIONS.map(opt => (
-                  <button
-                    key={opt.value}
-                    type="button"
-                    title={opt.hint}
-                    onClick={() => setDisposition(opt.value)}
-                    className={`rounded-full border px-2.5 py-1 text-xs font-bold ${
-                      disposition === opt.value
-                        ? 'border-[#1f5e47] bg-[#1f5e47] text-white'
-                        : 'border-[#b4c2b2] bg-white text-[#495b53]'
-                    }`}
-                  >
-                    {opt.label}
-                  </button>
-                ))}
-              </div>
-
-              <div className="mt-3 flex flex-wrap gap-2">
-                <button
-                  type="button"
-                  disabled={submitting}
-                  onClick={() => void handleIngestSubmit(false)}
-                  className="flex-1 rounded-lg bg-[#1f5e47] px-3.5 py-2 text-xs font-bold text-white hover:bg-[#14362a] disabled:opacity-60"
-                >
-                  {submitting ? '提交中...' : '异步入队解析（自动出结果）'}
-                </button>
-                <button
-                  type="button"
-                  disabled={submitting}
-                  onClick={() => void handleIngestSubmit(true)}
-                  className="rounded-lg border border-[#b4c2b2] bg-white px-3 py-2 text-xs font-bold text-[#1f5e47] hover:bg-[#e4f0ea] disabled:opacity-60"
-                >
-                  同步直跑
-                </button>
-              </div>
-
-              {statusNotice ? (
-                <div className="mt-2.5 rounded-lg border border-[#b8d4c4] bg-[#e4f0ea] px-2.5 py-2 text-xs font-semibold text-[#14362a]">
-                  {statusNotice}
-                </div>
-              ) : null}
-              {errorNotice ? (
-                <div className="mt-2.5 rounded-lg border border-[#e6b8b8] bg-[#fbeaea] px-2.5 py-2 text-xs font-semibold text-[#9f2d2d]">
-                  {errorNotice}
-                </div>
-              ) : null}
-            </section>
-
-            {/* 实时任务队列 */}
-            <section className="rounded-xl border border-[#d4dcd0] bg-[#fffdf9] p-3.5">
-              <div className="mb-2 flex items-center justify-between">
-                <h2 className="text-xs font-extrabold text-[#14362a]">2. 异步任务进度（DbJobQueue）</h2>
-                <span className="text-[11px] text-[#6c7c74]">
-                  {hasActiveJobs ? 'Worker 处理中...' : `${jobs.length} 条`}
-                </span>
-              </div>
-              {jobs.length === 0 ? (
-                <div className="rounded-lg border border-dashed border-[#d4dcd0] p-3 text-xs text-[#6c7c74]">
-                  暂无任务，提交链接后这里实时显示解析 → ASR → 截帧 → LLM 子循环进度。
-                </div>
-              ) : (
-                <div className="max-h-52 space-y-2 overflow-y-auto pr-1">
-                  {jobs.slice(0, 8).map(job => (
-                    <button
-                      key={job.id}
-                      type="button"
-                      onClick={() => {
-                        if (job.result?.sourceId) {
-                          setSelectedSourceId(job.result.sourceId)
-                        }
-                      }}
-                      className="block w-full rounded-lg border border-[#d4dcd0] bg-[#fafaf6] p-2 text-left hover:border-[#1f5e47]"
+                  <div className="flex items-center justify-between gap-2 text-[11px]">
+                    <span className="font-mono font-medium text-ink">{job.id}</span>
+                    <span
+                      className={`rounded-full px-2 py-0.5 font-medium ${
+                        job.status === 'succeeded'
+                          ? 'bg-leaf text-ink'
+                          : job.status === 'failed'
+                            ? 'bg-blush text-alert'
+                            : 'bg-amber text-warn'
+                      }`}
                     >
-                      <div className="flex items-center justify-between gap-2 text-[11px]">
-                        <span className="font-mono font-bold text-[#172922]">{job.id}</span>
-                        <span
-                          className={`rounded-full px-2 py-0.5 font-bold ${
-                            job.status === 'succeeded'
-                              ? 'bg-[#e4f0ea] text-[#14362a]'
-                              : job.status === 'failed'
-                                ? 'bg-[#fbeaea] text-[#9f2d2d]'
-                                : 'bg-[#fff5e3] text-[#7e4400]'
-                          }`}
-                        >
-                          {job.status} · {job.progress}%
-                        </span>
-                      </div>
-                      <div className="mt-1.5 h-1.5 overflow-hidden rounded-full bg-[#e6ece2]">
-                        <div
-                          className="h-full bg-[#1f5e47] transition-all"
-                          style={{ width: `${Math.max(0, Math.min(100, job.progress))}%` }}
-                        />
-                      </div>
-                      {job.errorText ? (
-                        <div className="mt-1 text-[11px] text-[#9f2d2d]">{job.errorText}</div>
-                      ) : null}
-                      {job.result?.warnings && job.result.warnings.length > 0 ? (
-                        <div className="mt-1 text-[11px] text-[#7e4400]">
-                          降级：{job.result.warnings.join('；')}
-                        </div>
-                      ) : null}
-                    </button>
-                  ))}
-                </div>
-              )}
-            </section>
-
-            {/* 已持久化历史来源列表 */}
-            <section className="rounded-xl border border-[#d4dcd0] bg-[#fffdf9] p-3.5">
-              <div className="mb-2 flex items-center justify-between">
-                <h2 className="text-xs font-extrabold text-[#14362a]">
-                  3. 已持久化来源（raw_sources · {sources.length}）
-                </h2>
-                <span className="text-[11px] text-[#6c7c74]">点击查看渲染结果</span>
-              </div>
-              {sources.length === 0 ? (
-                <div className="rounded-lg border border-dashed border-[#d4dcd0] p-3 text-xs text-[#6c7c74]">
-                  暂无持久化记录。提交一条抖音口令后将自动落盘并在此常驻保留。
-                </div>
-              ) : (
-                <div className="max-h-72 space-y-2 overflow-y-auto pr-1">
-                  {sources.map((src) => {
-                    const isSelected = selectedSource?.id === src.id
-                    return (
-                      <button
-                        key={src.id}
-                        type="button"
-                        onClick={() => setSelectedSourceId(src.id)}
-                        className={`w-full rounded-lg border p-2.5 text-left transition ${
-                          isSelected
-                            ? 'border-[#1f5e47] bg-[#e4f0ea]'
-                            : 'border-[#d4dcd0] bg-[#fafaf6] hover:bg-[#f0f3ee]'
-                        }`}
-                      >
-                        <div className="line-clamp-2 text-xs font-bold text-[#14362a]">{src.title}</div>
-                        <div className="mt-1 flex flex-wrap items-center justify-between gap-1 text-[11px] text-[#5b6c64]">
-                          <span>
-                            {src.pluginId} · {src.frontmatterJson.assets.length} 张图
-                          </span>
-                          <span className="rounded bg-white/80 px-1.5 py-0.5 font-mono text-[10px]">
-                            {src.disposition}
-                          </span>
-                        </div>
-                      </button>
-                    )
-                  })}
-                </div>
-              )}
-            </section>
-          </div>
-
-          {/* 右列：直接查看输出（Markdown 渲染 + 内嵌图片直出 + 截图相册 + 原文/元信息切换） */}
-          <section className="flex min-h-[680px] flex-col rounded-xl border border-[#d4dcd0] bg-[#fffdf9] p-4">
-            {selectedSource ? (
+                      {job.status} · {job.progress}%
+                    </span>
+                  </div>
+                  <div className="mt-1.5 h-1.5 overflow-hidden rounded-full bg-surface">
+                    <div
+                      className="h-full bg-brand transition-all"
+                      style={{ width: `${Math.max(0, Math.min(100, job.progress))}%` }}
+                    />
+                  </div>
+                  {job.errorText ? (
+                    <div className="mt-1 text-[11px] text-alert">{job.errorText}</div>
+                  ) : null}
+                  {job.result?.warnings && job.result.warnings.length > 0 ? (
+                    <div className="mt-1 text-[11px] text-warn">
+                      降级：{job.result.warnings.join('；')}
+                    </div>
+                  ) : null}
+                </button>
+              ))}
+            </div>
+          )}
+        </> : <p className="empty">登录后查看任务进度。</p>}
+      </section> : <>
+        <div className="workspace-grid">
+          <section className="glass stack">
+            <div className="row-between"><h2>知识来源</h2><span className="caption muted">{session ? `${sources.length} 份资料` : '尚未登录'}</span></div>
+            {session && sources.length ? <div className="stack directory">{sources.map(src => (
+              <button key={src.id} className={`list-button ${src.id === selectedSource?.id ? 'selected' : ''}`}
+                aria-pressed={src.id === selectedSource?.id} onClick={() => setSelectedSourceId(src.id)}>
+                <span className="tag">{src.pluginId}</span><h3>{src.title}</h3>
+                <span className="caption muted">{src.frontmatterJson.assets.length} 张图 · {src.disposition}</span>
+              </button>
+            ))}</div> : <p className="empty small">{session ? '暂无来源，导入第一份资料后会显示在这里。' : '登录后可查看已导入的资料。'}</p>}
+          </section>
+          <section className="glass source-paper stack">
+            {session && selectedSource ? (
               <>
-                <div className="flex flex-wrap items-start justify-between gap-3 border-b border-dashed border-[#d4dcd0] pb-3">
+                <div className="flex flex-wrap items-start justify-between gap-3 border-b border-dashed border-line pb-3">
                   <div className="min-w-0 flex-1">
                     <div className="flex flex-wrap items-center gap-1.5">
-                      <span className="rounded-full bg-[#e4f0ea] px-2 py-0.5 font-mono text-[11px] font-bold text-[#14362a]">
+                      <span className="rounded-full bg-leaf px-2 py-0.5 font-mono text-[11px] font-medium text-ink">
                         {selectedSource.pluginId}
                       </span>
-                      <span className="rounded-full bg-[#fff0d6] px-2 py-0.5 text-[11px] font-bold text-[#8c4b00]">
+                      <span className="rounded-full bg-amber px-2 py-0.5 text-[11px] font-medium text-warn">
                         {selectedSource.disposition === 'wiki_card' ? '知识卡草稿（未写正式库）' : selectedSource.disposition}
                       </span>
                       {selectedSource.frontmatterJson.parseTrace?.subLoopModel ? (
-                        <span className="rounded-full bg-[#eef2f6] px-2 py-0.5 font-mono text-[11px] text-[#334e68]">
+                        <span className="rounded-full bg-mist px-2 py-0.5 font-mono text-[11px] text-info">
                           LLM: {selectedSource.frontmatterJson.parseTrace.subLoopModel} ·{' '}
                           {selectedSource.frontmatterJson.parseTrace.tokensUsed} tokens
                         </span>
                       ) : null}
-                      <span className="rounded-full bg-[#f0f3ee] px-2 py-0.5 font-mono text-[11px] text-[#495b53]">
+                      <span className="rounded-full bg-surface px-2 py-0.5 font-mono text-[11px] text-muted">
                         {selectedSource.frontmatterJson.assets.length} 张已落盘图片
                       </span>
                     </div>
-                    <h2 className="mt-1.5 text-lg font-extrabold text-[#14362a]">{selectedSource.title}</h2>
-                    <div className="mt-1 flex flex-wrap items-center gap-x-3 gap-y-1 text-xs text-[#6c7c74]">
+                    <h2 className="mt-1.5 text-lg font-semibold text-ink">{selectedSource.title}</h2>
+                    <div className="mt-1 flex flex-wrap items-center gap-x-3 gap-y-1 text-xs text-muted">
                       <span>{selectedSource.frontmatterJson.originRef.label}</span>
                       {selectedSource.frontmatterJson.originRef.url ? (
                         <a
                           href={selectedSource.frontmatterJson.originRef.url}
                           target="_blank"
                           rel="noreferrer"
-                          className="font-semibold text-[#1f5e47] underline underline-offset-2"
+                          className="font-semibold text-brand underline underline-offset-2"
                         >
                           查看原视频
                         </a>
@@ -798,7 +520,7 @@ export function SourcesScenePage(): ReactElement {
                   </div>
 
                   {/* 视图切换：Markdown 渲染 / 原始 MD / 元数据 JSON */}
-                  <div className="flex shrink-0 rounded-lg border border-[#c8d8cc] bg-[#f4f7f4] p-0.5 text-xs font-bold">
+                  <div className="flex flex-wrap rounded-full border border-line bg-surface p-1 text-xs font-medium">
                     {(
                       [
                         { id: 'rendered', label: 'MD 渲染视图' },
@@ -810,10 +532,10 @@ export function SourcesScenePage(): ReactElement {
                         key={tab.id}
                         type="button"
                         onClick={() => setPreviewMode(tab.id)}
-                        className={`rounded-md px-2.5 py-1 transition ${
+                        className={`rounded-full px-2.5 py-1 transition ${
                           previewMode === tab.id
-                            ? 'bg-[#1f5e47] text-white'
-                            : 'text-[#495b53] hover:text-[#14362a]'
+                            ? 'bg-brand text-white'
+                            : 'text-muted hover:text-ink'
                         }`}
                       >
                         {tab.label}
@@ -824,17 +546,17 @@ export function SourcesScenePage(): ReactElement {
 
                 {/* 若本次任务存在降级告警，顶部直接提示 */}
                 {selectedSourceJob?.result?.warnings && selectedSourceJob.result.warnings.length > 0 ? (
-                  <div className="mt-3 rounded-lg border border-[#e4bd7d] bg-[#fff9ee] px-3 py-2 text-xs text-[#7e4400]">
+                  <div className="mt-3 rounded-lg border border-warn bg-amber px-3 py-2 text-xs text-warn">
                     降级提示：{selectedSourceJob.result.warnings.join('；')}
                   </div>
                 ) : null}
 
                 {/* 已落盘关键帧/图片画廊（直接可见，不依赖正文是否引用） */}
                 {selectedSource.frontmatterJson.assets.length > 0 ? (
-                  <div className="mt-3 rounded-lg border border-[#dde6db] bg-[#f8faf7] p-3">
-                    <div className="mb-2 flex items-center justify-between text-xs font-bold text-[#14362a]">
+                  <div className="mt-3 rounded-lg border border-line bg-surface p-3">
+                    <div className="mb-2 flex items-center justify-between text-xs font-medium text-ink">
                       <span>已落盘截图 / 图片资产（LocalFs 租户隔离目录直出）</span>
-                      <span className="font-mono text-[11px] font-normal text-[#6c7c74]">
+                      <span className="font-mono text-[11px] font-normal text-muted">
                         点击可新标签打开原图
                       </span>
                     </div>
@@ -847,9 +569,9 @@ export function SourcesScenePage(): ReactElement {
                             href={imgUrl}
                             target="_blank"
                             rel="noreferrer"
-                            className="group overflow-hidden rounded-lg border border-[#d4dcd0] bg-white transition hover:border-[#1f5e47]"
+                            className="group overflow-hidden rounded-lg border border-line bg-white transition hover:border-brand"
                           >
-                            <div className="aspect-video w-full overflow-hidden bg-[#101815]">
+                            <div className="aspect-video w-full overflow-hidden bg-dark">
                               <img
                                 src={imgUrl}
                                 alt={asset.caption ?? asset.id}
@@ -858,11 +580,11 @@ export function SourcesScenePage(): ReactElement {
                               />
                             </div>
                             <div className="p-1.5">
-                              <div className="line-clamp-2 text-[11px] font-semibold text-[#172922]">
+                              <div className="line-clamp-2 text-[11px] font-semibold text-ink">
                                 {asset.caption ?? asset.id}
                               </div>
                               {asset.timestampSec !== undefined ? (
-                                <div className="mt-0.5 font-mono text-[10px] text-[#6c7c74]">
+                                <div className="mt-0.5 font-mono text-[10px] text-muted">
                                   @{formatTimestamp(asset.timestampSec)} ({asset.timestampSec.toFixed(1)}s)
                                 </div>
                               ) : null}
@@ -885,13 +607,13 @@ export function SourcesScenePage(): ReactElement {
                   ) : null}
 
                   {previewMode === 'raw' ? (
-                    <pre className="overflow-x-auto rounded-lg bg-[#16231e] p-4 font-mono text-xs leading-relaxed text-[#e6f0ea]">
+                    <pre className="overflow-x-auto rounded-lg bg-dark p-4 font-mono text-xs leading-relaxed text-anti">
                       {selectedSource.standardMarkdown}
                     </pre>
                   ) : null}
 
                   {previewMode === 'json' ? (
-                    <pre className="overflow-x-auto rounded-lg bg-[#16231e] p-4 font-mono text-xs leading-relaxed text-[#d7efe0]">
+                    <pre className="overflow-x-auto rounded-lg bg-dark p-4 font-mono text-xs leading-relaxed text-anti">
                       {JSON.stringify(
                         {
                           sourceId: selectedSource.id,
@@ -910,17 +632,55 @@ export function SourcesScenePage(): ReactElement {
                   ) : null}
                 </div>
               </>
-            ) : (
-              <div className="flex flex-1 flex-col items-center justify-center rounded-lg border border-dashed border-[#cfd8cc] bg-[#fafaf6] p-8 text-center">
-                <div className="text-sm font-bold text-[#14362a]">右侧实时展示解析结果（Markdown 图文直出）</div>
-                <p className="mt-1.5 max-w-md text-xs leading-relaxed text-[#6c7c74]">
-                  在左侧粘贴任意抖音分享口令或点击「填入示例口令」并提交，后台完成免 Cookie 解析、Groq Whisper 语音转写、L1 字幕定位截图与 DeepSeek 结构化整理后，会直接在这里渲染完整图文文档。
-                </p>
-              </div>
-            )}
+            ) : <div className="empty grow"><span className="eyebrow">SOURCE / 资料正文</span><h2>选择一份资料查看内容</h2></div>}
           </section>
         </div>
-      ) : null}
+
+        <section className="glass stack">
+          <div className="import-row">
+            <span className="import-icon" aria-hidden="true">
+              <svg viewBox="0 0 24 24"><path d="M12 15V4m0 0L8 8m4-4 4 4M5 15v3a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2v-3"/></svg>
+            </span>
+            <div className="composer">
+              <textarea rows={1} aria-label="抖音分享口令或链接" placeholder="粘贴抖音分享口令或视频链接…"
+                value={shareInput} onChange={e => setShareInput(e.target.value)} />
+              <button className="btn compact" onClick={() => setShareInput(SAMPLE_DOUYIN_INPUT)}>填入示例</button>
+              <button className="btn dark" disabled={!session || submitting} onClick={() => void handleIngestSubmit(false)}>
+                {submitting ? '提交中…' : '导入资料'}
+              </button>
+            </div>
+          </div>
+          <details className="source-options"><summary>导入选项</summary>
+            <div className="stack">
+              <div className="login-fields">
+                <label>自定义标题<input className="input" placeholder="留空自动提取" value={titleHint} onChange={e => setTitleHint(e.target.value)}/></label>
+                <label>截帧数<input className="input" type="number" min={1} max={8} value={maxKeyframes}
+                  onChange={e => setMaxKeyframes(Math.max(1, Math.min(8, Number(e.target.value) || 4)))}/></label>
+              </div>
+              <div className="wrap">{DISPOSITION_OPTIONS.map(opt => (
+                <button className="filter" key={opt.value} title={opt.hint}
+                  aria-pressed={disposition === opt.value} onClick={() => setDisposition(opt.value)}>{opt.label}</button>
+              ))}</div>
+              <button className="btn self-start" disabled={!session || submitting} onClick={() => void handleIngestSubmit(true)}>
+                同步解析
+              </button>
+            </div>
+          </details>
+        </section>
+      </>}
+      {session && statusNotice && <p className="notice" role="status">{statusNotice}{!showJobs &&
+        <Link className="text-btn ml-2" to="/sources?view=jobs">查看进度 →</Link>}</p>}
+      {session && errorNotice && <p className="notice error-text" role="alert">{errorNotice}</p>}
+      <details className="glass source-options">
+        <summary>插件状态与联调信息</summary>
+        <div className="stack">
+          {session && plugins.map(plugin => <div className="unit" key={plugin.pluginId}><h3>{plugin.displayName} · {plugin.ok ? '在线' : '降级'}</h3>
+            <span className="caption muted">{plugin.mode} · {plugin.pluginId}</span>{plugin.detail && <p className="small">{plugin.detail}</p>}
+          </div>)}
+          {WORKBENCH_SLOTS.map(slot => <details className="unit" key={slot.id}><summary>{slot.label} · {slot.badge}</summary>
+            <p className="small">{slot.description}</p><code className="caption">{slot.plannedContract}</code></details>)}
+        </div>
+      </details>
     </div>
   )
 }
