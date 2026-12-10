@@ -1,17 +1,15 @@
-import { useCallback, useEffect, useMemo, useState, type ReactElement } from 'react'
+import { useCallback, useEffect, useRef, useState, type ReactElement } from 'react'
 import { Link, useSearchParams } from 'react-router'
 import { MarkdownPreview } from './MarkdownPreview.tsx'
 import { SourceCardStack } from './SourceCardStack.tsx'
+import { useSourceAccount } from './SourceAccount.tsx'
 import {
-  ZhizhiApiClient,
   ZhizhiApiError,
-  type AuthSession,
   type ClientJobItem,
   type ClientSourceItem,
 } from '@zhizhi/client-core'
 import type { SourceDisposition } from '@zhizhi/contracts'
 
-const SESSION_STORAGE_KEY = 'zhizhi_web_auth_session_v1'
 const SAMPLE_DOUYIN_INPUT =
   '5.89 复制打开抖音，看看【RabbittuX的作品】数万人催更的Purrge win版本来啦 # AI... https://v.douyin.com/enP6_nqH4bQ/ m@Q.kP 06/16 :0pm mDU:/'
 
@@ -25,38 +23,6 @@ const DISPOSITION_OPTIONS: ReadonlyArray<{
   { value: 'todo_queue', label: '加入待学清单', hint: '归档并写入待学队列' },
 ]
 
-function loadStoredSession(): AuthSession | null {
-  try {
-    const raw = window.localStorage.getItem(SESSION_STORAGE_KEY)
-    if (!raw) return null
-    const parsed: unknown = JSON.parse(raw)
-    if (
-      parsed !== null
-      && typeof parsed === 'object'
-      && 'accessToken' in parsed
-      && 'user' in parsed
-    ) {
-      return parsed as AuthSession
-    }
-    return null
-  } catch (_err) {
-    // Corrupted localStorage entry is safely ignored.
-    return null
-  }
-}
-
-function saveStoredSession(session: AuthSession | null): void {
-  try {
-    if (!session) {
-      window.localStorage.removeItem(SESSION_STORAGE_KEY)
-    } else {
-      window.localStorage.setItem(SESSION_STORAGE_KEY, JSON.stringify(session))
-    }
-  } catch (_err) {
-    // Ignore storage quota or private-mode restrictions.
-  }
-}
-
 function formatTimestamp(sec: number | undefined): string {
   if (sec === undefined || !Number.isFinite(sec)) return ''
   const total = Math.max(0, Math.floor(sec))
@@ -66,16 +32,16 @@ function formatTimestamp(sec: number | undefined): string {
 }
 
 export function SourcesScenePage(): ReactElement {
-  const api = useMemo(() => new ZhizhiApiClient(), [])
-
+  const { api, session, updateSession, shareInput, setShareInput } = useSourceAccount()
   const [params, setParams] = useSearchParams()
   const showJobs = params.get('view') === 'jobs'
-  const [session, setSession] = useState<AuthSession | null>(() => loadStoredSession())
-  const [email, setEmail] = useState('dev@zhizhi.local')
-  const [displayName, setDisplayName] = useState('本地测试账号')
-  const [password, setPassword] = useState('zhizhi123456')
-  const [authBusy, setAuthBusy] = useState(false)
-  const [authError, setAuthError] = useState<string | null>(null)
+  const loginUrl = showJobs ? '/settings?from=jobs' : '/settings?from=sources'
+  const [expired, setExpired] = useState(false)
+  const active = useRef(false)
+  useEffect(() => {
+    active.current = true
+    return () => { active.current = false }
+  }, [])
 
   const [jobs, setJobs] = useState<ClientJobItem[]>([])
   const [sources, setSources] = useState<ClientSourceItem[]>([])
@@ -83,7 +49,6 @@ export function SourcesScenePage(): ReactElement {
   const [selectedSourceId, setSelectedSourceId] = useState<string | null>(null)
   const [previewMode, setPreviewMode] = useState<'rendered' | 'raw' | 'json'>('rendered')
 
-  const [shareInput, setShareInput] = useState('')
   const [titleHint, setTitleHint] = useState('')
   const [disposition, setDisposition] = useState<SourceDisposition>('wiki_card')
   const [maxKeyframes, setMaxKeyframes] = useState(4)
@@ -119,14 +84,14 @@ export function SourcesScenePage(): ReactElement {
       }
     } catch (err) {
       if (err instanceof ZhizhiApiError && err.status === 401) {
-        saveStoredSession(null)
-        setSession(null)
-        setAuthError('登录态已过期，请重新登录。')
+        if (!active.current) return
+        updateSession(null)
+        setExpired(true)
         return
       }
       setErrorNotice(err instanceof Error ? err.message : String(err))
     }
-  }, [api, trackingJobId])
+  }, [api, trackingJobId, updateSession])
 
   useEffect(() => {
     if (!session) return
@@ -141,44 +106,6 @@ export function SourcesScenePage(): ReactElement {
     }, 1_200)
     return () => window.clearInterval(timer)
   }, [hasActiveJobs, refreshAll, session, trackingJobId])
-
-  async function handleQuickDevAuth(): Promise<void> {
-    setAuthBusy(true)
-    setAuthError(null)
-    try {
-      let next: AuthSession
-      try {
-        next = await api.login({ email: email.trim(), password })
-      } catch (err) {
-        if (err instanceof ZhizhiApiError && err.status === 401) {
-          next = await api.register({
-            email: email.trim(),
-            displayName: displayName.trim() || '本地测试账号',
-            password,
-          })
-        } else {
-          throw err
-        }
-      }
-      saveStoredSession(next)
-      setSession(next)
-    } catch (err) {
-      setAuthError(err instanceof Error ? err.message : String(err))
-    } finally {
-      setAuthBusy(false)
-    }
-  }
-
-  function handleLogout(): void {
-    saveStoredSession(null)
-    setSession(null)
-    setJobs([])
-    setSources([])
-    setSelectedSourceId(null)
-    setTrackingJobId(null)
-    setStatusNotice(null)
-    setErrorNotice(null)
-  }
 
   async function handleIngestSubmit(runNow: boolean): Promise<void> {
     if (!session) return
@@ -203,6 +130,7 @@ export function SourcesScenePage(): ReactElement {
         runNow,
       })
 
+      if (!active.current) return
       setTrackingJobId(res.jobId)
       if (res.job?.result?.sourceId) {
         setSelectedSourceId(res.job.result.sourceId)
@@ -236,24 +164,8 @@ export function SourcesScenePage(): ReactElement {
             setCardRefresh(value => value + 1)
             void refreshAll(session.accessToken)
           }}>刷新数据</button>
-          <button className="btn compact" onClick={handleLogout}>切换账号</button>
         </div>}
       </div>
-
-      {!session && <form className="glass stack" onSubmit={(event) => {
-        event.preventDefault()
-        void handleQuickDevAuth()
-      }}>
-        <div><h2>登录知枝</h2><p className="small muted">登录后可导入资料，查看自己的来源和解析任务。</p></div>
-        <div className="login-fields">
-          <label>邮箱<input type="email" className="input" autoComplete="username" required value={email} onChange={e => setEmail(e.target.value)}/></label>
-          <label>昵称<input className="input" autoComplete="nickname" value={displayName} onChange={e => setDisplayName(e.target.value)}/></label>
-          <label>密码<input className="input" type="password" autoComplete="current-password" required minLength={8}
-            value={password} onChange={e => setPassword(e.target.value)}/></label>
-          <button className="btn dark" disabled={authBusy}>{authBusy ? '认证中…' : '一键登录 / 注册'}</button>
-        </div>
-        {authError && <p className="error-text" role="alert">{authError}</p>}
-      </form>}
 
       {showJobs ? <section className="glass stack">
         <div className="row-between"><h2>后台任务</h2><span className="caption muted">{session && hasActiveJobs ? '正在处理' : '来源解析'}</span></div>
@@ -308,18 +220,21 @@ export function SourcesScenePage(): ReactElement {
               ))}
             </div>
           )}
-        </> : <p className="empty">登录后查看任务进度。</p>}
+        </> : <p className="empty"><Link className="text-btn" to={loginUrl}>
+          {expired ? '登录已过期，重新登录' : '查看我的任务'}
+        </Link></p>}
       </section> : <>
         <div className="workspace-grid">
           <section className="glass stack">
-            <div className="row-between"><h2>知识来源</h2><span className="caption muted">{session ? `${sources.length} 份资料` : '尚未登录'}</span></div>
+            <div className="row-between"><h2>知识来源</h2>{session && <span className="caption muted">{sources.length} 份资料</span>}</div>
             {session && sources.length ? <div className="stack directory">{sources.map(src => (
               <button key={src.id} className={`list-button ${src.id === selectedSource?.id ? 'selected' : ''}`}
                 aria-pressed={src.id === selectedSource?.id} onClick={() => setSelectedSourceId(src.id)}>
                 <span className="tag">{src.pluginId}</span><h3>{src.title}</h3>
                 <span className="caption muted">{src.frontmatterJson.assets.length} 张图 · {src.disposition}</span>
               </button>
-            ))}</div> : <p className="empty small">{session ? '暂无来源，导入第一份资料后会显示在这里。' : '登录后可查看已导入的资料。'}</p>}
+            ))}</div> : <p className="empty small">{session ? '暂无来源，导入第一份资料后会显示在这里。' :
+              <Link className="text-btn" to={loginUrl}>{expired ? '登录已过期，重新登录' : '查看我的来源'}</Link>}</p>}
           </section>
           {session && selectedSource ? (
             <SourceCardStack key={selectedSource.id} source={selectedSource} jobs={jobs} api={api}
@@ -484,9 +399,9 @@ export function SourcesScenePage(): ReactElement {
               <textarea rows={1} aria-label="抖音分享口令或链接" placeholder="粘贴抖音分享口令或视频链接…"
                 value={shareInput} onChange={e => setShareInput(e.target.value)} />
               <button className="btn compact" onClick={() => setShareInput(SAMPLE_DOUYIN_INPUT)}>填入示例</button>
-              <button className="btn dark" disabled={!session || submitting} onClick={() => void handleIngestSubmit(false)}>
+              {session ? <button className="btn dark" disabled={submitting} onClick={() => void handleIngestSubmit(false)}>
                 {submitting ? '提交中…' : '导入资料'}
-              </button>
+              </button> : <Link className="btn dark" to={loginUrl}>导入资料</Link>}
             </div>
           </div>
           <details className="source-options"><summary>导入选项</summary>

@@ -10,14 +10,15 @@
     <title>知枝 Web · Agent-Native LLM Wiki</title>
     <style>
       /* Paint the same mark while the application module is loading. */
+      html { scrollbar-gutter: stable; }
       body { margin: 0; }
       #root:empty { min-height: 100dvh; background: var(--zz-bg-app-gradient, #e8ede8); }
       @media (prefers-reduced-motion: no-preference) {
         #root:empty::before {
-          content: '枝' / '';
+          content: '';
           position: fixed; top: 50%; left: 50%; transform: translate(-50%, -50%);
-          display: grid; place-items: center; width: 64px; height: 64px; border-radius: 50%;
-          color: #b5e875; background: #2b2e2a; font: 26px/1.6 "Microsoft YaHei", sans-serif;
+          width: 64px; height: 64px;
+          background: url('/brand/navigation.svg') center / contain no-repeat;
         }
       }
     </style>

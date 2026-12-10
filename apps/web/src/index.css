@@ -81,11 +81,11 @@ small, .small { font-size: 13px; line-height: 20px; }
 /* Keep the full labels measurable when the bottom navigation is active. */
 .app-shell[data-bottom-nav] .nav-slot { height: 0; overflow: clip; visibility: hidden; }
 .topbar :is(.brand, .main-nav, .top-actions > *) { pointer-events: auto; }
-.brand, .logo, .assistant-orb { display: grid; place-items: center; border-radius: 50%; }
-.brand { width: 40px; height: 40px; }
-.logo, .assistant-orb { background: var(--zz-bg-color-emphasis); color: var(--zz-brand-color-accent); }
-.logo { width: 32px; height: 32px; }
-.brand .logo { width: 40px; height: 40px; font-size: 16px; }
+.brand {
+  display: inline-flex; align-items: center; justify-self: start;
+  min-height: 40px; padding-inline: 4px; border-radius: var(--zz-radius-round);
+}
+.brand img { flex: none; }
 @media (prefers-reduced-motion: no-preference) {
   #root[data-entry] { --entry-speed: 1; }
   #root[data-entry='reload'] { --entry-speed: .55; }
@@ -103,7 +103,7 @@ small, .small { font-size: 13px; line-height: 20px; }
   }
 }
 @keyframes workspace-entry-brand {
-  from { transform: translate(var(--entry-x), var(--entry-y)) scale(1.6); }
+  from { transform: translate(var(--entry-x), var(--entry-y)) scale(2); }
   to { transform: none; }
 }
 @keyframes workspace-entry-fade { from { opacity: 0; } to { opacity: 1; } }
@@ -145,7 +145,7 @@ small, .small { font-size: 13px; line-height: 20px; }
 .btn.green { background: var(--zz-brand-color-accent); }
 .btn.green:hover { background: var(--zz-brand-color-accent-hover); }
 .btn:hover, .nav-pill:hover, .tab:hover, .icon-btn:hover { background: var(--zz-bg-color-container-hover); }
-.btn.dark, .nav-pill[aria-current], .tab[aria-current], .filter[aria-pressed='true'], .icon-btn[aria-current] {
+.btn.dark, .settings-link[aria-current], .nav-pill[aria-current], .tab[aria-current], .filter[aria-pressed='true'], .icon-btn[aria-current] {
   background: var(--zz-bg-color-emphasis);
   color: var(--zz-text-color-anti);
 }
@@ -217,6 +217,9 @@ main { display: flex; flex: 1; min-width: 0; flex-direction: column; gap: 12px; 
 .login-fields { display: flex; align-items: end; flex-wrap: wrap; gap: 12px; }
 .login-fields label { flex: 1 1 150px; color: var(--zz-text-color-secondary); font-size: 13px; }
 .login-fields .input { display: block; margin-top: 4px; color: var(--zz-text-color-primary); }
+.settings-account { width: min(100%, 560px); }
+.settings-account label { color: var(--zz-text-color-secondary); font-size: 13px; }
+.settings-account .input { display: block; margin-top: 4px; color: var(--zz-text-color-primary); }
 .source-paper {
   background-color: var(--zz-bg-color-source-paper);
   background-image: radial-gradient(var(--zz-pattern-source-dot) 1px, transparent 1px);
@@ -241,12 +244,15 @@ main { display: flex; flex: 1; min-width: 0; flex-direction: column; gap: 12px; 
 .chat-slots .unit { overflow-wrap: anywhere; }
 .drawer-toggle { display: none; }
 .chat-feed { flex: 1; min-height: 150px; display: flex; flex-direction: column; align-items: flex-start; gap: 12px; }
-.message { max-width: 90%; padding: 12px 16px; border-radius: 20px; background: var(--zz-bg-color-container); font-size: 14px; overflow-wrap: anywhere; }
-.message.user { align-self: flex-end; background: var(--zz-brand-color-light); }
+.chat-turn { display: flex; align-items: flex-start; gap: var(--zz-spacing-xs); max-width: 90%; }
+.chat-turn img { flex: none; border-radius: 50%; }
+.message { min-width: 0; padding: 12px 16px; border-radius: 20px; background: var(--zz-bg-color-container); font-size: 14px; overflow-wrap: anywhere; }
+.chat-turn.user { align-self: flex-end; }
+.chat-turn.user .message { background: var(--zz-brand-color-light); }
 .chat-tools p { margin-top: 8px; }
 .assistant-orb {
   width: var(--orb-size, 44px); height: var(--orb-size, 44px); padding: 0;
-  font-size: 20px; line-height: 1;
+  border-radius: 50%; background: url('/brand/avatar.svg') center / contain no-repeat;
 }
 .assistant-orb:active { scale: .96; }
 .chat-launcher, .chat-dialog {
@@ -384,6 +390,11 @@ main { display: flex; flex: 1; min-width: 0; flex-direction: column; gap: 12px; 
   .login-fields label { flex-basis: 100%; }
   .directory { max-height: 240px; }
   .home-main .row-between { flex-wrap: wrap; }
+}
+@media (max-width: 399px) {
+  .topbar { column-gap: 4px; }
+  .top-actions { gap: 4px; }
+  .top-actions .btn { padding-inline: 8px; }
 }
 @media (max-height: 660px) {
   .chat-panel { padding: 8px; }
