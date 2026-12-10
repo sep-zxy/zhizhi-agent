@@ -8,65 +8,12 @@ import {
   type AuthSession,
   type ClientJobItem,
   type ClientSourceItem,
-  type PluginHealthItem,
 } from '@zhizhi/client-core'
 import type { SourceDisposition } from '@zhizhi/contracts'
 
 const SESSION_STORAGE_KEY = 'zhizhi_web_auth_session_v1'
 const SAMPLE_DOUYIN_INPUT =
   '5.89 复制打开抖音，看看【RabbittuX的作品】数万人催更的Purrge win版本来啦 # AI... https://v.douyin.com/enP6_nqH4bQ/ m@Q.kP 06/16 :0pm mDU:/'
-
-type WorkbenchTab = 'douyin_ingest' | 'more_sources' | 'wiki_cards' | 'quiz_drill' | 'mistakes_review'
-
-const WORKBENCH_SLOTS: ReadonlyArray<{
-  readonly id: WorkbenchTab
-  readonly label: string
-  readonly badge: string
-  readonly ready: boolean
-  readonly description: string
-  readonly plannedContract: string
-}> = [
-  {
-    id: 'douyin_ingest',
-    label: '来源采集测试台',
-    badge: '已就绪 · 抖音',
-    ready: true,
-    description: '实时测试来源插槽 → ASR/字幕 → L1/L2 截帧 → LLM 子循环 → StandardMarkdown 持久化落库与图文渲染',
-    plannedContract: 'POST /api/v1/sources/ingest · GET /api/v1/sources · GET /api/v1/assets',
-  },
-  {
-    id: 'more_sources',
-    label: '扩展来源插槽',
-    badge: '预留槽位',
-    ready: false,
-    description: 'B 站视频/图文、小红书笔记、YouTube、PDF/HTML/Markdown 文档与外部 MCP 来源，共享公共 ASR 与截帧能力域',
-    plannedContract: 'packages/ingest/plugin-* · SourcePluginRegistry (ADR-02)',
-  },
-  {
-    id: 'wiki_cards',
-    label: '知识卡草稿与正式入库',
-    badge: '预留槽位',
-    ready: false,
-    description: '草稿编辑、显式「保存入库」确认、自动触发默认 2 道选择题（认知理解 + 情境应用预测）及改卡判重补题',
-    plannedContract: 'ADR-03 写库保护 · wiki_cards · async_jobs',
-  },
-  {
-    id: 'quiz_drill',
-    label: '题库练习与出题工具',
-    badge: '预留槽位',
-    ready: false,
-    description: '选择题（V1）、判断/填空/问答（V1.5）题型插件槽位，与 Pi Agent 动态 Tool 白名单联动',
-    plannedContract: 'quizzes · QuizPluginRegistry',
-  },
-  {
-    id: 'mistakes_review',
-    label: '独立错题本与复盘',
-    badge: '预留槽位',
-    ready: false,
-    description: '与入库事务解耦的独立错题流，支持错因标注、周期复习、归档与删除',
-    plannedContract: 'mistakes · 独立状态流转',
-  },
-]
 
 const DISPOSITION_OPTIONS: ReadonlyArray<{
   readonly value: SourceDisposition
@@ -130,7 +77,6 @@ export function SourcesScenePage(): ReactElement {
   const [authBusy, setAuthBusy] = useState(false)
   const [authError, setAuthError] = useState<string | null>(null)
 
-  const [plugins, setPlugins] = useState<PluginHealthItem[]>([])
   const [jobs, setJobs] = useState<ClientJobItem[]>([])
   const [sources, setSources] = useState<ClientSourceItem[]>([])
   const [cardRefresh, setCardRefresh] = useState(0)
@@ -148,13 +94,11 @@ export function SourcesScenePage(): ReactElement {
 
   const refreshAll = useCallback(async (token: string): Promise<void> => {
     try {
-      const [pluginList, jobList, sourceList] = await Promise.all([
-        api.listPlugins(token),
+      const [jobList, sourceList] = await Promise.all([
         api.listJobs(token),
         api.listSources(token),
       ])
       const reversedJobs = [...jobList].reverse()
-      setPlugins(pluginList)
       setJobs(reversedJobs)
       setSources(sourceList)
 
@@ -228,7 +172,6 @@ export function SourcesScenePage(): ReactElement {
   function handleLogout(): void {
     saveStoredSession(null)
     setSession(null)
-    setPlugins([])
     setJobs([])
     setSources([])
     setSelectedSourceId(null)
@@ -567,16 +510,6 @@ export function SourcesScenePage(): ReactElement {
       {session && statusNotice && <p className="notice" role="status">{statusNotice}{!showJobs &&
         <Link className="text-btn ml-2" to="/sources?view=jobs">查看进度 →</Link>}</p>}
       {session && errorNotice && <p className="notice error-text" role="alert">{errorNotice}</p>}
-      <details className="glass source-options">
-        <summary>插件状态与联调信息</summary>
-        <div className="stack">
-          {session && plugins.map(plugin => <div className="unit" key={plugin.pluginId}><h3>{plugin.displayName} · {plugin.ok ? '在线' : '降级'}</h3>
-            <span className="caption muted">{plugin.mode} · {plugin.pluginId}</span>{plugin.detail && <p className="small">{plugin.detail}</p>}
-          </div>)}
-          {WORKBENCH_SLOTS.map(slot => <details className="unit" key={slot.id}><summary>{slot.label} · {slot.badge}</summary>
-            <p className="small">{slot.description}</p><code className="caption">{slot.plannedContract}</code></details>)}
-        </div>
-      </details>
     </div>
   )
 }
