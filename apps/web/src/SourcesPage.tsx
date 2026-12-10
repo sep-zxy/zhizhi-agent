@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useRef, useState, type ReactElement } from 'react'
+import { useCallback, useEffect, useRef, useState, type ReactElement, type ReactNode } from 'react'
 import { Link, useSearchParams } from 'react-router'
 import { MarkdownPreview } from './MarkdownPreview.tsx'
 import { SourceCardStack } from './SourceCardStack.tsx'
@@ -8,20 +8,9 @@ import {
   type ClientJobItem,
   type ClientSourceItem,
 } from '@zhizhi/client-core'
-import type { SourceDisposition } from '@zhizhi/contracts'
 
 const SAMPLE_DOUYIN_INPUT =
   '5.89 复制打开抖音，看看【RabbittuX的作品】数万人催更的Purrge win版本来啦 # AI... https://v.douyin.com/enP6_nqH4bQ/ m@Q.kP 06/16 :0pm mDU:/'
-
-const DISPOSITION_OPTIONS: ReadonlyArray<{
-  readonly value: SourceDisposition
-  readonly label: string
-  readonly hint: string
-}> = [
-  { value: 'wiki_card', label: '生成知识卡草稿', hint: '落盘 raw_sources 并返回草稿预览，用户保存前不写正式库' },
-  { value: 'archive_only', label: '仅归档来源', hint: '沉淀至 raw_sources 供后续检索与引用' },
-  { value: 'todo_queue', label: '加入待学清单', hint: '归档并写入待学队列' },
-]
 
 function formatTimestamp(sec: number | undefined): string {
   if (sec === undefined || !Number.isFinite(sec)) return ''
@@ -29,6 +18,13 @@ function formatTimestamp(sec: number | undefined): string {
   const mm = String(Math.floor(total / 60)).padStart(2, '0')
   const ss = String(total % 60).padStart(2, '0')
   return `${mm}:${ss}`
+}
+
+function SourceEmptyState({ children }: { children: ReactNode }) {
+  return <div className="empty grow source-empty">
+    <span className="empty-symbol" aria-hidden="true">◌</span>
+    {children}
+  </div>
 }
 
 export function SourcesScenePage(): ReactElement {
@@ -49,9 +45,6 @@ export function SourcesScenePage(): ReactElement {
   const [selectedSourceId, setSelectedSourceId] = useState<string | null>(null)
   const [previewMode, setPreviewMode] = useState<'rendered' | 'raw' | 'json'>('rendered')
 
-  const [titleHint, setTitleHint] = useState('')
-  const [disposition, setDisposition] = useState<SourceDisposition>('wiki_card')
-  const [maxKeyframes, setMaxKeyframes] = useState(4)
   const [submitting, setSubmitting] = useState(false)
   const [statusNotice, setStatusNotice] = useState<string | null>(null)
   const [errorNotice, setErrorNotice] = useState<string | null>(null)
@@ -107,7 +100,7 @@ export function SourcesScenePage(): ReactElement {
     return () => window.clearInterval(timer)
   }, [hasActiveJobs, refreshAll, session, trackingJobId])
 
-  async function handleIngestSubmit(runNow: boolean): Promise<void> {
+  async function handleIngestSubmit(): Promise<void> {
     if (!session) return
     const text = shareInput.trim()
     if (!text) {
@@ -124,10 +117,9 @@ export function SourcesScenePage(): ReactElement {
       const res = await api.ingestSource(session.accessToken, {
         sourceType: 'video_note',
         ...(isPureUrl ? { url: text } : { rawText: text }),
-        ...(titleHint.trim() ? { titleHint: titleHint.trim() } : {}),
-        disposition,
-        maxKeyframes,
-        runNow,
+        disposition: 'wiki_card',
+        maxKeyframes: 4,
+        runNow: false,
       })
 
       if (!active.current) return
@@ -138,7 +130,6 @@ export function SourcesScenePage(): ReactElement {
       const warnText = res.preflight.warningMessage ? `（提示：${res.preflight.warningMessage}）` : ''
       setStatusNotice(`已投递至插件 ${res.pluginId} · 任务 ${res.jobId}${warnText}`)
       setShareInput('')
-      setTitleHint('')
       await refreshAll(session.accessToken)
     } catch (err) {
       setErrorNotice(err instanceof Error ? err.message : String(err))
@@ -153,7 +144,7 @@ export function SourcesScenePage(): ReactElement {
     : null
 
   return (
-    <div className="source-page stack">
+    <div className={showJobs ? 'stack' : 'source-page stack grow'}>
       <div className="row-between source-toolbar">
         <nav className="tabs" aria-label="知识来源分类">
           <Link to="/sources" className="tab" aria-current={!showJobs ? 'page' : undefined}>全部来源</Link>
@@ -225,16 +216,18 @@ export function SourcesScenePage(): ReactElement {
         </Link></p>}
       </section> : <>
         <div className="workspace-grid">
-          <section className="glass stack">
+          <section className="glass stack source-list-panel">
             <div className="row-between"><h2>知识来源</h2>{session && <span className="caption muted">{sources.length} 份资料</span>}</div>
-            {session && sources.length ? <div className="stack directory">{sources.map(src => (
-              <button key={src.id} className={`list-button ${src.id === selectedSource?.id ? 'selected' : ''}`}
-                aria-pressed={src.id === selectedSource?.id} onClick={() => setSelectedSourceId(src.id)}>
-                <span className="tag">{src.pluginId}</span><h3>{src.title}</h3>
-                <span className="caption muted">{src.frontmatterJson.assets.length} 张图 · {src.disposition}</span>
-              </button>
-            ))}</div> : <p className="empty small">{session ? '暂无来源，导入第一份资料后会显示在这里。' :
-              <Link className="text-btn" to={loginUrl}>{expired ? '登录已过期，重新登录' : '查看我的来源'}</Link>}</p>}
+            <div className="stack grow source-directory">
+              {session && sources.length ? sources.map(src => (
+                <button key={src.id} className={`list-button ${src.id === selectedSource?.id ? 'selected' : ''}`}
+                  aria-pressed={src.id === selectedSource?.id} onClick={() => setSelectedSourceId(src.id)}>
+                  <span className="tag">{src.pluginId}</span><h3>{src.title}</h3>
+                  <span className="caption muted">{src.frontmatterJson.assets.length} 张图 · {src.disposition}</span>
+                </button>
+              )) : <SourceEmptyState>{session ? <p>暂无资料，可以从下方导入第一份。</p> :
+                <Link className="text-btn" to={loginUrl}>{expired ? '登录已过期，重新登录' : '登录查看我的来源'}</Link>}</SourceEmptyState>}
+            </div>
           </section>
           {session && selectedSource ? (
             <SourceCardStack key={selectedSource.id} source={selectedSource} jobs={jobs} api={api}
@@ -387,39 +380,23 @@ export function SourcesScenePage(): ReactElement {
                 ) : null}
               </div>
             </SourceCardStack>
-          ) : <section className="glass source-paper empty"><span className="eyebrow">SOURCE / 资料正文</span><h2>选择一份资料查看内容</h2></section>}
+          ) : <section className="card-stack" aria-label="资料详情">
+            <div className="glass stack grow"><SourceEmptyState><p>选择一份资料查看内容</p></SourceEmptyState></div>
+          </section>}
         </div>
 
-        <section className="glass stack">
-          <div className="import-row">
-            <span className="import-icon" aria-hidden="true">
-              <svg viewBox="0 0 24 24"><path d="M12 15V4m0 0L8 8m4-4 4 4M5 15v3a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2v-3"/></svg>
-            </span>
-            <div className="composer">
-              <textarea rows={1} aria-label="抖音分享口令或链接" placeholder="粘贴抖音分享口令或视频链接…"
-                value={shareInput} onChange={e => setShareInput(e.target.value)} />
-              <button className="btn compact" onClick={() => setShareInput(SAMPLE_DOUYIN_INPUT)}>填入示例</button>
-              {session ? <button className="btn dark" disabled={submitting} onClick={() => void handleIngestSubmit(false)}>
-                {submitting ? '提交中…' : '导入资料'}
-              </button> : <Link className="btn dark" to={loginUrl}>导入资料</Link>}
-            </div>
+        <section className="glass import-zone" aria-label="导入资料">
+          <span className="import-icon" aria-hidden="true">
+            <svg width="20" height="20" viewBox="0 0 24 24"><path d="M12 15V4m0 0L8 8m4-4 4 4M5 15v3a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2v-3"/></svg>
+          </span>
+          <div className="composer">
+            <textarea rows={1} aria-label="抖音分享口令或链接" placeholder="粘贴抖音分享口令或视频链接…"
+              value={shareInput} onChange={e => setShareInput(e.target.value)} />
+            <button className="btn compact" onClick={() => setShareInput(SAMPLE_DOUYIN_INPUT)}>填入示例</button>
+            {session ? <button className="btn dark compact" disabled={submitting} onClick={() => void handleIngestSubmit()}>
+              {submitting ? '提交中…' : '导入资料'}
+            </button> : <Link className="btn dark compact" to={loginUrl}>导入资料</Link>}
           </div>
-          <details className="source-options"><summary>导入选项</summary>
-            <div className="stack">
-              <div className="login-fields">
-                <label>自定义标题<input className="input" placeholder="留空自动提取" value={titleHint} onChange={e => setTitleHint(e.target.value)}/></label>
-                <label>截帧数<input className="input" type="number" min={1} max={8} value={maxKeyframes}
-                  onChange={e => setMaxKeyframes(Math.max(1, Math.min(8, Number(e.target.value) || 4)))}/></label>
-              </div>
-              <div className="wrap">{DISPOSITION_OPTIONS.map(opt => (
-                <button className="filter" key={opt.value} title={opt.hint}
-                  aria-pressed={disposition === opt.value} onClick={() => setDisposition(opt.value)}>{opt.label}</button>
-              ))}</div>
-              <button className="btn self-start" disabled={!session || submitting} onClick={() => void handleIngestSubmit(true)}>
-                同步解析
-              </button>
-            </div>
-          </details>
         </section>
       </>}
       {session && statusNotice && <p className="notice" role="status">{statusNotice}{!showJobs &&

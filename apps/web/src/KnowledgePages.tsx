@@ -65,7 +65,8 @@ function LibraryTabs({ active }: { active: string }) {
 
 function KnowledgeCard({ cardKey }: { cardKey: ExampleCardKey }) {
   const [params, setParams] = useSearchParams()
-  const back = params.get('face') === 'practice'
+  const card = exampleCards[cardKey]
+  const back = Boolean(card.practice) && params.get('face') === 'practice'
   function selectFace(face: string) {
     const next = new URLSearchParams(params)
     next.set('card', cardKey)
@@ -73,10 +74,9 @@ function KnowledgeCard({ cardKey }: { cardKey: ExampleCardKey }) {
     else next.delete('face')
     setParams(next, { replace: true })
   }
-  const card = exampleCards[cardKey]
   const metadata = <div className="wrap">{card.topics.map(topic => <span key={topic} className="tag">{topic}</span>)}
     <span className="caption muted">{card.version}</span></div>
-  const pages: [StackPage, StackPage] = [
+  const pages: [StackPage, ...StackPage[]] = [
     {
       id: 'body', label: '知识正文', title: card.title, eyebrow: 'KNOWLEDGE / 示例知识卡', faceClass: 'reading-face',
       content: <>
@@ -89,11 +89,11 @@ function KnowledgeCard({ cardKey }: { cardKey: ExampleCardKey }) {
         )}</div>
       </>,
     },
-    {
-      id: 'practice', label: '关联练习', title: card.title, eyebrow: 'PRACTICE / 关联练习', faceClass: 'reading-face',
-      content: <>{metadata}<p>{card.practice}</p></>,
-    },
   ]
+  if (card.practice) pages.push({
+    id: 'practice', label: '关联练习', title: card.title, eyebrow: 'PRACTICE / 关联练习', faceClass: 'reading-face',
+    content: <>{metadata}<p>{card.practice}</p></>,
+  })
   return <CardStack pages={pages} selected={back ? 'practice' : 'body'} onSelect={selectFace}
     rearHint={back ? '回到知识正文' : '1 道练习'}/>
 }
