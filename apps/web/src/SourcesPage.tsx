@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useMemo, useState, type ReactElement } from 'react'
 import { Link, useSearchParams } from 'react-router'
-import Markdown from 'react-markdown'
-import remarkGfm from 'remark-gfm'
+import { MarkdownPreview } from './MarkdownPreview.tsx'
+import { SourceCardStack } from './SourceCardStack.tsx'
 import {
   ZhizhiApiClient,
   ZhizhiApiError,
@@ -118,112 +118,6 @@ function formatTimestamp(sec: number | undefined): string {
   return `${mm}:${ss}`
 }
 
-function MarkdownPreview({
-  markdown,
-  accessToken,
-  api,
-}: {
-  readonly markdown: string
-  readonly accessToken: string
-  readonly api: ZhizhiApiClient
-}): ReactElement {
-  return (
-    <div className="space-y-3 text-sm leading-7 text-ink">
-      <Markdown
-        remarkPlugins={[remarkGfm]}
-        urlTransform={(url) => {
-          if (url.startsWith('asset://')) {
-            return api.resolveAssetUrl(accessToken, url)
-          }
-          if (/^(https?:\/\/|mailto:|\/)/i.test(url)) {
-            return url
-          }
-          return ''
-        }}
-        components={{
-          h1: ({ children }) => (
-            <h1 className="border-b border-line pb-2 text-lg font-semibold text-ink">{children}</h1>
-          ),
-          h2: ({ children }) => (
-            <h2 className="mt-4 text-base font-semibold text-ink">{children}</h2>
-          ),
-          h3: ({ children }) => (
-            <h3 className="mt-3 text-sm font-medium text-brand">{children}</h3>
-          ),
-          h4: ({ children }) => (
-            <h4 className="mt-2.5 text-sm font-medium text-ink">{children}</h4>
-          ),
-          p: ({ children }) => <p className="my-2">{children}</p>,
-          ul: ({ children }) => <ul className="my-2 list-disc space-y-1 pl-5">{children}</ul>,
-          ol: ({ children }) => <ol className="my-2 list-decimal space-y-1 pl-5">{children}</ol>,
-          li: ({ children }) => <li className="leading-relaxed">{children}</li>,
-          blockquote: ({ children }) => (
-            <blockquote className="my-2 border-l-4 border-brand bg-leaf px-3 py-1.5 text-ink">
-              {children}
-            </blockquote>
-          ),
-          code: ({ children, className }) => {
-            const isBlock = Boolean(className)
-            if (isBlock) {
-              return (
-                <code className="block overflow-x-auto rounded-lg bg-dark p-3 font-mono text-xs text-anti">
-                  {children}
-                </code>
-              )
-            }
-            return (
-              <code className="rounded bg-leaf px-1.5 py-0.5 font-mono text-xs text-ink">
-                {children}
-              </code>
-            )
-          },
-          a: ({ href, children }) => (
-            <a
-              href={href}
-              target="_blank"
-              rel="noreferrer"
-              className="font-semibold text-brand underline underline-offset-2 hover:text-ink"
-            >
-              {children}
-            </a>
-          ),
-          table: ({ children }) => (
-            <div className="my-3 overflow-x-auto">
-              <table className="w-full border-collapse text-xs">{children}</table>
-            </div>
-          ),
-          th: ({ children }) => (
-            <th className="border border-line bg-leaf px-2.5 py-1.5 text-left font-medium text-ink">
-              {children}
-            </th>
-          ),
-          td: ({ children }) => <td className="border border-line px-2.5 py-1.5">{children}</td>,
-          img: ({ src, alt }) => {
-            if (!src) return null
-            return (
-              <span className="my-3 block overflow-hidden rounded-lg border border-line bg-surface">
-                <img
-                  src={src}
-                  alt={alt ?? '关键帧截图'}
-                  loading="lazy"
-                  className="max-h-96 w-full bg-dark object-contain"
-                />
-                {alt ? (
-                  <span className="block border-t border-line px-3 py-1.5 text-xs text-muted">
-                    {alt}
-                  </span>
-                ) : null}
-              </span>
-            )
-          },
-        }}
-      >
-        {markdown}
-      </Markdown>
-    </div>
-  )
-}
-
 export function SourcesScenePage(): ReactElement {
   const api = useMemo(() => new ZhizhiApiClient(), [])
 
@@ -239,6 +133,7 @@ export function SourcesScenePage(): ReactElement {
   const [plugins, setPlugins] = useState<PluginHealthItem[]>([])
   const [jobs, setJobs] = useState<ClientJobItem[]>([])
   const [sources, setSources] = useState<ClientSourceItem[]>([])
+  const [cardRefresh, setCardRefresh] = useState(0)
   const [selectedSourceId, setSelectedSourceId] = useState<string | null>(null)
   const [previewMode, setPreviewMode] = useState<'rendered' | 'raw' | 'json'>('rendered')
 
@@ -394,7 +289,10 @@ export function SourcesScenePage(): ReactElement {
           <Link to="/sources?view=jobs" className="tab" aria-current={showJobs ? 'page' : undefined}>后台任务</Link>
         </nav>
         {session && <div className="wrap small"><span>{session.user.displayName}</span>
-          <button className="btn compact" onClick={() => void refreshAll(session.accessToken)}>刷新数据</button>
+          <button className="btn compact" onClick={() => {
+            setCardRefresh(value => value + 1)
+            void refreshAll(session.accessToken)
+          }}>刷新数据</button>
           <button className="btn compact" onClick={handleLogout}>切换账号</button>
         </div>}
       </div>
@@ -480,160 +378,158 @@ export function SourcesScenePage(): ReactElement {
               </button>
             ))}</div> : <p className="empty small">{session ? '暂无来源，导入第一份资料后会显示在这里。' : '登录后可查看已导入的资料。'}</p>}
           </section>
-          <section className="glass source-paper stack">
-            {session && selectedSource ? (
-              <>
-                <div className="flex flex-wrap items-start justify-between gap-3 border-b border-dashed border-line pb-3">
-                  <div className="min-w-0 flex-1">
-                    <div className="flex flex-wrap items-center gap-1.5">
-                      <span className="rounded-full bg-leaf px-2 py-0.5 font-mono text-[11px] font-medium text-ink">
-                        {selectedSource.pluginId}
+          {session && selectedSource ? (
+            <SourceCardStack key={selectedSource.id} source={selectedSource} jobs={jobs} api={api}
+              accessToken={session.accessToken} refresh={cardRefresh}>
+              <div className="flex flex-wrap items-start justify-between gap-3 border-b border-dashed border-line pb-3">
+                <div className="min-w-0 flex-1">
+                  <div className="flex flex-wrap items-center gap-1.5">
+                    <span className="rounded-full bg-leaf px-2 py-0.5 font-mono text-[11px] font-medium text-ink">
+                      {selectedSource.pluginId}
+                    </span>
+                    <span className="rounded-full bg-amber px-2 py-0.5 text-[11px] font-medium text-warn">
+                      {selectedSource.disposition === 'wiki_card' ? '知识卡草稿（未写正式库）' : selectedSource.disposition}
+                    </span>
+                    {selectedSource.frontmatterJson.parseTrace?.subLoopModel ? (
+                      <span className="rounded-full bg-mist px-2 py-0.5 font-mono text-[11px] text-info">
+                        LLM: {selectedSource.frontmatterJson.parseTrace.subLoopModel} ·{' '}
+                        {selectedSource.frontmatterJson.parseTrace.tokensUsed} tokens
                       </span>
-                      <span className="rounded-full bg-amber px-2 py-0.5 text-[11px] font-medium text-warn">
-                        {selectedSource.disposition === 'wiki_card' ? '知识卡草稿（未写正式库）' : selectedSource.disposition}
-                      </span>
-                      {selectedSource.frontmatterJson.parseTrace?.subLoopModel ? (
-                        <span className="rounded-full bg-mist px-2 py-0.5 font-mono text-[11px] text-info">
-                          LLM: {selectedSource.frontmatterJson.parseTrace.subLoopModel} ·{' '}
-                          {selectedSource.frontmatterJson.parseTrace.tokensUsed} tokens
-                        </span>
-                      ) : null}
-                      <span className="rounded-full bg-surface px-2 py-0.5 font-mono text-[11px] text-muted">
-                        {selectedSource.frontmatterJson.assets.length} 张已落盘图片
-                      </span>
-                    </div>
-                    <h2 className="mt-1.5 text-lg font-semibold text-ink">{selectedSource.title}</h2>
-                    <div className="mt-1 flex flex-wrap items-center gap-x-3 gap-y-1 text-xs text-muted">
-                      <span>{selectedSource.frontmatterJson.originRef.label}</span>
-                      {selectedSource.frontmatterJson.originRef.url ? (
+                    ) : null}
+                    <span className="rounded-full bg-surface px-2 py-0.5 font-mono text-[11px] text-muted">
+                      {selectedSource.frontmatterJson.assets.length} 张已落盘图片
+                    </span>
+                  </div>
+                  <div className="mt-1 flex flex-wrap items-center gap-x-3 gap-y-1 text-xs text-muted">
+                    <span>{selectedSource.frontmatterJson.originRef.label}</span>
+                    {selectedSource.frontmatterJson.originRef.url ? (
+                      <a
+                        href={selectedSource.frontmatterJson.originRef.url}
+                        target="_blank"
+                        rel="noreferrer"
+                        className="font-semibold text-brand underline underline-offset-2"
+                      >
+                        查看原视频
+                      </a>
+                    ) : null}
+                    <span className="font-mono text-[11px]">sourceId={selectedSource.id}</span>
+                  </div>
+                </div>
+
+                {/* 视图切换：Markdown 渲染 / 原始 MD / 元数据 JSON */}
+                <div className="flex flex-wrap rounded-full border border-line bg-surface p-1 text-xs font-medium">
+                  {(
+                    [
+                      { id: 'rendered', label: 'MD 渲染视图' },
+                      { id: 'raw', label: 'Markdown 源码' },
+                      { id: 'json', label: '元信息 JSON' },
+                    ] as const
+                  ).map(tab => (
+                    <button
+                      key={tab.id}
+                      type="button"
+                      onClick={() => setPreviewMode(tab.id)}
+                      className={`rounded-full px-2.5 py-1 transition ${
+                        previewMode === tab.id
+                          ? 'bg-brand text-white'
+                          : 'text-muted hover:text-ink'
+                      }`}
+                    >
+                      {tab.label}
+                    </button>
+                  ))}
+                </div>
+              </div>
+
+              {/* 若本次任务存在降级告警，顶部直接提示 */}
+              {selectedSourceJob?.result?.warnings && selectedSourceJob.result.warnings.length > 0 ? (
+                <div className="mt-3 rounded-lg border border-warn bg-amber px-3 py-2 text-xs text-warn">
+                  降级提示：{selectedSourceJob.result.warnings.join('；')}
+                </div>
+              ) : null}
+
+              {/* 已落盘关键帧/图片画廊（直接可见，不依赖正文是否引用） */}
+              {selectedSource.frontmatterJson.assets.length > 0 ? (
+                <div className="mt-3 rounded-lg border border-line bg-surface p-3">
+                  <div className="mb-2 flex items-center justify-between text-xs font-medium text-ink">
+                    <span>已落盘截图 / 图片资产（LocalFs 租户隔离目录直出）</span>
+                    <span className="font-mono text-[11px] font-normal text-muted">
+                      点击可新标签打开原图
+                    </span>
+                  </div>
+                  <div className="grid grid-cols-2 gap-2.5 md:grid-cols-4">
+                    {selectedSource.frontmatterJson.assets.map((asset) => {
+                      const imgUrl = api.resolveAssetUrl(session.accessToken, asset.url)
+                      return (
                         <a
-                          href={selectedSource.frontmatterJson.originRef.url}
+                          key={asset.id}
+                          href={imgUrl}
                           target="_blank"
                           rel="noreferrer"
-                          className="font-semibold text-brand underline underline-offset-2"
+                          className="group overflow-hidden rounded-lg border border-line bg-white transition hover:border-brand"
                         >
-                          查看原视频
-                        </a>
-                      ) : null}
-                      <span className="font-mono text-[11px]">sourceId={selectedSource.id}</span>
-                    </div>
-                  </div>
-
-                  {/* 视图切换：Markdown 渲染 / 原始 MD / 元数据 JSON */}
-                  <div className="flex flex-wrap rounded-full border border-line bg-surface p-1 text-xs font-medium">
-                    {(
-                      [
-                        { id: 'rendered', label: 'MD 渲染视图' },
-                        { id: 'raw', label: 'Markdown 源码' },
-                        { id: 'json', label: '元信息 JSON' },
-                      ] as const
-                    ).map(tab => (
-                      <button
-                        key={tab.id}
-                        type="button"
-                        onClick={() => setPreviewMode(tab.id)}
-                        className={`rounded-full px-2.5 py-1 transition ${
-                          previewMode === tab.id
-                            ? 'bg-brand text-white'
-                            : 'text-muted hover:text-ink'
-                        }`}
-                      >
-                        {tab.label}
-                      </button>
-                    ))}
-                  </div>
-                </div>
-
-                {/* 若本次任务存在降级告警，顶部直接提示 */}
-                {selectedSourceJob?.result?.warnings && selectedSourceJob.result.warnings.length > 0 ? (
-                  <div className="mt-3 rounded-lg border border-warn bg-amber px-3 py-2 text-xs text-warn">
-                    降级提示：{selectedSourceJob.result.warnings.join('；')}
-                  </div>
-                ) : null}
-
-                {/* 已落盘关键帧/图片画廊（直接可见，不依赖正文是否引用） */}
-                {selectedSource.frontmatterJson.assets.length > 0 ? (
-                  <div className="mt-3 rounded-lg border border-line bg-surface p-3">
-                    <div className="mb-2 flex items-center justify-between text-xs font-medium text-ink">
-                      <span>已落盘截图 / 图片资产（LocalFs 租户隔离目录直出）</span>
-                      <span className="font-mono text-[11px] font-normal text-muted">
-                        点击可新标签打开原图
-                      </span>
-                    </div>
-                    <div className="grid grid-cols-2 gap-2.5 md:grid-cols-4">
-                      {selectedSource.frontmatterJson.assets.map((asset) => {
-                        const imgUrl = api.resolveAssetUrl(session.accessToken, asset.url)
-                        return (
-                          <a
-                            key={asset.id}
-                            href={imgUrl}
-                            target="_blank"
-                            rel="noreferrer"
-                            className="group overflow-hidden rounded-lg border border-line bg-white transition hover:border-brand"
-                          >
-                            <div className="aspect-video w-full overflow-hidden bg-dark">
-                              <img
-                                src={imgUrl}
-                                alt={asset.caption ?? asset.id}
-                                loading="lazy"
-                                className="h-full w-full object-cover transition group-hover:scale-105"
-                              />
+                          <div className="aspect-video w-full overflow-hidden bg-dark">
+                            <img
+                              src={imgUrl}
+                              alt={asset.caption ?? asset.id}
+                              loading="lazy"
+                              className="h-full w-full object-cover transition group-hover:scale-105"
+                            />
+                          </div>
+                          <div className="p-1.5">
+                            <div className="line-clamp-2 text-[11px] font-semibold text-ink">
+                              {asset.caption ?? asset.id}
                             </div>
-                            <div className="p-1.5">
-                              <div className="line-clamp-2 text-[11px] font-semibold text-ink">
-                                {asset.caption ?? asset.id}
+                            {asset.timestampSec !== undefined ? (
+                              <div className="mt-0.5 font-mono text-[10px] text-muted">
+                                @{formatTimestamp(asset.timestampSec)} ({asset.timestampSec.toFixed(1)}s)
                               </div>
-                              {asset.timestampSec !== undefined ? (
-                                <div className="mt-0.5 font-mono text-[10px] text-muted">
-                                  @{formatTimestamp(asset.timestampSec)} ({asset.timestampSec.toFixed(1)}s)
-                                </div>
-                              ) : null}
-                            </div>
-                          </a>
-                        )
-                      })}
-                    </div>
+                            ) : null}
+                          </div>
+                        </a>
+                      )
+                    })}
                   </div>
+                </div>
+              ) : null}
+
+              {/* 正文输出区 */}
+              <div className="mt-4 flex-1 overflow-y-auto pr-1">
+                {previewMode === 'rendered' ? (
+                  <MarkdownPreview
+                    markdown={selectedSource.standardMarkdown}
+                    accessToken={session.accessToken}
+                    api={api}
+                  />
                 ) : null}
 
-                {/* 正文输出区 */}
-                <div className="mt-4 flex-1 overflow-y-auto pr-1">
-                  {previewMode === 'rendered' ? (
-                    <MarkdownPreview
-                      markdown={selectedSource.standardMarkdown}
-                      accessToken={session.accessToken}
-                      api={api}
-                    />
-                  ) : null}
+                {previewMode === 'raw' ? (
+                  <pre className="overflow-x-auto rounded-lg bg-dark p-4 font-mono text-xs leading-relaxed text-anti">
+                    {selectedSource.standardMarkdown}
+                  </pre>
+                ) : null}
 
-                  {previewMode === 'raw' ? (
-                    <pre className="overflow-x-auto rounded-lg bg-dark p-4 font-mono text-xs leading-relaxed text-anti">
-                      {selectedSource.standardMarkdown}
-                    </pre>
-                  ) : null}
-
-                  {previewMode === 'json' ? (
-                    <pre className="overflow-x-auto rounded-lg bg-dark p-4 font-mono text-xs leading-relaxed text-anti">
-                      {JSON.stringify(
-                        {
-                          sourceId: selectedSource.id,
-                          userId: selectedSource.userId,
-                          pluginId: selectedSource.pluginId,
-                          disposition: selectedSource.disposition,
-                          contentHash: selectedSource.contentHash,
-                          createdAt: selectedSource.createdAt,
-                          updatedAt: selectedSource.updatedAt,
-                          frontmatter: selectedSource.frontmatterJson,
-                        },
-                        null,
-                        2,
-                      )}
-                    </pre>
-                  ) : null}
-                </div>
-              </>
-            ) : <div className="empty grow"><span className="eyebrow">SOURCE / 资料正文</span><h2>选择一份资料查看内容</h2></div>}
-          </section>
+                {previewMode === 'json' ? (
+                  <pre className="overflow-x-auto rounded-lg bg-dark p-4 font-mono text-xs leading-relaxed text-anti">
+                    {JSON.stringify(
+                      {
+                        sourceId: selectedSource.id,
+                        userId: selectedSource.userId,
+                        pluginId: selectedSource.pluginId,
+                        disposition: selectedSource.disposition,
+                        contentHash: selectedSource.contentHash,
+                        createdAt: selectedSource.createdAt,
+                        updatedAt: selectedSource.updatedAt,
+                        frontmatter: selectedSource.frontmatterJson,
+                      },
+                      null,
+                      2,
+                    )}
+                  </pre>
+                ) : null}
+              </div>
+            </SourceCardStack>
+          ) : <section className="glass source-paper empty"><span className="eyebrow">SOURCE / 资料正文</span><h2>选择一份资料查看内容</h2></section>}
         </div>
 
         <section className="glass stack">

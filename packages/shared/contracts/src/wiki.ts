@@ -25,7 +25,7 @@ const TextSchema = z.string().refine(value => !value.includes('\0'), 'Text must 
 const IdSchema = TextSchema.trim().min(1)
 export const WikiCardIdSchema = IdSchema.transform(asBrand<CardId>)
 export const WikiTopicIdSchema = IdSchema.transform(asBrand<TopicId>)
-const SourceIdSchema = IdSchema.transform(asBrand<SourceId>)
+export const SourceIdSchema = IdSchema.transform(asBrand<SourceId>)
 const VersionNoSchema = z.int32().positive()
 const MasteryLevelSchema = z.int32().nonnegative()
 const CountSchema = z.number().int().nonnegative()
@@ -279,6 +279,7 @@ export const WikiLogSchema = z.object({
 export type WikiLog = z.infer<typeof WikiLogSchema>
 
 export const ListWikiCardsQuerySchema = z.object({
+  sourceId: SourceIdSchema.optional(),
   cardKind: WikiCardKindSchema.optional(),
   topicId: WikiTopicIdSchema.optional(),
   q: TextSchema.trim().optional(),

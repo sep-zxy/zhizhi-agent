@@ -15,7 +15,7 @@ export function playWorkspaceEntry(workspace: HTMLElement) {
   brand.style.setProperty('--entry-y', y + 'px')
 
   // The reading face and its flip control enter as one card.
-  const reading = workspace.querySelector<HTMLElement>('.reading-stack')
+  const reading = workspace.querySelector<HTMLElement>('.card-stack:has(.reading-face)')
   const cards = reading ? [reading] : Array.from(workspace.querySelectorAll<HTMLElement>('.glass'))
     .filter(card => card.getClientRects().length > 0 && !card.parentElement?.closest('.glass'))
   cards.forEach((card, index) => {

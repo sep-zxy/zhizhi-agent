@@ -1,5 +1,6 @@
 @import 'tailwindcss';
 @import './map.css';
+@import './card-stack.css';
 
 @theme inline {
   --color-ink: var(--zz-text-color-primary);
@@ -207,13 +208,8 @@ main { display: flex; flex: 1; min-width: 0; flex-direction: column; gap: 12px; 
 .knowledge-row small { display: block; }
 .workspace-grid { flex: 1; grid-template-columns: minmax(240px, .75fr) minmax(0, 1.65fr); }
 .directory { max-height: 55vh; overflow: auto; }
-.reading-stack { display: flex; flex-direction: column; min-width: 0; }
 .reading-face { flex: 1; padding: clamp(24px, 3vw, 40px); }
 .reading-face p { line-height: 1.85; }
-.card-switch {
-  display: flex; justify-content: space-between; align-items: center; margin: 0 12px;
-  padding: 16px 24px; border-radius: 0 0 24px 24px; background: var(--zz-brand-color-light); color: var(--zz-brand-color);
-}
 .search-panel { width: min(760px, 100%); margin: 0 auto; min-height: fit-content; }
 .source-page { min-height: max-content; }
 .source-page .workspace-grid { min-height: 320px; }
