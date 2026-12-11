@@ -164,6 +164,7 @@ export const cardQuestions = pgTable('card_questions', {
   cardId: text('card_id').notNull().references(() => wikiCards.id, { onDelete: 'cascade' }),
   cardVersionNo: integer('card_version_no').notNull(),
   sourceId: text('source_id'),
+  sourceWrongBookId: text('source_wrong_book_id'),
   toolType: text('tool_type').notNull(), // mcq | tf | blank | qa | code_predict
   dimension: text('dimension').notNull(), // understanding | scenario_prediction
   coverageSummary: text('coverage_summary').notNull(),
@@ -195,6 +196,7 @@ export const wrongBook = pgTable('wrong_book', {
   cardVersionNo: integer('card_version_no').notNull(),
   status: text('status').notNull().default('active'), // active | archived | deleted
   wrongCount: integer('wrong_count').notNull().default(1),
+  consecutiveCorrectCount: integer('consecutive_correct_count').notNull().default(0),
   lastWrongAt: timestamp('last_wrong_at', { withTimezone: true }).notNull().defaultNow(),
   archivedAt: timestamp('archived_at', { withTimezone: true }),
 }, t => [

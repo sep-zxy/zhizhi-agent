@@ -1,10 +1,11 @@
-import { describe, expect, it } from 'vitest'
+import { describe, expect, it, vi } from 'vitest'
 import {
   createDefaultToolRegistry,
   guardCanvasOperation,
   inspectPiAgentRuntime,
   runPiAgentTurn,
   runPiSubLoopTask,
+  type QuizToolProvider,
 } from '@zhizhi/agent-runtime'
 import { mintUserId } from '@zhizhi/brand'
 import type { SseEvent, TenantContext } from '@zhizhi/contracts'
@@ -48,6 +49,19 @@ describe('Pi Agent core runtime integration', () => {
         new Set(['slot_a']),
       ),
     ).toThrow(ZhizhiError)
+  })
+
+  it('checks for an available quiz slot before generating a persisted question', async () => {
+    const generateForChat = vi.fn<QuizToolProvider['generateForChat']>()
+    const emit = vi.fn()
+    const tools = createDefaultToolRegistry({ quizGenerator: { generateForChat } }).buildPiAgentTools({
+      skillGenCard: false, quizTools: { mcq: true, tf: false, blank: false, qa: false },
+    }, { tenant: { userId: mintUserId(), role: 'user' }, pinnedSlotIds: new Set(['slot_a', 'slot_b', 'slot_c']), emit })
+    const quiz = tools.find(tool => tool.name === 'quiz_generate_mcq')
+    if (!quiz) throw new Error('Quiz tool is missing')
+    await expect(quiz.execute('quiz-pinned', { dimension: 'understanding' })).rejects.toMatchObject({ code: 'SLOT_PINNED' })
+    expect(generateForChat).not.toHaveBeenCalled()
+    expect(emit).not.toHaveBeenCalled()
   })
 
   it('runs a real Pi Agent Core multi-step tool loop and routes MCQ card around pinned slots', async () => {

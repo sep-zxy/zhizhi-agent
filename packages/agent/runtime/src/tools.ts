@@ -5,10 +5,14 @@ import {
   KbReadCardToolInputSchema,
   KbSearchToolInputSchema,
   KbSplitCardToolInputSchema,
+  QuizDimensionSchema,
   WIKI_AGENT_SEARCH_LIMIT,
+  WikiCardIdSchema,
 } from '@zhizhi/contracts'
 import type {
   CanvasOperation,
+  DrawnQuestion,
+  QuizDimension,
   QuizToolType,
   SseEvent,
   TenantContext,
@@ -145,14 +149,25 @@ export interface KbSearchProvider {
 
 export interface DefaultToolRegistryDeps {
   readonly kbSearch?: KbSearchProvider
+  readonly quizGenerator?: QuizToolProvider
 }
 
-function toolInput<T>(parsed: { success: true; data: T } | { success: false; error: unknown }): T {
+export interface QuizToolProvider {
+  generateForChat(tenant: TenantContext, input: {
+    cardId?: CardId
+    topic?: string
+    dimension?: QuizDimension
+  }): Promise<DrawnQuestion>
+}
+
+function toolInput<T>(
+  parsed: { success: true; data: T } | { success: false; error: unknown }, message = 'Invalid Wiki tool arguments',
+): T {
   if (parsed.success) return parsed.data
-  throw new ZhizhiError({ code: 'VALIDATION_FAILED', message: 'Invalid Wiki tool arguments', cause: parsed.error })
+  throw new ZhizhiError({ code: 'VALIDATION_FAILED', message, cause: parsed.error })
 }
 
-export function createDefaultToolRegistry({ kbSearch }: DefaultToolRegistryDeps = {}): ZhizhiToolRegistry {
+export function createDefaultToolRegistry({ kbSearch, quizGenerator }: DefaultToolRegistryDeps = {}): ZhizhiToolRegistry {
   const registry = new ZhizhiToolRegistry()
 
   registry.register({
@@ -276,19 +291,29 @@ export function createDefaultToolRegistry({ kbSearch }: DefaultToolRegistryDeps 
     name: 'quiz_generate_mcq',
     label: '生成选择题卡片',
     category: 'quiz_mcq',
-    description: '围绕指定知识卡或主题生成 1 道高质量选择题（含解析）并投递至未钉住画布槽位。',
+    description: '围绕知识卡生成并保存 1 道选择题，再投递至未钉住的画布槽位。已知知识卡编号时优先传 cardId。',
     parameters: {
       type: 'object',
       properties: {
         dimension: { type: 'string', enum: ['understanding', 'scenario_prediction'] },
+        cardId: { type: 'string', description: '知识卡编号' },
         topic: { type: 'string', description: '考察主题或知识卡标题' },
       },
       required: ['dimension'],
     },
     async execute(args, ctx) {
-      const dimension = args['dimension'] === 'scenario_prediction' ? 'scenario_prediction' : 'understanding'
-      const targetSlot = ctx.pinnedSlotIds.has('slot_b') ? 'slot_c' : 'slot_b'
-      const question = {
+      const invalid = 'Invalid quiz tool arguments'
+      const dimension = toolInput(QuizDimensionSchema.default('understanding').safeParse(args['dimension']), invalid)
+      const cardId = toolInput(WikiCardIdSchema.optional().safeParse(args['cardId']), invalid)
+      const topic = typeof args['topic'] === 'string' ? args['topic'].trim() : ''
+      const targetSlot = ['slot_b', 'slot_c', 'slot_a'].find(slot => !ctx.pinnedSlotIds.has(slot))
+      if (!targetSlot) throw new ZhizhiError({ code: 'SLOT_PINNED', message: 'No unpinned slot for a quiz question' })
+      const generated = await quizGenerator?.generateForChat(ctx.tenant, {
+        dimension,
+        ...(cardId === undefined ? {} : { cardId }),
+        ...(topic ? { topic } : {}),
+      })
+      const question = generated ? { ...generated, kind: 'mcq', questionId: generated.id } : {
         kind: 'mcq',
         multiple: false,
         dimension,
@@ -306,7 +331,8 @@ export function createDefaultToolRegistry({ kbSearch }: DefaultToolRegistryDeps 
         op: 'mount_card',
         slotId: targetSlot,
         cardType: 'quiz_mcq_card',
-        title: `知返 · 选择题（${dimension === 'understanding' ? '认知理解' : '情境应用预测'}）`,
+        title: `知返 · 选择题（${question.dimension === 'understanding' ? '认知理解' : '情境应用预测'}）`,
+        ...(generated ? { refId: generated.id } : {}),
         payload: question,
       }
       guardCanvasOperation(op, ctx.pinnedSlotIds)

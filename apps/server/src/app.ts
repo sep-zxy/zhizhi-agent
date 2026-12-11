@@ -47,6 +47,14 @@ import {
   type DatabaseHandle,
 } from '@zhizhi/db'
 import {
+  QuizService,
+  QuizStatsService,
+  registerAutoQuizJobHandler,
+  registerDiffQuizJobHandler,
+  WrongBookService,
+  type QuizDomainDeps,
+} from '@zhizhi/domain-quiz'
+import {
   registerAutoLinkJobHandler,
   registerSummaryJobHandler,
   WikiIndexService,
@@ -62,6 +70,7 @@ import { createDouyinPluginFromEnv } from '@zhizhi/plugin-douyin'
 import { SourcePluginRegistry } from '@zhizhi/plugin-sdk'
 import type { StorageProvider } from '@zhizhi/storage'
 import { authenticateUser, registerUser, signAccessToken, verifyAccessToken } from './auth.ts'
+import { createQuizRoutes, createWrongBookRoutes } from './quiz-routes.ts'
 import { createWikiRoutes } from './wiki-routes.ts'
 
 export interface ServerDependencies {
@@ -74,6 +83,9 @@ export interface ServerDependencies {
   readonly wikiSearch: WikiSearchService
   readonly wikiIndex: WikiIndexService
   readonly wikiLint: WikiLintService
+  readonly quiz: QuizService
+  readonly quizStats: QuizStatsService
+  readonly wrongBook: WrongBookService
   readonly tools: ZhizhiToolRegistry
   readonly jwtSecret: string
 }
@@ -432,6 +444,8 @@ export function createServerApp(deps: ServerDependencies): Hono<{ Variables: App
   })
 
   protectedApi.route('/wiki', createWikiRoutes(deps))
+  protectedApi.route('/quiz', createQuizRoutes(deps))
+  protectedApi.route('/wrong-book', createWrongBookRoutes(deps))
   app.route('/api/v1', protectedApi)
   return app
 }
@@ -464,6 +478,7 @@ export function createDefaultDependencies(
   jwtSecret: string,
   env: NodeJS.ProcessEnv = process.env,
   wikiOverrides: Omit<WikiWorkerDeps, 'dbHandle' | 'storage'> = {},
+  quizOverrides: Omit<QuizDomainDeps, 'dbHandle' | 'storage'> = {},
 ): ServerDependencies {
   const jobs = new DbJobQueue(dbHandle)
   const plugins = new SourcePluginRegistry()
@@ -482,7 +497,11 @@ export function createDefaultDependencies(
   const wikiDeps = { ...wikiOverrides, dbHandle, storage, embeddingProvider }
   registerSummaryJobHandler(jobs, wikiDeps)
   registerAutoLinkJobHandler(jobs, wikiDeps)
+  const quizDeps = { ...quizOverrides, dbHandle, storage }
+  registerAutoQuizJobHandler(jobs, quizDeps)
+  registerDiffQuizJobHandler(jobs, quizDeps)
 
+  const quiz = new QuizService(quizDeps)
   const wiki = new WikiService({ ...wikiDeps, jobs })
   const wikiSearch = new WikiSearchService({ dbHandle, storage, embeddingProvider })
   const wikiIndex = new WikiIndexService({ dbHandle, storage })
@@ -523,7 +542,10 @@ export function createDefaultDependencies(
     wikiSearch,
     wikiIndex,
     wikiLint,
-    tools: createDefaultToolRegistry({ kbSearch }),
+    quiz,
+    quizStats: new QuizStatsService({ dbHandle }),
+    wrongBook: new WrongBookService(quizDeps),
+    tools: createDefaultToolRegistry({ kbSearch, quizGenerator: quiz }),
     jwtSecret,
   }
 }

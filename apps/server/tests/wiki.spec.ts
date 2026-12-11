@@ -45,7 +45,8 @@ import {
   wrongBook,
   type DatabaseHandle,
 } from '@zhizhi/db'
-import { buildCardFilePath, buildTopicFilePath, buildVersionHistoryFilePath, parseCardMarkdown } from '@zhizhi/domain-wiki'
+import { buildCardFilePath, buildTopicFilePath, buildVersionHistoryFilePath, parseCardMarkdown, WikiService } from '@zhizhi/domain-wiki'
+import { DbJobQueue } from '@zhizhi/jobs'
 import { LocalFsStorageProvider } from '@zhizhi/storage'
 import { createDefaultDependencies, createServerApp, type ServerDependencies } from '../src/app.ts'
 
@@ -498,11 +499,11 @@ describe('Wiki HTTP API', () => {
     const owner = await login('queue')
     const listQuizJobs = async () => (await deps.jobs.listByTenant(owner.tenant))
       .filter(job => job.jobType === 'card_auto_quiz' || job.jobType === 'card_diff_quiz')
-    const card = await createCard(owner, { title: '无出题处理器', bodyMarkdown: '正文' })
+    const wikiWithoutHandlers = new WikiService({ dbHandle, storage, jobs: new DbJobQueue(dbHandle) })
+    const card = await wikiWithoutHandlers.createCard(owner.tenant, { title: '无出题处理器', bodyMarkdown: '正文' })
     expect(await listQuizJobs()).toEqual([])
-    const handler = vi.fn(async () => ({}))
-    const unregisterAuto = deps.jobs.registerHandler('card_auto_quiz', handler)
-    const unregisterDiff = deps.jobs.registerHandler('card_diff_quiz', handler)
+    expect(deps.jobs.hasHandler('card_auto_quiz')).toBe(true)
+    expect(deps.jobs.hasHandler('card_diff_quiz')).toBe(true)
     let releaseEnqueue: () => void = () => undefined
     const enqueuePaused = new Promise<void>((resolve) => {
       releaseEnqueue = resolve
@@ -533,12 +534,9 @@ describe('Wiki HTTP API', () => {
         autoJob,
         { jobType: 'card_diff_quiz', status: 'queued', payload: { cardId: card.id, fromVersionNo: 1, toVersionNo: 2 } },
       ])
-      expect(handler).not.toHaveBeenCalled()
     } finally {
       releaseEnqueue()
       enqueue.mockRestore()
-      unregisterDiff()
-      unregisterAuto()
     }
   })
 

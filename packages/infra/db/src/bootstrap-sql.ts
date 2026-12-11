@@ -147,6 +147,7 @@ CREATE TABLE IF NOT EXISTS card_questions (
   card_id TEXT NOT NULL REFERENCES wiki_cards(id) ON DELETE CASCADE,
   card_version_no INTEGER NOT NULL,
   source_id TEXT,
+  source_wrong_book_id TEXT,
   tool_type TEXT NOT NULL,
   dimension TEXT NOT NULL,
   coverage_summary TEXT NOT NULL,
@@ -174,6 +175,7 @@ CREATE TABLE IF NOT EXISTS wrong_book (
   card_version_no INTEGER NOT NULL,
   status TEXT NOT NULL DEFAULT 'active',
   wrong_count INTEGER NOT NULL DEFAULT 1,
+  consecutive_correct_count INTEGER NOT NULL DEFAULT 0,
   last_wrong_at TIMESTAMPTZ NOT NULL DEFAULT now(),
   archived_at TIMESTAMPTZ,
   UNIQUE (user_id, question_id)
@@ -252,5 +254,7 @@ ALTER TABLE wiki_cards ADD COLUMN IF NOT EXISTS card_kind TEXT NOT NULL DEFAULT 
 ALTER TABLE wiki_card_versions ADD COLUMN IF NOT EXISTS file_path TEXT;
 ALTER TABLE wiki_topics ADD COLUMN IF NOT EXISTS file_path TEXT,
   ADD COLUMN IF NOT EXISTS search_terms TEXT NOT NULL DEFAULT '';
+ALTER TABLE card_questions ADD COLUMN IF NOT EXISTS source_wrong_book_id TEXT;
+ALTER TABLE wrong_book ADD COLUMN IF NOT EXISTS consecutive_correct_count INTEGER NOT NULL DEFAULT 0;
 ${FINALIZE_WIKI_MARKDOWN_SQL}
 `
