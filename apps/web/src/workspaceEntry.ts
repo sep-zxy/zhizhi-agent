@@ -5,17 +5,17 @@ export function playWorkspaceEntry(workspace: HTMLElement) {
   if (reducedMotion.matches || type === 'back_forward') return
 
   const root = workspace.closest<HTMLElement>('#root')
-  const brand = root?.querySelector<HTMLElement>('.brand')
+  const brand = root?.querySelector<HTMLImageElement>('.brand .logo')
   if (!root || !brand) return
 
   const target = brand.getBoundingClientRect()
-  const x = window.innerWidth / 2 - target.left - target.width / 2
+  const x = root.clientWidth / 2 - target.left - target.width / 2
   const y = window.innerHeight / 2 - target.top - target.height / 2
   brand.style.setProperty('--entry-x', x + 'px')
   brand.style.setProperty('--entry-y', y + 'px')
 
   // The reading face and its flip control enter as one card.
-  const reading = workspace.querySelector<HTMLElement>('.reading-stack')
+  const reading = workspace.querySelector<HTMLElement>('.card-stack:has(.reading-face)')
   const cards = reading ? [reading] : Array.from(workspace.querySelectorAll<HTMLElement>('.glass'))
     .filter(card => card.getClientRects().length > 0 && !card.parentElement?.closest('.glass'))
   cards.forEach((card, index) => {

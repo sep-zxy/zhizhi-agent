@@ -31,7 +31,7 @@ export function FloatingAssistant() {
   return <>
     <button className="assistant-orb chat-launcher" aria-label="打开全局 AI 对话"
       aria-haspopup="dialog" aria-controls="assistant-dialog" aria-expanded={phase !== 'closed'}
-      onClick={() => setPhase('open')}>知</button>
+      onClick={() => setPhase('open')}/>
     <dialog id="assistant-dialog" ref={dialogRef} className="chat-dialog" aria-label="AI 对话" data-phase={phase}
       onCancel={(event) => {
         event.preventDefault()
@@ -49,7 +49,7 @@ export function FloatingAssistant() {
       </div>
       <button className="assistant-orb" aria-label={phase === 'closing' ? '展开 AI 对话' : '收起 AI 对话'}
         aria-controls="assistant-dialog" aria-expanded={phase === 'open'}
-        onClick={() => setPhase(phase === 'closing' ? 'open' : 'closing')}>知</button>
+        onClick={() => setPhase(phase === 'closing' ? 'open' : 'closing')}/>
     </dialog>
   </>
 }

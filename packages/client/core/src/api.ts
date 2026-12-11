@@ -1,7 +1,12 @@
 import {
   SourceDispositionSchema,
+  SourceIdSchema,
   SourceTypeSchema,
   StandardMarkdownFrontmatterSchema,
+  WikiCardDetailSchema,
+  WikiCardSummarySchema,
+  type WikiCardDetail,
+  type WikiCardSummary,
   type SourceDisposition,
   type SourceType,
   type StandardMarkdownFrontmatter,
@@ -58,7 +63,7 @@ export interface ClientJobItem {
 }
 
 export interface ClientSourceItem {
-  readonly id: string
+  readonly id: z.infer<typeof SourceIdSchema>
   readonly userId: string
   readonly pluginId: string
   readonly sourceType: SourceType
@@ -146,7 +151,7 @@ const ClientJobItemSchema = z.object({
 })
 
 const ClientSourceItemSchema = z.object({
-  id: z.string().min(1),
+  id: SourceIdSchema,
   userId: z.string().min(1),
   pluginId: z.string().min(1),
   sourceType: SourceTypeSchema,
@@ -289,6 +294,17 @@ export class ZhizhiApiClient {
       'Invalid sources response',
     )
     return parsed.sources
+  }
+
+  async listSourceCards(accessToken: string, sourceId: ClientSourceItem['id']): Promise<WikiCardSummary[]> {
+    const query = new URLSearchParams({ sourceId })
+    const raw = await this.requestJson(`/api/v1/wiki/cards?${query}`, { accessToken })
+    return parseOrThrow(z.object({ cards: z.array(WikiCardSummarySchema) }), raw, 'Invalid source cards response').cards
+  }
+
+  async getWikiCard(accessToken: string, id: WikiCardSummary['id']): Promise<WikiCardDetail> {
+    const raw = await this.requestJson(`/api/v1/wiki/cards/${encodeURIComponent(id)}`, { accessToken })
+    return parseOrThrow(z.object({ card: WikiCardDetailSchema }), raw, 'Invalid card response').card
   }
 
   /**
