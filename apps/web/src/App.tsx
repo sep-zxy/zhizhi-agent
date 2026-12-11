@@ -31,7 +31,8 @@ export function App() {
   const main = useRef<HTMLElement>(null)
   const initialLocation = useRef<string | null>(location.key)
   const navSlot = useRef<HTMLDivElement>(null)
-  const [bottomNav, setBottomNav] = useState(false)
+  const [bottomNav, setBottomNav] = useState<boolean>()
+  const navigationReady = bottomNav !== undefined
 
   useLayoutEffect(() => {
     const slot = navSlot.current
@@ -53,8 +54,8 @@ export function App() {
       initialLocation.current = null
       return
     }
-    if (main.current) return playWorkspaceEntry(main.current)
-  }, [location.key])
+    if (navigationReady && main.current) return playWorkspaceEntry(main.current)
+  }, [location.key, navigationReady])
 
   useEffect(() => {
     window.scrollTo(0, 0)

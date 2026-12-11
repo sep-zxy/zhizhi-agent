@@ -13,6 +13,8 @@ export function playWorkspaceEntry(workspace: HTMLElement) {
   const y = window.innerHeight / 2 - target.top - target.height / 2
   brand.style.setProperty('--entry-x', x + 'px')
   brand.style.setProperty('--entry-y', y + 'px')
+  // Match the 64px loading mark in index.html before moving into the header.
+  brand.style.setProperty('--entry-scale', String(64 / target.width))
 
   // The reading face and its flip control enter as one card.
   const reading = workspace.querySelector<HTMLElement>('.card-stack:has(.reading-face)')
@@ -31,6 +33,7 @@ export function playWorkspaceEntry(workspace: HTMLElement) {
     root.removeAttribute('data-entry')
     brand.style.removeProperty('--entry-x')
     brand.style.removeProperty('--entry-y')
+    brand.style.removeProperty('--entry-scale')
     for (const card of cards) {
       card.removeAttribute('data-entry-card')
       card.style.removeProperty('--entry-order')
