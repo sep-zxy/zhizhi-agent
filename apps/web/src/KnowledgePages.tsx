@@ -2,6 +2,7 @@ import { useState } from 'react'
 import { Link, useSearchParams } from 'react-router'
 import { cardKeys, exampleCards, exampleWrongs, readyCards, topics, type ExampleCardKey } from './exampleKnowledge.ts'
 import { mapItem, mapKeys, neighbors } from './mapExample.ts'
+import { CardStack, type StackPage } from './CardStack.tsx'
 
 export function HomePage() {
   const [filter, setFilter] = useState('全部')
@@ -64,31 +65,37 @@ function LibraryTabs({ active }: { active: string }) {
 
 function KnowledgeCard({ cardKey }: { cardKey: ExampleCardKey }) {
   const [params, setParams] = useSearchParams()
-  const back = params.get('face') === 'practice'
-  function flip() {
+  const card = exampleCards[cardKey]
+  const back = Boolean(card.practice) && params.get('face') === 'practice'
+  function selectFace(face: string) {
     const next = new URLSearchParams(params)
     next.set('card', cardKey)
-    if (back) next.delete('face')
-    else next.set('face', 'practice')
+    if (face === 'practice') next.set('face', 'practice')
+    else next.delete('face')
     setParams(next, { replace: true })
   }
-  const card = exampleCards[cardKey]
-  return <article className="reading-stack">
-    <div className="glass stack reading-face">
-      <span className="eyebrow">{back ? 'PRACTICE / 关联练习' : 'KNOWLEDGE / 示例知识卡'}</span>
-      <h1>{card.title}</h1>
-      <div className="wrap">{card.topics.map(topic => <span key={topic} className="tag">{topic}</span>)}<span className="caption muted">{card.version}</span></div>
-      {back ? <p>{card.practice}</p> : <>
+  const metadata = <div className="wrap">{card.topics.map(topic => <span key={topic} className="tag">{topic}</span>)}
+    <span className="caption muted">{card.version}</span></div>
+  const pages: [StackPage, ...StackPage[]] = [
+    {
+      id: 'body', label: '知识正文', title: card.title, eyebrow: 'KNOWLEDGE / 示例知识卡', faceClass: 'reading-face',
+      content: <>
+        {metadata}
         <p>{card.body}</p>
         <div className="unit"><span className="caption muted">知识来源</span><p className="small">{card.source}</p></div>
         <hr/><h3>相关概念</h3>
         <div className="wrap">{neighbors(cardKey).filter(node => mapItem(node.key).kind !== 'topic').map(node =>
           <Link className="filter" to={`/map?node=${node.key}`} key={node.key}>{mapItem(node.key).title} ↗</Link>,
         )}</div>
-      </>}
-    </div>
-    <button className="card-switch" onClick={flip}>{back ? '知识正文' : '关联练习'}<span className="caption">点击切换 ↗</span></button>
-  </article>
+      </>,
+    },
+  ]
+  if (card.practice) pages.push({
+    id: 'practice', label: '关联练习', title: card.title, eyebrow: 'PRACTICE / 关联练习', faceClass: 'reading-face',
+    content: <>{metadata}<p>{card.practice}</p></>,
+  })
+  return <CardStack pages={pages} selected={back ? 'practice' : 'body'} onSelect={selectFace}
+    rearHint={back ? '回到知识正文' : '1 道练习'}/>
 }
 
 export function WikiPage() {
@@ -130,7 +137,7 @@ export function WikiPage() {
         <Link className="btn" to="/map">在知识地图中探索 ↗</Link>
       </aside>
       {selected
-        ? <KnowledgeCard cardKey={selected}/>
+        ? <KnowledgeCard key={selected} cardKey={selected}/>
         : <section className="glass empty"><h2>没有匹配的知识卡</h2><p>试试其他关键词或主题。</p></section>}
     </div>
   </>

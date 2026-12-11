@@ -41,10 +41,13 @@ export function ChatPage({ compact = false }: { compact?: boolean }) {
       </div>
     </section>
     <section className="glass stack conversation">
-      <div className="row-between"><h2>AI 助手</h2><button className="btn compact drawer-toggle" aria-controls="chat-cards"
+      <div className="row-between"><h2>知枝 AI 助手</h2><button className="btn compact drawer-toggle" aria-controls="chat-cards"
         aria-expanded={drawerOpen} onClick={() => setDrawerOpen(!drawerOpen)}>画布卡片 ({slots.length})</button></div>
       <div ref={feed} className="chat-feed chat-scroll-area" role="log" aria-label="对话记录">{messages.map(message => (
-        <div key={message.id} className={`message ${message.role}`}>{message.content}</div>
+        <div key={message.id} className={`chat-turn ${message.role}`}>
+          {message.role === 'assistant' && <img src="/brand/avatar.svg" width="32" height="32" alt="知枝助手"/>}
+          <div className="message">{message.content}</div>
+        </div>
       ))}</div>
       <details className="chat-tools chat-scroll-area"><summary>技能与题型</summary>
         <div className="wrap">

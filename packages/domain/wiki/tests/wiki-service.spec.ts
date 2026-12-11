@@ -46,7 +46,8 @@ it('syncs card classifications, history files and the topic directory through ed
   const foreign = await createTenant(dbHandle)
   const topic = await wiki.createTopic(tenant, { title: '系统实践', guideMarkdown: '隔离事务知识' })
   const topicPath = buildTopicFilePath(tenant.userId, topic.title, topic.id)
-  const sources = [{ title: '手册', url: 'https://example.invalid/handbook' }]
+  const sourceId = mintSourceId()
+  const sources = [{ sourceId, title: '手册', url: 'https://example.invalid/handbook' }]
   const entity = await wiki.createCard(tenant, {
     cardKind: 'entity', title: '运行环境', bodyMarkdown: '介绍环境要求', topicIds: [topic.id],
   })
@@ -57,6 +58,9 @@ it('syncs card classifications, history files and the topic directory through ed
     cardKind: 'playbook', title: '启动与恢复', bodyMarkdown: '先检查连接', topicIds: [topic.id],
   })
   const entityPath = buildCardFilePath(tenant.userId, 'entity', entity.title, entity.id)
+  expect(await wiki.listCards(tenant, { sourceId })).toMatchObject([{ id: concept.id }])
+  expect(await wiki.listCards(tenant, { sourceId: mintSourceId() })).toEqual([])
+  expect(await wiki.listCards(foreign, { sourceId })).toEqual([])
   const conceptPath = buildCardFilePath(tenant.userId, 'concept', concept.title, concept.id)
   const playbookPath = buildCardFilePath(tenant.userId, 'playbook', playbook.title, playbook.id)
   const headingDirectory = await storage.getText(tenant.userId, topicPath)
