@@ -74,6 +74,9 @@ importers:
       '@zhizhi/db':
         specifier: workspace:*
         version: link:../../packages/infra/db
+      '@zhizhi/domain-quiz':
+        specifier: workspace:*
+        version: link:../../packages/domain/quiz
       '@zhizhi/domain-wiki':
         specifier: workspace:*
         version: link:../../packages/domain/wiki

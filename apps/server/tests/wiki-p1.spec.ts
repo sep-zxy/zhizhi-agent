@@ -232,10 +232,12 @@ describe('Wiki P1 server', () => {
     await expect.poll(() => deps.jobs.listByTenant(owner.tenant)).toEqual(expect.arrayContaining([
       expect.objectContaining({ jobType: 'card_auto_link', payload: { cardId: exactHard.id, versionNo: 1 } }),
       expect.objectContaining({ jobType: 'card_auto_link', payload: { cardId: exactSoft.id, versionNo: 1 } }),
+      expect.objectContaining({ jobType: 'card_auto_quiz', payload: { cardId: exactHard.id, versionNo: 1 } }),
+      expect.objectContaining({ jobType: 'card_auto_quiz', payload: { cardId: exactSoft.id, versionNo: 1 } }),
       expect.objectContaining({ jobType: 'card_auto_summary' }),
     ]))
     const queued = await deps.jobs.listByTenant(owner.tenant)
-    expect(queued).toHaveLength(3)
+    expect(queued).toHaveLength(5)
     expect(queued.find(job => job.jobType === 'card_auto_summary')?.payload['cardId']).toBe(exactSoft.id)
   })
 
