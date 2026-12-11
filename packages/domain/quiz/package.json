@@ -1,0 +1,24 @@
+{
+  "name": "@zhizhi/domain-quiz",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "exports": {
+    ".": {
+      "types": "./src/index.ts",
+      "default": "./src/index.ts"
+    }
+  },
+  "dependencies": {
+    "@zhizhi/agent-runtime": "workspace:*",
+    "@zhizhi/brand": "workspace:*",
+    "@zhizhi/contracts": "workspace:*",
+    "@zhizhi/db": "workspace:*",
+    "@zhizhi/domain-wiki": "workspace:*",
+    "@zhizhi/errors": "workspace:*",
+    "@zhizhi/jobs": "workspace:*",
+    "@zhizhi/storage": "workspace:*",
+    "drizzle-orm": "^0.45.4",
+    "zod": "^4.6.7"
+  }
+}

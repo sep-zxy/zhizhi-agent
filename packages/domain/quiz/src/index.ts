@@ -1,0 +1,5 @@
+export type { QuizDomainDeps } from './quiz-store.ts'
+export { QuizService } from './quiz-service.ts'
+export { WrongBookService } from './wrong-book-service.ts'
+export { QuizStatsService } from './stats-service.ts'
+export { registerAutoQuizJobHandler, registerDiffQuizJobHandler } from './quiz-workers.ts'
