@@ -7,10 +7,11 @@
 | 架构层 | 对应包 / 应用 | 核心职责 |
 | :--- | :--- | :--- |
 | **L1 展示与多页情境层** | `apps/web` + `packages/client/core` | 6 个预设情境独立页（问答/搜索/来源/Wiki/地图雷达/独立错题）、页内受控卡片槽 + Pin 钉住、零 DOM 状态与 SSE 客户端 |
-| **L2 接入与多租户鉴权层** | `apps/server` | Hono HTTP + SSE 协议网关、JWT/PAT 鉴权中间件、`TenantContext(userId)` 注入，组装 Wiki 服务、后台任务与 Agent 工具 |
+| **L2 接入与多租户鉴权层** | `apps/server` | Hono HTTP + SSE 协议网关、JWT/PAT 鉴权中间件、`TenantContext(userId)` 注入，组装 Wiki 与题库服务、后台任务和 Agent 工具 |
 | **L3-A Agent 主循环层** | `packages/agent/runtime` | 封装 `@earendil-works/pi-agent-core` + `@earendil-works/pi-ai`；按 UI 开关动态裁剪 Tool 白名单；桥接 SSE 与 `canvas_op` |
 | **L3-B 公共能力与插槽解析层** | `packages/capabilities/*` + `packages/ingest/*` | 公共能力包 `cap-mcp-client`、`cap-asr`、`cap-media-frames`、`cap-embedding`。可拆卸 `SourcePlugin` 注册表（含进程内插件 `plugin-douyin`）、通用 `ingest-pipeline` 与 `StandardMarkdown` 校验 |
 | **L3 Wiki 业务域** | `packages/domain/wiki`（`@zhizhi/domain-wiki`） | 三类知识卡、Markdown 正文与历史版本、主题扉页、四类有向边、整卡混合检索、查重、两步合卡与拆卡、按需巡检及后台摘要和连边。由 L2 的 22 个受保护 `/api/v1/wiki/*` 路由调用 |
+| **L3 知返题库业务域** | `packages/domain/quiz`（`@zhizhi/domain-quiz`） | 异步出题、手动生成、抽题、单选和多选判分、独立错题本及每卡统计。由受保护的 `/api/v1/quiz`、`/api/v1/wrong-book` 和对话出题工具调用 |
 | **L4 基础设施与存储层** | `packages/infra/{db,storage,jobs}` | Drizzle ORM（PGlite / PostgreSQL 双驱动、pgvector、租户上下文）、对象存储接口与 LocalFs 实现、基于 `async_jobs` 表的持久化队列 |
 | **共享契约层** | `packages/shared/{brand,errors,contracts}` | 品牌 ID、结构化 `ZhizhiError` 和 Wiki 等跨端 Zod 契约（零外部业务依赖，Host 与 Client 共用） |
 
@@ -22,8 +23,8 @@
 4. **ADR-04 Git 剥离代码片段**：跨端采集器与子循环仅沉淀架构级抽象 Markdown，脱离原仓库代码快照。
 5. **ADR-05 统一问答入口 + 动态工具裁剪**：`kb_search`、`kb_browse_index` 和 `kb_read_card` 通过服务端注入的 `KbSearchProvider` 查库。`web_search` 保留联网入口。`draft_wiki_card`、`split_wiki_card` 和各类 `quiz_generate_*` 工具按每轮请求的 UI 开关裁剪。
 6. **ADR-06 预设情境多页 + 页内有限调整**：按功能分页固定情境骨架，页内卡片槽仅允许白名单预设卡片，支持 Pin 钉住防覆写，记忆表按 `user_id × page_scene` 持久化。
-7. **ADR-07 强绑定 1:N 题库与异步出题接线**：独立 `card_questions` 表允许一张卡关联多道题。显式保存新卡或实际修改正文时，Wiki 服务在事务提交后检查对应处理器，并按规则投递 `card_auto_quiz` 或 `card_diff_quiz`。新卡还受用户的自动出题偏好控制。合卡在同一事务中迁移题目、作答和错题，留存迁移题的出题版本快照后删除旧卡。
-8. **ADR-08 独立错题页解耦 + 地图驱动雷达**：`wrong_book` 仅作客观记录并支持 `active / archived / deleted`；知识雷达显式依赖知识地图拓扑与掌握度推荐下一张待学卡。
+7. **ADR-07 强绑定 1:N 题库与异步出题**：`card_questions` 按知识卡和版本关联选择题。Wiki 保存后异步投递新卡双题或改卡差量补题，两种处理器都检查用户的自动出题开关。改卡先过滤纯排版变动，再将实际文字差异与既有考点交给模型。差量补题按每卡 15 道总题数封顶，用户仍可手动继续出题。合卡时在事务中迁移题目、作答和错题，保留出题版本快照。
+8. **ADR-08 独立错题本与每卡学习统计**：作答流水与错题状态在同一事务中更新。原题和变式题共用原错题条目，活跃错题连续答对两次自动归档，答错清零。抽题先选未做题，再选活跃错题，最后选最久未练的题。题目读取隐藏答案，作答结果返回解析。统计服务提供题目数、正确率、活跃错题数及最近练习时间。
 9. **ADR-09 Wiki 整卡检索与维护**：卡片和主题各存一条可空的 1024 维向量。关键词、整卡向量和主题三路取候选，再用加权倒数排名融合。关键词路使用标题、简介和 `search_terms`，向量与主题路共同参与排序。检索最终命中的卡片才读取 Markdown 生成摘录。按需巡检读取索引，摘要润色和语义连边走队列。
 10. **ADR-10 Wiki 正文以 Markdown 文件为准**：卡片正文、历史快照和主题导读分别保存在租户目录 `u/{userId}/wiki/` 的分类目录、`.history/` 和 `topics/`。三张 Wiki 索引表保存文件路径与索引字段。服务端启动时迁移旧库，文件写入成功后移除旧正文列。卡片主题归属同步更新数据库关联、卡片 YAML 和主题扉页目录。
 11. **ADR-11 Wiki 分类与有向关系**：卡片分为实体、概念、操作三类。AI 合卡和拆卡草稿经结构校验与确定性 Markdown 渲染，再由用户确认。人工输入可使用自由 Markdown，保存时统一执行字数限制和正文双链同步。查重将达到阈值的同类卡视为合并候选。四类边为 `prerequisite`、`applies`、`contrast`、`supplement`，单卡读取按方向归入六组，`followups` 由前置边计算。
