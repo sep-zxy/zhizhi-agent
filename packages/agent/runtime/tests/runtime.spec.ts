@@ -102,6 +102,7 @@ describe('Pi Agent core runtime integration', () => {
     const search = result.turnMessages.find(m => m.role === 'toolResult' && m.toolName === 'kb_search')
     expect(JSON.stringify(search)).toContain(unread.id)
     expect(JSON.stringify(search)).not.toContain('bodyMarkdown')
+    expect(JSON.stringify(search)).not.toContain('snippet')
     expect(JSON.stringify(result.turnMessages)).toContain(target.bodyMarkdown)
     expect(events.filter(event => event.type === 'citation')).toEqual([
       { type: 'citation', citation: { kind: 'wiki_card', id: target.id, title: target.title, snippet: target.bodyMarkdown } },

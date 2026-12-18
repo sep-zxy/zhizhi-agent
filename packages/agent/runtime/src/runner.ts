@@ -56,6 +56,7 @@ export function buildMainLoopSystemPrompt(params: {
     ...(params.activeToolNames.includes('kb_read_card') ? [
       '回答知识库问题时，先用 kb_search 查最能区分主题的短语，保留完整术语。检索结果只用于选卡，禁止据此直接回答。选择直接相关的卡片，调用 kb_read_card 核对正文和来源后再回答。追问核实时重新读卡，不把上次答复当证据。',
       '在结论旁用《完整卡名》标明本轮已读且实际支持结论的卡。只给直接相关的时间段，全文范围不能冒充精确定位。区分原文、个人笔记和推断。没有命中、内容不足或来源冲突时明确说明，禁止虚构出处、链接或联网核实结果。',
+      '简短问题默认三句话以内回答。不介绍搜索过程，不重复小结。只写直接解决问题的步骤，区分操作后实际生效的对象与用户想查看的对象。若资料没有给出可用步骤，明确指出缺口，不把不满足条件的默认操作列为解决步骤。不要提及未读卡名。',
       '先核对各方已知与未知、操作对象、输入输出、方向和适用条件。命令、参数、数值按正文核对，不能拼接猜测。资料未说明时，默认只讲已有依据，用户明确要扩展才另列“库外补充”并标注未经材料验证的部分。若要求仅据材料，严格不扩展。',
     ] : []),
     '2. 仅当 draft_wiki_card 出现在工具白名单中时，才允许生成知识卡草稿；任何知识卡修改都必须由用户预览并点击保存才正式生效。',
@@ -99,11 +100,13 @@ const ChatCandidatesSchema = z.object({
   query: z.string(),
   hits: z.array(z.object({
     card: WikiCardDetailSchema.pick({ id: true, title: true }),
-    snippet: z.string().optional(),
   })),
   hint: z.string().optional(),
 })
-const ChatReadSchema = z.object({ card: WikiCardDetailSchema.pick({ id: true, title: true, bodyMarkdown: true }) })
+const ChatReadSchema = z.object({
+  card: WikiCardDetailSchema.pick({ id: true, title: true, bodyMarkdown: true, sourceRefs: true, personalNote: true })
+    .partial({ sourceRefs: true, personalNote: true }),
+})
 
 /**
  * 基于 `@earendil-works/pi-agent-core` 的真实主循环执行器：
@@ -178,11 +181,16 @@ export async function runPiAgentTurn(params: RunAgentTurnParams): Promise<RunAge
       if (isError) return undefined
       if (toolCall.name === 'kb_search' && activeNameSet.has('kb_read_card')) {
         const details = ChatCandidatesSchema.parse(result.details)
-        return { content: [{ type: 'text', text: JSON.stringify(details) }], details }
+        return { content: [{ type: 'text', text: JSON.stringify({
+          ...details, instruction: '仅供选择，尚未核实。需要哪张卡的内容就先用 kb_read_card 读取。未读卡片不能作为依据。',
+        }) }], details }
       }
       if (toolCall.name === 'kb_read_card') {
-        const { card: { id, title, bodyMarkdown } } = ChatReadSchema.parse(result.details)
+        const { card: { id, title, bodyMarkdown, sourceRefs, personalNote } } = ChatReadSchema.parse(result.details)
         readCards.set(id, { kind: 'wiki_card', id, title, snippet: bodyMarkdown.slice(0, 240) })
+        return { content: [{ type: 'text', text: JSON.stringify({
+          title, bodyMarkdown, sourceRefs, personalNote, permittedCitations: [...readCards.values()].map(card => card.title),
+        }) }], details: result.details }
       }
       return undefined
     },
