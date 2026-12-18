@@ -310,7 +310,7 @@
 
 .meadow-settings .meadow-stage { min-height: 114px; padding-block: 10px 34px; }
 .meadow-settings .meadow-field { height: 58px; }
-.meadow-settings .meadow-art { width: 250px; right: 0; bottom: 0; }
+.meadow-settings .meadow-art { width: 250px; height: 100%; right: 0; bottom: 0; }
 .meadow-settings h1 { font-size: clamp(30px,3.5vw,44px); }
 .settings-dashboard .settings-identity h2, .settings-dashboard .settings-section-head h2 { font-size: 22px; }
 .settings-model-pair .meadow-select { width: 100%; min-height: 44px; }
@@ -340,4 +340,21 @@
   .settings-page .meadow-select { padding-inline: 9px; gap: 4px; font-size: 13px; }
   .settings-page .settings-actions .zz-pill { padding-inline: 14px; flex: 1; min-height: 44px; }
   .settings-page .settings-remove { flex: 1 0 100%; }
+}
+
+.settings-model .zz-segments { padding: 0; background: transparent; border-radius: 0; border-bottom: 1px solid var(--meadow-line); }
+.settings-model .zz-segments .zz-segment {
+  position: relative; background: transparent; box-shadow: none; font-size: 14px; min-height: 44px; padding-inline: 4px;
+}
+.settings-model .zz-segment[aria-selected=true]::after {
+  content: ''; position: absolute; bottom: 0; left: 18%; right: 18%; height: 3px; background: var(--zz-brand-color); border-radius: 4px; transform: rotate(-2deg);
+}
+.settings-model .settings-scene-note { min-height: 30px; }
+.settings-model .zz-segment:hover { color: var(--zz-brand-color); }
+@media (max-width: 850px) {
+  .settings-dashboard .settings-profile { padding: 0 6px; background: transparent; box-shadow: none; border: 0; }
+  .settings-dashboard .settings-profile .zz-pill { background: transparent; border: 0; box-shadow: none; font-size: 13px; }
+  .settings-dashboard .settings-model { gap: 4px; }
+  .settings-dashboard .settings-section-head h2 { font-size: 18px; }
+  .settings-model .settings-scene-note p { font-size: 13px; }
 }

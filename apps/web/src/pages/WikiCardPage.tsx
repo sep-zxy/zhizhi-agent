@@ -84,6 +84,7 @@ function Versions({ api, token, card, saved }: Omit<DetailProps, 'deleted' | 'to
   const { busy, run, failure } = useAction()
   return <div className="stack">
     <h3>版本记录</h3>
+    <p className="muted small">{kinds[card.cardKind]} · 更新于 {formatDate(card.updatedAt)}</p>
     {failure}
     {versions.data ? versions.data.map(version => <details className="wiki-version" key={version.id}>
       <summary>v{version.versionNo} · {formatDate(version.createdAt)} · {version.title}</summary>
@@ -123,7 +124,7 @@ function Body({ api, token, card, topics, saved, deleted, mode, setMode, practic
     </button>
     {mode === 'read' ? <div className="wrap wiki-actions">
       <button className="btn compact dark" onClick={practice}>
-        <Icon name="wiki"/>{card.questionCount ? `开始练习 · ${card.questionCount}` : '关联练习'}
+        <Icon name="wiki"/>{card.questionCount ? '开始练习' : '出题练习'}
       </button>
       <Link className="btn compact" to={'/chat?q=' + encodeURIComponent(`请基于知识卡《${card.title}》举一个实际应用的例子。`)}>
         <Icon name="chat"/>继续追问
@@ -136,31 +137,38 @@ function Body({ api, token, card, topics, saved, deleted, mode, setMode, practic
           <MarkdownPreview api={api} token={token} markdown={card.bodyMarkdown}/>
         </div>
         {card.personalNote && <div className="notice wiki-note-box"><h3>我的笔记</h3><p className="wiki-note">{card.personalNote}</p></div>}
-        {!!card.sourceRefs.length && <h3>来源与导读</h3>}
-        {card.sourceRefs.map((ref, i) => <div className="unit wiki-source" key={ref.sourceId ?? ref.title + i}>
-          {ref.sourceId ? <Link className="text-btn" to={'/sources?source=' + encodeURIComponent(ref.sourceId)}>
-            {ref.title} · 回看导读和原文 ↗
-          </Link> : <strong>{ref.title}</strong>}
-          {ref.excerpt && <p className="small muted">{ref.excerpt}</p>}
-          {ref.url && /^https?:\/\//i.test(ref.url) && <a className="text-btn" href={ref.url} target="_blank" rel="noreferrer">访问原链接 ↗</a>}
-        </div>)}
-        {!!related.length && <h3>相关知识</h3>}
-        {related.map(({ key, item, label }) => <Link key={key + item.cardId} className="list-button" to={cardUrl(item.cardId)}>
-          <span className="tag">{label}</span>{item.title}<span className="small muted">{item.reason}</span></Link>)}
-        <hr/>
-        <div className="wrap wiki-footer">
-          <Link className="text-btn" to={'/map?node=' + encodeURIComponent(card.id)}><Icon name="map"/>在地图中探索</Link>
-          <button className="text-btn" onClick={() => setMode('organize')}>合并或拆分</button>
-          <WikiConfirm label="删除知识卡" busy={busy} message={async () => {
-            const impact = await api.wikiCardDeleteImpact(token, card.id)
-            return `删除《${card.title}》？关联 ${impact.questionCount} 道题、${impact.attemptCount} 次练习、` +
-              `${impact.wrongBookCount} 条错题和 ${impact.edgeCount} 条知识关系。删除后无法撤销。`
-          }} confirm={() => void run(async () => {
-            await api.deleteWikiCard(token, card.id)
-            deleted()
-          })}/>
-        </div>
-        {failure}
+        {!!card.sourceRefs.length && <details className="wiki-links">
+          <summary>来源与导读 <small>{card.sourceRefs.length}</small></summary>
+          {card.sourceRefs.map((ref, i) => <div className="wiki-source" key={ref.sourceId ?? ref.title + i}>
+            {ref.sourceId ? <Link className="text-btn" to={'/sources?source=' + encodeURIComponent(ref.sourceId)}>
+              {ref.title} ↗
+            </Link> : <strong>{ref.title}</strong>}
+            {ref.excerpt && <p className="small muted">{ref.excerpt}</p>}
+            {ref.url && /^https?:\/\//i.test(ref.url) && <a className="text-btn" href={ref.url} target="_blank" rel="noreferrer">访问原链接 ↗</a>}
+          </div>)}
+        </details>}
+        {!!related.length && <details className="wiki-links">
+          <summary>相关知识 <small>{related.length}</small></summary>
+          {related.map(({ key, item, label }) => <Link key={key + item.cardId} className="wiki-related" to={cardUrl(item.cardId)}>
+            <strong>{item.title} ↗</strong><span>{label} · {item.reason}</span>
+          </Link>)}
+        </details>}
+        <details className="wiki-links">
+          <summary>卡片管理</summary>
+          <div className="wrap wiki-footer">
+            <Link className="text-btn" to={'/map?node=' + encodeURIComponent(card.id)}><Icon name="map"/>在地图中探索</Link>
+            <button className="text-btn" onClick={() => { setMode('organize'); window.scrollTo(0, 0) }}>合并或拆分</button>
+            <WikiConfirm label="删除知识卡" busy={busy} message={async () => {
+              const impact = await api.wikiCardDeleteImpact(token, card.id)
+              return `删除《${card.title}》？关联 ${impact.questionCount} 道题、${impact.attemptCount} 次练习、` +
+                `${impact.wrongBookCount} 条错题和 ${impact.edgeCount} 条知识关系。删除后无法撤销。`
+            }} confirm={() => void run(async () => {
+              await api.deleteWikiCard(token, card.id)
+              deleted()
+            })}/>
+          </div>
+          {failure}
+        </details>
       </>}
   </>
 }
@@ -215,10 +223,10 @@ function KnowledgeCard({ api, token, id, topics, onChange, deleted, back }: Libr
         <Link to="/search" aria-label="搜索知识库"><Icon name="search"/></Link>
       </div>}
       meta={<div className="wiki-byline">
-        <span>{kinds[card.cardKind]}</span>
-        {tags.map(t => <Link key={t.id} to={'/wiki?topic=' + encodeURIComponent(t.id)}># {t.title}</Link>)}
+        {!tags.length && <span>{kinds[card.cardKind]}</span>}
+        {tags.map(t => <Link key={t.id} to={'/wiki?topic=' + encodeURIComponent(t.id)}>{t.title}</Link>)}
         {card.needsSplit && <span className="tag">建议拆分</span>}
-        <time dateTime={card.updatedAt} title={formatDate(card.updatedAt)}>{card.updatedAt.slice(0, 10)}</time>
+        {!tags.length && <time dateTime={card.updatedAt} title={formatDate(card.updatedAt)}>{card.updatedAt.slice(0, 10)}</time>}
       </div>}/>
     <div className="wiki-single">
       <CardStack pages={mode === 'edit' || mode === 'organize' ? [pages[0]] : pages} selected={practice ? 'practice' : 'body'}

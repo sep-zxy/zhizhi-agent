@@ -38,6 +38,10 @@ export function isActiveJob(status: string): boolean {
   return status === 'queued' || status === 'pending' || status === 'running'
 }
 
+function jobPriority(job: ClientJobItem): number {
+  return isActiveJob(job.status) ? 0 : job.status === 'failed' ? 1 : 2
+}
+
 export function jobTitle(job: ClientJobItem): string {
   if (job.result?.title) return job.result.title
   const input = job.payload['input']
@@ -50,7 +54,7 @@ export function jobTitle(job: ClientJobItem): string {
     case 'document': return '本地文档'
     case 'pasted-text': return '文字摘录'
     case 'web-article': return '网页文章'
-    default: return jobLabels.get(job.jobType) ?? job.jobType
+    default: return jobLabels.get(job.jobType) ?? '后台任务'
   }
 }
 
@@ -81,7 +85,7 @@ export function TaskCenter({ onClose, jobs, signedIn, onAction, error, loading }
     { label: '全部', rows: jobs },
     { label: '进行中', rows: jobs.filter(job => isActiveJob(job.status)) },
     { label: '失败', rows: jobs.filter(job => job.status === 'failed') },
-    { label: '已结束', rows: jobs.filter(job => job.status === 'succeeded' || job.status === 'cancelled') },
+    { label: '已结束', rows: jobs.filter(job => job.status === 'succeeded' || job.status === 'cancelled' || job.status === 'skipped') },
   ]
   const visible = groups.find(group => group.label === filter)?.rows ?? jobs
 
@@ -94,18 +98,18 @@ export function TaskCenter({ onClose, jobs, signedIn, onAction, error, loading }
     }
   }
 
-  return <Dialog open onClose={onClose} title="后台任务" drawer>
-    <div className="zz-stack">
+  return <Dialog open onClose={onClose} title="后台任务" drawer={jobs.length > 0}>
+    <div className="zz-stack task-center">
       {error && <Feedback tone="error" title="任务请求失败">{error}</Feedback>}
-      {!signedIn && <Feedback>登录后可查看和管理当前账号的任务。</Feedback>}
-      {signedIn && jobs.length === 0 && !error && <Feedback><span className="task-empty"><MeadowFace/>{loading ? '正在读取后台任务…' : '暂无后台任务'}</span></Feedback>}
+      {!signedIn && <Link className="task-empty" to="/settings"><MeadowFace/>登录查看任务 →</Link>}
+      {signedIn && jobs.length === 0 && !error && <div role="status" className="task-empty"><MeadowFace/>{loading ? '正在读取后台任务…' : '暂无后台任务'}</div>}
       {signedIn && jobs.length > 0 && <nav className="task-tabs" aria-label="任务状态">
         {groups.map(group => <button key={group.label} aria-pressed={group.label === filter}
           onClick={() => setFilter(group.label)}>{group.label} <span>{group.rows.length}</span></button>)}
       </nav>}
       {jobs.length > 0 && !visible.length && <p role="status">没有符合条件的任务</p>}
       <ul className="zz-list source-task-list">
-        {visible.slice().reverse().map(job => <li key={job.id} className="zz-unit zz-stack">
+        {visible.slice().reverse().sort((a, b) => jobPriority(a) - jobPriority(b)).map(job => <li key={job.id} className="zz-unit zz-stack">
           <div className="zz-row zz-spread">
             <span className="zz-row"><Icon name={job.jobType === 'ingest_sub_loop' ? 'sources' : 'wiki'} /><strong>{jobTitle(job)}</strong></span>
             <JobStatus status={job.result?.skippedReason ? 'skipped' : job.status} />

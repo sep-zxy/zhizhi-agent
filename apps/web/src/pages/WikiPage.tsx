@@ -1,4 +1,4 @@
-import { useState } from 'react'
+import { useRef, useState } from 'react'
 import { Link, useSearchParams } from 'react-router'
 import type { WikiCardSummary, WikiTopic } from '@zhizhi/contracts'
 import { MeadowHero } from '../Meadow.tsx'
@@ -49,20 +49,23 @@ function Organize({ api, token }: LibraryAccess) {
   const check = useReading('lint', () => api.lintWiki(token))
   if (!check.data) return <ReadingStatus state={check}/>
   const report = check.data
-  return <section className="glass stack search-panel wiki-report">
-    <div className="row-between"><h2>知识库体检</h2><button className="btn compact" onClick={check.refresh}>重新检查</button></div>
-    <p className="small muted">已检查 {report.scannedCardCount} 张知识卡</p>
-    <h3>内容相似 · {report.duplicatePairs.length}</h3>
-    {report.duplicatePairs.map(pair => <div className="unit" key={pair.cardAId + pair.cardBId}>
-      <span className="tag">相似度 {Math.round(pair.similarity * 100)}%</span>
-      <Link to={cardUrl(pair.cardAId)}>{pair.cardATitle} ↗</Link>
-      <Link to={cardUrl(pair.cardBId)}>{pair.cardBTitle} ↗</Link>
-    </div>)}
-    {([['建议拆分', report.oversizedCards], ['未关联其他卡片', report.orphanCards], ['缺少来源', report.unsourcedCards]] as const)
-      .map(([name, items]) => <div className="stack" key={name}>
-        <h3>{name} · {items.length}</h3>
-        {items.map(item => <Link key={item.cardId} className="list-button" to={cardUrl(item.cardId)}>{item.title} ↗</Link>)}
+  return <section className="wiki-report">
+    <div className="row-between"><span>已检查 {report.scannedCardCount} 张知识卡</span><button className="btn compact" onClick={check.refresh}>重新检查</button></div>
+    <details className="wiki-findings">
+      <summary>内容相似 <small>{report.duplicatePairs.length} 组</small></summary>
+      {report.duplicatePairs.map(pair => <div className="wiki-pair" key={pair.cardAId + pair.cardBId}>
+        <small>{Math.round(pair.similarity * 100)}%</small>
+        <Link state={{ shelf: true }} to={cardUrl(pair.cardAId)}>{pair.cardATitle} ↗</Link>
+        <Link state={{ shelf: true }} to={cardUrl(pair.cardBId)}>{pair.cardBTitle} ↗</Link>
       </div>)}
+      {!report.duplicatePairs.length && <p>没有发现相似的知识卡。</p>}
+    </details>
+    {([['建议拆分', report.oversizedCards], ['未关联其他卡片', report.orphanCards], ['缺少来源', report.unsourcedCards]] as const)
+      .map(([name, items]) => <details className="wiki-findings" key={name}>
+        <summary>{name} <small>{items.length} 张</small></summary>
+        {items.map(item => <Link state={{ shelf: true }} key={item.cardId} to={cardUrl(item.cardId)}>{item.title} ↗</Link>)}
+        {!items.length && <p>没有需要处理的卡片。</p>}
+      </details>)}
   </section>
 }
 
@@ -70,6 +73,7 @@ function Directory({ api, token, todos }: LibraryAccess & { todos: boolean }) {
   const [params, setParams] = useSearchParams()
   const [editor, setEditor] = useState<'create' | 'edit'>()
   const [preview, setPreview] = useState<WikiCardSummary>()
+  const field = useRef<HTMLInputElement>(null)
   const [more, setMore] = useState(false)
   const query = params.get('q') ?? ''
   const topics = useReading('topics', () => api.listWikiTopics(token))
@@ -108,6 +112,28 @@ function Directory({ api, token, todos }: LibraryAccess & { todos: boolean }) {
     }
     return b.updatedAt.localeCompare(a.updatedAt)
   })
+  const counts = new Map<WikiTopic['id'] | 'none', number>()
+  for (const card of collection) {
+    if (!card.topicIds.length) counts.set('none', (counts.get('none') ?? 0) + 1)
+    for (const id of card.topicIds) counts.set(id, (counts.get(id) ?? 0) + 1)
+  }
+  const topicItems = [
+    { id: '', title: '全部主题', count: collection.length },
+    ...(topics.data ?? []).map((t) => {
+      const parent = t.parentTopicId && topicNames.get(t.parentTopicId)
+      return { id: t.id, title: parent ? parent + ' / ' + t.title : t.title, count: counts.get(t.id) ?? 0 }
+    }),
+    { id: 'none', title: '未分类', count: counts.get('none') ?? 0 },
+  ]
+  const selectedTopic = uncategorized ? 'none' : topic?.id ?? ''
+  const practiceCards = visible.filter(card => card.questionCount > 0)
+  const latest = practiceCards.reduce<WikiCardSummary | undefined>((last, card) => {
+    const when = state.get(card.id)?.lastAttemptAt
+    return when && (!last || when > (state.get(last.id)?.lastAttemptAt ?? '')) ? card : last
+  }, undefined)
+  const wrongCards = practiceCards.filter(card => state.get(card.id)?.activeWrongCount)
+  const untriedCards = practiceCards.filter(card => !state.get(card.id)?.attemptedCount)
+  const resume = wrongCards[0] ?? untriedCards[0] ?? latest
   const pageSize = list ? 24 : 12
   const total = Math.ceil(visible.length / pageSize)
   const page = Math.max(1, Math.min(total, Number.parseInt(params.get('page') ?? '1', 10) || 1))
@@ -133,29 +159,23 @@ function Directory({ api, token, todos }: LibraryAccess & { todos: boolean }) {
   }
   return <>
     <MeadowHero title={todos ? '待学清单' : '知识库'} variant="wiki">
-      <label className="wiki-query"><Icon name="search"/>
-        <input type="search" aria-label="在知识库中查找" placeholder={todos ? '搜索待学卡片' : '搜索知识卡'} value={query}
+      <div className="wiki-query"><Icon name="search"/>
+        <input type="search" ref={field} aria-label="在知识库中查找" placeholder={todos ? '搜索待学卡片' : '搜索知识卡'} value={query}
           onChange={e => change('q', e.target.value)}/>
-      </label>
+        {query && <button type="button" className="find-clear" aria-label="清空搜索" onClick={() => {
+          change('q', '')
+          field.current?.focus()
+        }}><Icon name="close"/></button>}
+      </div>
     </MeadowHero>
     <section className="meadow-wrap wiki-shelf">
       <div className="wiki-toolbar">
         <LibraryTabs active={todos ? '待学' : '全部知识卡'}/>
-        <div className="wiki-result-bar" data-many={(topics.data?.length ?? 0) > 3 || topics.data?.some(item => item.title.length > 5)}>
-          <div className="wiki-topic-strip" role="group" aria-label="按主题浏览">
-            <button aria-pressed={!topic && !uncategorized} onClick={() => change('topic', '')}>
-              全部 <small>{ready ? collection.length : '…'}</small>
-            </button>
-            {topics.data?.map(t => <button key={t.id} title={t.title} aria-pressed={topic?.id === t.id}
-              onClick={() => change('topic', t.id)}>{t.title}</button>)}
-            <button aria-pressed={uncategorized} onClick={() => change('topic', 'none')}>未分类</button>
-          </div>
-          <MeadowSelect className="wiki-topic-picker" aria-label="主题" value={params.get('topic') ?? ''} onChange={e => change('topic', e.target.value)}>
-            <option value="">全部 · {ready ? collection.length : '…'}</option>
-            <option value="none">未分类</option>
-            {topics.data?.map(t => <option key={t.id} value={t.id}>
-              {t.parentTopicId && topicNames.get(t.parentTopicId) ? topicNames.get(t.parentTopicId) + ' / ' : ''}{t.title} · {t.cardCount}
-            </option>)}
+        <div className="wiki-result-bar">
+          <MeadowSelect className="wiki-topic-picker" aria-label="主题" value={selectedTopic}
+            displayValue={topic?.title ?? (uncategorized ? '未分类' : '全部主题')}
+            onChange={e => change('topic', e.target.value)}>
+            {topicItems.map(item => <option key={item.id} value={item.id}>{item.title} · {item.count}</option>)}
           </MeadowSelect>
           <button className="wiki-more" aria-label="筛选" title="筛选及管理主题" aria-controls="wiki-filters"
             aria-expanded={more} data-filtered={!!(kind || progress || period)} onClick={() => setMore(!more)}>
@@ -183,43 +203,66 @@ function Directory({ api, token, todos }: LibraryAccess & { todos: boolean }) {
           <option value="">全部时间</option>
           {[7, 30, 90].map(n => <option key={n} value={n}>近 {n} 天</option>)}
         </MeadowSelect>
-        <button onClick={() => setEditor(editor ? undefined : topic ? 'edit' : 'create')}>
+        <button className="wiki-mobile-topic" onClick={() => setEditor(editor ? undefined : topic ? 'edit' : 'create')}>
           {editor ? '取消' : topic ? '编辑主题' : '＋ 新建主题'}
         </button>
-        {topic && !editor && <button onClick={() => setEditor('create')}>＋ 新建</button>}
+        {topic && !editor && <button className="wiki-mobile-topic" onClick={() => setEditor('create')}>＋ 新建</button>}
         <button onClick={refresh}>刷新</button>
         <Link to="/map"><Icon name="map"/>知识地图</Link>
         <Link to="/sources"><Icon name="plus"/>收集来源</Link>
       </div>
-      {topic?.guideMarkdown && <details className="wiki-guide"><summary>{topic.title} · 主题导读</summary>
-        <MarkdownPreview api={api} token={token} markdown={topic.guideMarkdown}/></details>}
-      {editor && topics.data && <TopicEditor api={api} token={token} key={editor} topics={topics.data}
-        topic={editor === 'edit' ? topic : undefined} done={(updated) => {
-          refresh()
-          change('topic', updated?.id ?? '')
-        }}/>}
-      {(filtered || todos) && <div className="wiki-count" aria-live="polite">
-        <span>{topic ? topic.title + ' · ' : uncategorized ? '未分类 · ' : ''}{ready ? `共 ${visible.length} 张` : '读取中'}
-          {todos && ' · 未练过或有错题'}</span>
-        {filtered && <button onClick={clear}>清除筛选</button>}
-      </div>}
-      {!ready ? <ReadingStatus state={!topics.data ? topics : !cards.data ? cards : stats}/> : visible.length ? <>
-        <div className={`wiki-tiles ${list ? 'is-list' : ''}`}>
-          {visible.slice(start, start + pageSize).map(card => <ShelfCard key={card.id} card={card}
-            topicNames={topicNames} progress={state.get(card.id)} preview={() => setPreview(card)}/>)}
+      <div className="wiki-catalog">
+        <aside className="wiki-browse">
+          {ready && resume && !query && page === 1 && <Link className="wiki-resume" state={{ shelf: true }}
+            to={cardUrl(resume.id) + '?face=practice&resume=' + (state.get(resume.id)?.activeWrongCount ? 'wrong' : 'next')}>
+            <span>{wrongCards.length ? '复习错题' : latest ? '继续练习' : '开始练习'}</span>
+            <strong>{wrongCards.length ? `${wrongCards.length} 张知识卡`
+              : untriedCards.length ? `${untriedCards.length} 张未练习` : resume.title}</strong>
+            <Icon name="arrow"/>
+          </Link>}
+          <nav aria-label="按主题浏览" className="wiki-topics">
+            {topicItems.map(item => <button key={item.id} aria-pressed={selectedTopic === item.id}
+              onClick={() => change('topic', item.id)}>
+              <span>{item.title}</span><small>{ready ? item.count : '…'}</small>
+            </button>)}
+          </nav>
+          <div className="wiki-topic-actions">
+            {editor ? <button onClick={() => setEditor(undefined)}>取消</button> : <>
+              <button onClick={() => setEditor('create')}>＋ 新建主题</button>
+              {topic && <button onClick={() => setEditor('edit')}>编辑主题</button>}
+            </>}
+          </div>
+        </aside>
+        <div className="wiki-results">
+          {editor && topics.data && <TopicEditor api={api} token={token} key={editor} topics={topics.data}
+            topic={editor === 'edit' ? topic : undefined} done={(updated) => {
+              refresh()
+              change('topic', updated?.id ?? '')
+            }}/>}
+          {topic?.guideMarkdown && !editor && <details className="wiki-guide"><summary>主题导读</summary>
+            <MarkdownPreview api={api} token={token} markdown={topic.guideMarkdown}/></details>}
+          {(kind || progress || period > 0 || query) && <div className="wiki-count" aria-live="polite">
+            <span>{ready ? `共 ${visible.length} 张` : '读取中'}</span>
+            <button onClick={clear}>清除筛选</button>
+          </div>}
+          {!ready ? <ReadingStatus state={!topics.data ? topics : !cards.data ? cards : stats}/> : visible.length ? <>
+            <div className={`wiki-tiles ${list ? 'is-list' : ''}`}>
+              {visible.slice(start, start + pageSize).map(card => <ShelfCard key={card.id} card={card}
+                topicNames={topicNames} activeTopic={selectedTopic} chooseTopic={id => change('topic', id)}
+                progress={state.get(card.id)} preview={() => setPreview(card)}/>)}
+            </div>
+            <Pages current={page} total={total} jump={(n) => {
+              change('page', String(n))
+              window.scrollTo(0, 0)
+            }}/>
+          </> : <section className="wiki-welcome">
+            <img src="/brand/avatar.svg" width="68" height="68" alt="知枝"/>
+            <h2>{filtered ? '没有匹配的知识卡' : todos ? '待学清单已完成' : '从第一张知识卡开始'}</h2>
+            {filtered && !kind && !progress && !period && !query && <button className="btn dark" onClick={clear}>查看全部</button>}
+            {!filtered && <Link className="btn dark" to={todos ? '/wiki' : '/chat'}>{todos ? '返回知识卡' : '收集材料'} →</Link>}
+          </section>}
         </div>
-        <Pages current={page} total={total} jump={(n) => {
-          change('page', String(n))
-          window.scrollTo(0, 0)
-        }}/>
-      </> : <section className="glass wiki-welcome">
-        <img src="/brand/avatar.svg" width="68" height="68" alt="知枝"/>
-        <h2>{filtered ? '没有匹配的知识卡' : todos ? '待学清单已完成' : '从第一张知识卡开始'}</h2>
-        <p>{filtered ? '换个主题或放宽筛选条件，再看看其他卡片。' : todos
-          ? '未练习和仍有错题的知识卡会出现在这里。' : '把一段材料发给知枝，读完导读后，挑选值得留下的观点。'}</p>
-        {filtered ? <button className="btn dark" onClick={clear}>查看全部</button>
-          : <Link className="btn dark" to={todos ? '/wiki' : '/chat'}>{todos ? '返回知识卡' : '去对话'} →</Link>}
-      </section>}
+      </div>
       {preview && <Preview api={api} token={token} card={preview} close={() => setPreview(undefined)}/>}
     </section>
   </>
@@ -234,7 +277,7 @@ function Library({ api, token }: LibraryAccess) {
     <MeadowHero variant="wiki" title={tab === 'history' ? '练习记录' : '整理知识库'}/>
     <div className="meadow-wrap">
       <LibraryTabs active={tab === 'history' ? '练习记录' : '整理'}/>
-      {tab === 'history' ? <section className="glass stack search-panel wiki-report">
+      {tab === 'history' ? <section className="wiki-report">
         {history.data ? <PracticeHistory api={api} token={token} cards={history.data}/> : <ReadingStatus state={history}/>}
       </section> : <Organize api={api} token={token}/>}
     </div>

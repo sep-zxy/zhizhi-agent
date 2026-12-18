@@ -61,7 +61,7 @@ export function Reorganize({ api, token, card, saved }: LibraryAccess & {
         <button className="filter" aria-pressed={!merging} onClick={() => setMode('split')}>拆分此卡</button>
       </div>
       {merging && (!cards.data ? <ReadingStatus state={cards}/> : <>
-        {cards.data.length > 12 && <input type="search" className="input" placeholder="按标题筛选要合并的卡片"
+        {cards.data.length > 12 && <input type="search" className="input" placeholder="搜索知识卡"
           aria-label="按标题筛选要合并的卡片" value={search} onChange={(event) => {
             setSearch(event.target.value)
             setSourceId('')
@@ -76,8 +76,8 @@ export function Reorganize({ api, token, card, saved }: LibraryAccess & {
       </>)}
       <label>整理要求（可选）<textarea className="input" value={instruction} rows={2} onChange={e => setInstruction(e.target.value)}/></label>
     </fieldset>
-    {!preview ? <button className="btn self-start" disabled={busy || (merging && !source)} onClick={() => void run(loadPreview)}>
-      {busy ? '生成预览中…' : '生成整理预览'}</button> : <>
+    {!preview ? <button className="btn dark self-start" disabled={busy || (merging && !source)} onClick={() => void run(loadPreview)}>
+      {busy ? '生成预览中…' : merging ? '预览合并' : '预览拆分'}</button> : <>
       {preview.isFaux && <p className="notice small">当前为模拟结果，确认后仍会真实修改知识库。</p>}
       {('draft' in preview ? [preview.draft] : preview.draftCards).map((draft, index) => <div key={index} className="unit">
         <h2>{draft.title}</h2>

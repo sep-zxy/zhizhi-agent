@@ -1,4 +1,4 @@
-import { createContext, lazy, Suspense, useContext, useEffect, useRef, useState, type ReactElement, type ReactNode } from 'react'
+import { createContext, lazy, memo, Suspense, useContext, useEffect, useRef, useState, type ReactElement, type ReactNode } from 'react'
 import { Link, useLocation } from 'react-router'
 import {
   applyCanvasOperation, collectPinnedSlotIds, toggleSlotPin, classifySource,
@@ -7,14 +7,15 @@ import {
 } from '@zhizhi/client-core'
 import { DrawnQuestionSchema, UiSwitchStateSchema, WikiCardIdSchema, WikiSplitResultSchema, type CanvasSlotState, type ChatHistory, type Citation, type WikiCardSummary } from '@zhizhi/contracts'
 import { MeadowFace, MeadowHero, SourceStamp } from '../../Meadow.tsx'
-import { errorMessage, formatDate } from '../../format.ts'
+import { errorMessage } from '../../format.ts'
+import { localDemo } from '../../environment.ts'
 import { Feedback, Icon, PillButton, TextButton } from '../ui/index.tsx'
 import { JobProgress, JobStatus, isActiveJob } from './TaskCenter.tsx'
 import './meadow-chat.css'
 
 const Exercise = lazy(() => import('../../pages/WikiPractice.tsx').then(module => ({ default: module.Exercise })))
 const SourceImportDialog = lazy(() => import('./SourceImportDialog.tsx').then(module => ({ default: module.SourceImportDialog })))
-const MarkdownPreview = lazy(() => import('./MarkdownPreview.tsx').then(module => ({ default: module.MarkdownPreview })))
+const MarkdownPreview = memo(lazy(() => import('./MarkdownPreview.tsx').then(module => ({ default: module.MarkdownPreview }))))
 
 type Turn = ChatHistory['messages'][number]
 
@@ -36,8 +37,9 @@ function SlotPreview({ slot }: { readonly slot: CanvasSlotState }): ReactElement
   return typeof text === 'string' ? <p>{text}</p> : <Feedback>这条内容暂时无法预览。</Feedback>
 }
 
-function Conversation({ messages, api, token, onClip }: {
+function Conversation({ messages, api, token, onClip, busy }: {
   readonly messages: readonly Turn[]
+  readonly busy: boolean
   readonly api: ZhizhiApiClient
   readonly token: string
   readonly onClip: (text: string) => void
@@ -58,6 +60,7 @@ function Conversation({ messages, api, token, onClip }: {
     }
     scrollToReply()
     const observer = new ResizeObserver(scrollToReply)
+    observer.observe(container)
     if (container.lastElementChild) observer.observe(container.lastElementChild)
     return () => observer.disconnect()
   }, [count])
@@ -75,7 +78,7 @@ function Conversation({ messages, api, token, onClip }: {
             <MarkdownPreview markdown={turn.content} token={token} api={api} />
           </Suspense> : <p className="meadow-waiting">正在查找相关知识卡…</p>}
           <References citations={turn.citations}/>
-          {turn.content && <div><TextButton onClick={() => onClip(turn.content)}>摘录这条回答</TextButton></div>}
+          {turn.content && <div><TextButton disabled={busy} onClick={() => onClip(turn.content)}>摘录这条回答</TextButton></div>}
         </>}
       </div>)}
     </div>
@@ -172,6 +175,31 @@ const ChatContext = createContext<ReturnType<typeof useChatState> | null>(null)
 
 export function ChatSession({ children, ...props }: SessionProps & { children: ReactNode }) {
   const state = useChatState(props)
+  useEffect(() => {
+    const viewport = window.visualViewport
+    if (!viewport) return
+    const root = document.documentElement.style
+    function adjustInset() {
+      if (!viewport) return
+      const inset = window.innerHeight - viewport.height - viewport.offsetTop
+      if (viewport.scale !== 1 || inset < 80) {
+        root.removeProperty('--chat-keyboard')
+        return
+      }
+      root.setProperty('--chat-keyboard', inset + 'px')
+      const active = document.activeElement
+      if (active?.matches('#main-content .meadow-message textarea')) {
+        active.closest('form')?.scrollIntoView({ block: 'nearest' })
+      }
+    }
+    viewport.addEventListener('resize', adjustInset)
+    viewport.addEventListener('scroll', adjustInset)
+    return () => {
+      viewport.removeEventListener('resize', adjustInset)
+      viewport.removeEventListener('scroll', adjustInset)
+      root.removeProperty('--chat-keyboard')
+    }
+  }, [])
   return <ChatContext.Provider value={state}>{children}</ChatContext.Provider>
 }
 
@@ -187,7 +215,8 @@ export function ChatWorkbench({
     submitted, setSubmitted, controller, quoting, setQuoting, quoted, setQuoted,
   } = state
   const [wrongCount, setWrongCount] = useState(0)
-  const [study, setStudy] = useState<WikiCardSummary[]>([])
+  const [studyCount, setStudyCount] = useState(0)
+  const [exampleIndex, setExampleIndex] = useState(0)
   const [importMode, setImportMode] = useState<'file' | 'text' | null>(null)
   const [recentError, setRecentError] = useState('')
   const [recent, setRecent] = useState<ClientSourceSummary[]>([])
@@ -199,34 +228,40 @@ export function ChatWorkbench({
   const cardId = compact ? pathname.match(/^\/wiki\/cards\/([^/]+)$/)?.[1] : null
   const completed = jobs.filter(job => job.status === 'succeeded').map(job => job.id).join('|')
   const materials = classifySource(draft)
-  const looksLikeQuestion = materials.sourceType === 'chat_excerpt' && /[?？]$|^(怎么|为什么|如何|什么|查一下|有哪些|之前|上次|帮我查)/u.test(draft.trim())
+  const looksLikeQuestion = materials.sourceType === 'chat_excerpt' && !draft.includes('\n') && draft.length <= 100 &&
+    /[?？]$|^(怎么|为什么|如何|什么|查一下|有哪些|之前|上次|帮我查)/u.test(draft.trim())
   const mode = choice ?? ((!draft && (compact || askFirst)) || looksLikeQuestion ? 'ask' : 'collect')
-  const receipts = jobs.slice().reverse().filter(job => job.jobType === 'ingest_sub_loop' &&
-    (job.id === submitted?.jobId || isActiveJob(job.status))).slice(0, 4)
+  const asking = mode === 'ask'
+  const unsupportedLink = localDemo && !asking && materials.sourceType !== 'chat_excerpt'
+  const job = submitted && jobs.find(item => item.id === submitted.jobId)
+  const messages = pending.length ? [...(history?.messages ?? []), ...pending] : history?.messages
+  const chatting = asking && !!messages?.length
+  const showDesk = !compact && !chatting
+  const emptyDesk = !recent.length && !cards.length
 
   useEffect(() => {
     if (mode === 'ask') requestHistory(true)
   }, [mode, requestHistory])
 
   useEffect(() => {
-    if (!token || compact || (mode === 'ask' && history?.messages.length)) return
+    if (!token || !showDesk) return
     let active = true
     void Promise.all([
-      api.listSourceSummaries(token, { pageSize: 3 }), api.listWikiCards(token), api.quizStats(token),
+      api.listSourceSummaries(token, { pageSize: 2 }), api.listWikiCards(token), api.quizStats(token),
     ]).then(([items, saved, stats]) => {
       if (!active) return
       setWrongCount(stats.reduce((sum, item) => sum + item.activeWrongCount, 0))
       const due = new Set(stats.filter(s => s.totalQuestions && (!s.attemptedCount || s.activeWrongCount)).map(s => s.cardId))
-      setStudy(saved.filter(card => due.has(card.id)))
+      setStudyCount(saved.filter(card => due.has(card.id)).length)
       setRecent(items.sources)
       setWaiting(items.counts.drafts)
-      setCards(saved)
+      setCards(saved.slice(0, 3))
       setRecentError('')
     }).catch((reason: unknown) => {
       if (active) setRecentError(errorMessage(reason))
     })
     return () => { active = false }
-  }, [api, token, completed, compact, revision, mode, history?.messages.length])
+  }, [api, token, completed, showDesk, revision])
 
   function imported(result: IngestSourceResponse): void {
     setSubmitted(result)
@@ -283,7 +318,7 @@ export function ChatWorkbench({
 
   async function submit(): Promise<void> {
     const message = draft.trim()
-    if (!token || busy || quoting || !message) return
+    if (!token || busy || quoting || !message || unsupportedLink) return
     setFailure('')
     setBusy(true)
     try {
@@ -320,7 +355,7 @@ export function ChatWorkbench({
       }
       setDraft('')
       setQuoted(false)
-      setChoice(mode === 'ask' ? 'ask' : null)
+      setChoice(mode)
     } catch (error) {
       setFailure(errorMessage(error))
     } finally {
@@ -329,27 +364,15 @@ export function ChatWorkbench({
     }
   }
 
-  const messages = pending.length ? [...(history?.messages ?? []), ...pending] : history?.messages
-  const metrics = [
-    { label: '待选卡', count: waiting, to: '/sources?filter=drafts', icon: 'sources' },
-    { label: '待练习', count: study.length, to: '/wiki?tab=todos', icon: 'wiki' },
-    { label: '错题本', count: wrongCount, to: '/wrong-book', icon: 'review' },
-  ] as const
-  const asking = mode === 'ask'
-  const chatting = asking && !!messages?.length
-  const examples = cards.slice(0, 3).map((card, index) => {
-    if (/[?？]$/u.test(card.title)) return card.title
-    if (index === 0) return `“${card.title}”怎么用？`
-    if (index === 1) return `举例说明“${card.title}”`
-    return `“${card.title}”的要点是什么？`
-  })
+  const example = cards[exampleIndex]?.title ?? cards[0]?.title
+  const suggestion = example && (/[?？]$/u.test(example) ? example : `“${example}”怎么用？`)
   const focusMode = (next: 'collect' | 'ask') => {
     setChoice(next)
     field.current?.focus()
   }
   const placeholders = {
-    collect: compact ? '粘贴链接、文字或视频口令…' : '粘贴链接、视频口令，或写下你刚解决的问题…',
-    ask: compact ? '输入问题或关键词…' : '输入问题，找回知识卡中的观点和例子…',
+    collect: localDemo ? '粘贴一段文字，或记下刚刚的想法…' : '粘贴链接、视频口令，或写下想法…',
+    ask: localDemo ? '输入知识卡标题或关键词…' : '想从知识库里找回什么？',
   }
   return <div className={compact ? 'meadow-chat zz-chat-compact' : 'meadow-chat'} data-chatting={chatting || undefined}>
     {!compact && !chatting && <MeadowHero variant="home" title={asking
@@ -357,16 +380,15 @@ export function ChatWorkbench({
       : <>今天想<br/>记住什么？</>} />}
     <div className={compact ? 'meadow-compose' : 'meadow-compose meadow-wrap'}>
       <div className="meadow-chat-sheet">
-        <div className="meadow-mode">
+        <div className="meadow-mode" role="group" aria-label="选择收集或提问">
           <button aria-pressed={!asking} disabled={busy || quoting} onClick={() => focusMode('collect')}><Icon name="sources" />收资料</button>
           <button aria-pressed={asking} disabled={busy || quoting} onClick={() => focusMode('ask')}><Icon name="chat" />问知识库</button>
-          {!compact && <span>{asking ? '从我的知识库中找答案' : '支持 B 站、抖音、网页和文档'}</span>}
         </div>
         {mode === 'ask' && token && !history && !historyError && <small role="status">读取对话中…</small>}
-        {mode === 'ask' && token && messages && messages.length > 0 && <Conversation api={api} token={token} messages={messages}
+        {mode === 'ask' && token && messages && messages.length > 0 && <Conversation api={api} token={token} messages={messages} busy={busy || quoting}
           onClip={(text) => {
             setChoice('collect')
-            setDraft(text)
+            setDraft(previous => previous ? previous + '\n\n' + text : text)
             setQuoted(false)
             field.current?.focus()
           }} />}
@@ -412,28 +434,30 @@ export function ChatWorkbench({
               <Icon name="link"/>{quoting ? '正在读取…' : sourceId ? '引用当前资料' : '引用当前知识卡'}
             </button>}
           <textarea ref={field} aria-label={compact ? '问知枝，输入资料或问题' : '输入资料或问题'} rows={2}
+            enterKeyHint="enter" aria-keyshortcuts="Control+Enter Meta+Enter"
             onKeyDown={(event) => {
               if (event.key === 'Enter' && (event.metaKey || event.ctrlKey) && !event.nativeEvent.isComposing && token) {
                 event.preventDefault()
                 if (mode === 'collect' || (history && draft.length <= 8000)) void submit()
               }
             }}
-            value={draft} required disabled={busy} readOnly={quoting} maxLength={mode === 'ask' ? 8000 : 100_000}
+            value={pending.length ? '' : draft} required disabled={busy} readOnly={quoting} maxLength={mode === 'ask' ? 8000 : 100_000}
             onChange={(event) => {
               if (!draft && (compact || askFirst) && !choice) setChoice('ask')
               setDraft(event.target.value)
               if (!event.target.value) setQuoted(false)
             }}
-            placeholder={placeholders[mode]} />
-          {mode === 'collect' && draft.trim() && <small className="zz-muted">
-            {materials.sourceType === 'video_note' ? '将读取视频或图文' : materials.sourceType === 'web_article' ? '将提取公开网页正文' : '将按文字摘录整理'}
-            {token && materials.sourceType !== 'chat_excerpt' && <TextButton onClick={() => setImportMode('text')}>改贴正文</TextButton>}
-          </small>}
+            placeholder={pending.length ? '' : placeholders[mode]} />
+          {unsupportedLink ? <Feedback tone="error">演示环境无法读取链接，请粘贴正文。</Feedback>
+            : !asking && materials.sourceType !== 'chat_excerpt' && <small className="zz-muted">
+              {materials.sourceType === 'video_note' ? '将读取视频或图文' : '将提取公开网页正文'}
+              {token && <TextButton onClick={() => setImportMode('text')}>改贴正文</TextButton>}
+            </small>}
           <div className="meadow-chat-foot">
             {token ? <>
-              <TextButton aria-label="上传文档" title="上传文档" disabled={busy || quoting} onClick={() => setImportMode('file')}>
+              {!localDemo && <TextButton aria-label="上传文档" title="上传文档" disabled={busy || quoting} onClick={() => setImportMode('file')}>
                 <Icon name="file" /><span>上传文档</span>
-              </TextButton>
+              </TextButton>}
               {asking && <details className="meadow-skills"
                 onBlur={(e) => { if (!e.currentTarget.contains(e.relatedTarget)) e.currentTarget.open = false }}
                 onKeyDown={(e) => {
@@ -454,9 +478,12 @@ export function ChatWorkbench({
                       quizTools: { ...switches.quizTools, mcq: !switches.quizTools.mcq } })}/>选择题</label>
                 </div>
               </details>}
+              {localDemo && <small className="meadow-demo-limit">
+                {asking ? '本机查卡，不调用 AI' : '演示仅收纯文字'}
+              </small>}
               <span className="meadow-key">Ctrl / ⌘ + Enter</span>
               <PillButton type="submit" loadingLabel={busy ? '发送中…' : undefined}
-                disabled={quoting || !draft.trim() || (mode === 'ask' && (!history || draft.length > 8000))}>
+                disabled={quoting || unsupportedLink || !draft.trim() || (mode === 'ask' && (!history || draft.length > 8000))}>
                 {mode === 'ask' ? '提问' : '开始整理'}<Icon name="arrow" />
               </PillButton>
             </> : <Link className="zz-pill zz-pill--primary" to="/settings"
@@ -465,70 +492,71 @@ export function ChatWorkbench({
         </form>
         {mode === 'ask' && draft.length > 8000 && <Feedback tone="error">问题需在 8000 字以内。</Feedback>}
       </div>
-      {!compact && !chatting && token && waiting !== undefined && !recentError &&
-        <nav className="meadow-tasks" aria-label="待处理">
-          {metrics.map(item => <Link key={item.to} to={item.to}>
-            <Icon name={item.icon}/><span>{item.label}</span><b>{item.count}</b><Icon name="arrow"/>
-          </Link>)}
-        </nav>}
-      {!compact && !chatting && !draft && examples.length > 0 &&
+      {showDesk && asking && !draft && suggestion &&
         <div className="meadow-examples" role="group" aria-label="根据最近保存的知识卡提问">
           <span>试着问</span>
-          <div>{examples.map((question, index) =>
-            <button key={index} disabled={busy} title={question} onClick={() => {
-              setDraft(question)
-              focusMode('ask')
-            }}>{question}</button>)}</div>
+          <button type="button" disabled={busy} title={suggestion} onClick={() => {
+            setDraft(suggestion)
+            focusMode('ask')
+          }}>{suggestion}</button>
+          {cards.length > 1 && <TextButton disabled={busy}
+            onClick={() => setExampleIndex(index => (index + 1) % cards.length)}>换一个</TextButton>}
         </div>}
-      {submitted && !jobs.some(job => job.id === submitted.jobId) && <Feedback>资料已提交，可在任务中查看进度。</Feedback>}
-      {!chatting && receipts.map(job => <div key={job.id} className="zz-unit zz-stack" role="status">
+      {submitted && !asking && !job && <Feedback>资料已提交，可在任务中查看进度。</Feedback>}
+      {!asking && job && <div className="zz-unit zz-stack" role="status">
         <div className="zz-row zz-spread"><strong>{job.result?.title ?? '资料整理'}</strong><JobStatus status={job.status} /></div>
-        {isActiveJob(job.status) && <><JobProgress job={job} /><small>可先离开，整理好后在知识来源中查看。</small></>}
+        {isActiveJob(job.status) && <JobProgress job={job} />}
         {job.result?.warnings?.map(warning => <Feedback key={warning}>{warning}</Feedback>)}
         {job.errorText && <Feedback tone="error">{job.errorText}</Feedback>}
         {job.status === 'failed' && job.payload['pluginId'] === 'web-article' &&
           <div><TextButton onClick={() => setImportMode('text')}>改为粘贴正文</TextButton></div>}
         {job.status === 'succeeded' && job.result?.sourceId &&
-          <Link className="zz-inline-link" to={`/sources?source=${job.result.sourceId}`}>查看整理结果</Link>}
-      </div>)}
+          <Link className="zz-inline-link" to={`/sources?source=${job.result.sourceId}`} onClick={() => setSubmitted(null)}>查看整理结果</Link>}
+        {!isActiveJob(job.status) && <TextButton onClick={() => setSubmitted(null)}>收起</TextButton>}
+      </div>}
     </div>
-    {!compact && !chatting && <aside className="meadow-desk meadow-wrap">
-      {recentError && <Feedback tone="error">{recentError}</Feedback>}
-      <section className="meadow-tray">
-        <div className="meadow-tray-heading">
-          <h2>最近收集</h2>
-          <Link to="/sources">全部来源 <Icon name="arrow"/></Link>
-        </div>
-        {recent.map((source) => {
-          const plugin = source.pluginId
-          return <Link key={source.id} className="meadow-tray-row" to={`/sources?source=${source.id}`}>
-            <SourceStamp kind={plugin === 'bilibili' ? 'bili' : plugin === 'douyin' ? 'video'
-              : plugin === 'document' ? 'file' : plugin === 'web-article' ? 'article' : 'text'}/>
-            <span><strong>{source.title}</strong>
-              <small>{plugin === 'bilibili' ? 'B 站视频' : plugin === 'douyin' ? '抖音' : plugin === 'document' ? '文档' : plugin === 'web-article' ? '网页' : '摘录'}
-                <i/>{source.pendingCount ? `${source.pendingCount} 张待选卡` : source.hasGuide ? '查看导读' : '阅读原文'}<i/>{formatDate(source.createdAt).split(' ')[0]}</small>
-            </span>
-            <Icon name="arrow" />
-          </Link>
-        })}
-        {!recent.length && !recentError && (token && waiting === undefined ? <p role="status" className="meadow-tray-empty">正在读取资料…</p> : <div className="meadow-tray-empty"><Icon name="sources"/>
-          <p>粘贴第一条链接，导读会留在这里。</p>
-        </div>)}
-      </section>
-      <section className="meadow-tray">
-        <div className="meadow-tray-heading"><h2>最近保存</h2><Link to="/wiki">知识库 <Icon name="arrow"/></Link></div>
-        {cards.slice(0, 3).map(card => <div className="meadow-tray-card" key={card.id}>
-          <Link className="meadow-tray-row" to={`/wiki/cards/${card.id}`}>
-            <span className="meadow-tray-symbol is-book"><Icon name="wiki" /></span>
-            <span><strong>{card.title}</strong><small>知识卡<i/>{card.questionCount ? `${card.questionCount} 道练习` : '查看正文'}</small></span>
-          </Link>
-          {card.questionCount > 0 && <Link to={`/wiki/cards/${card.id}?face=practice`} className="meadow-practice"
-            aria-label={`练习：${card.title}`}>练习 <Icon name="arrow"/></Link>}
-        </div>)}
-        {!cards.length && !recentError && (token && waiting === undefined ? <p className="meadow-tray-empty">正在读取卡片…</p> : <div className="meadow-tray-empty"><Icon name="wiki"/>
-          <p>从导读中选卡保存，就能在这里复习。</p>
-        </div>)}
-      </section>
+    {showDesk && token && <aside className="meadow-desk meadow-wrap">
+      {recentError && <Feedback tone="error">{recentError} <TextButton onClick={() => setRevision(value => value + 1)}>重新读取</TextButton></Feedback>}
+      {!recentError && waiting === undefined && <p role="status" className="meadow-tray-empty">正在读取最近内容…</p>}
+      {!recentError && waiting !== undefined && emptyDesk && <p className="meadow-tray-empty">{asking
+        ? '知识库还是空的。先收一份资料，在导读里挑选知识卡。'
+        : '收下第一份资料后，来这里看导读、挑选知识卡。'}</p>}
+      {!emptyDesk && <>
+        <section className="meadow-tray">
+          <div className="meadow-tray-heading">
+            <h2>最近收集</h2>
+            <Link to="/sources">全部来源 <Icon name="arrow"/></Link>
+          </div>
+          {recent.map((source) => {
+            const plugin = source.pluginId
+            return <Link key={source.id} className="meadow-tray-row" to={`/sources?source=${source.id}`}>
+              <SourceStamp kind={plugin === 'bilibili' ? 'bili' : plugin === 'douyin' ? 'video'
+                : plugin === 'document' ? 'file' : plugin === 'web-article' ? 'article' : 'text'}/>
+              <strong title={source.title}>{source.title}</strong>
+              <span className="meadow-practice">{source.hasGuide ? '看导读' : '读原文'}<Icon name="arrow" /></span>
+            </Link>
+          })}
+          {!recent.length && <p className="meadow-tray-empty">收集的资料会出现在这里。</p>}
+          {!!waiting && <div className="meadow-next"><Link to="/sources?filter=drafts">去选卡 · {waiting} 份资料</Link></div>}
+        </section>
+        <section className="meadow-tray">
+          <div className="meadow-tray-heading"><h2>最近保存</h2><Link to="/wiki">知识库 <Icon name="arrow"/></Link></div>
+          {cards.slice(0, 2).map(card => <div className="meadow-tray-card" key={card.id}>
+            <Link className="meadow-tray-row" to={`/wiki/cards/${card.id}`}>
+              <span className="meadow-tray-symbol is-book"><Icon name="wiki" /></span>
+              <strong title={card.title}>{card.title}</strong>
+              {!card.questionCount && <span className="meadow-practice">读卡<Icon name="arrow"/></span>}
+            </Link>
+            {card.questionCount > 0 && <Link to={`/wiki/cards/${card.id}?face=practice`} className="meadow-practice"
+              aria-label={`练习：${card.title}`}>练习 <Icon name="arrow"/></Link>}
+          </div>)}
+          {!cards.length && <p className="meadow-tray-empty">在导读里选卡保存，就能在这里练习。</p>}
+          {!!cards.length && <div className="meadow-next">
+            {studyCount > 0 && <Link to="/wiki?tab=todos">待练习 · {studyCount} 张卡</Link>}
+            <Link to="/wrong-book">错题本{wrongCount > 0 && ` · ${wrongCount} 题`}</Link>
+          </div>}
+        </section>
+      </>}
     </aside>}
     {token && importMode && <Suspense fallback={<Feedback>正在打开导入窗口…</Feedback>}>
       <SourceImportDialog api={api} token={token} initialMode={importMode}

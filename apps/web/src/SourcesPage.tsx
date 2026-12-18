@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useLayoutEffect, useRef, useState, type ReactElement, type ReactNode } from 'react'
-import { Link, useSearchParams } from 'react-router'
+import { Link, useNavigate, useSearchParams } from 'react-router'
 import {
   classifySource, type AuthSession, type ClientJobItem, type ClientSourceItem, type ClientSourceSummary,
   type IngestSourceResponse, type ZhizhiApiClient,
@@ -14,6 +14,7 @@ import { Feedback, Icon, Toast } from './components/ui/index.tsx'
 import { errorMessage, formatDate } from './format.ts'
 import { MeadowHero, SourceStamp } from './Meadow.tsx'
 import { MeadowSelect } from './MeadowSelect.tsx'
+import { localDemo } from './environment.ts'
 
 const filters = [
   { id: 'all', label: '全部' },
@@ -32,6 +33,7 @@ const pageSize = 24
 type Archive = Awaited<ReturnType<ZhizhiApiClient['listSourceSummaries']>>
 const icons = {
   list: 'M8 5h13M8 12h13M8 19h13M3 5h.1M3 12h.1M3 19h.1',
+  clear: 'M6 6l12 12M6 18L18 6',
   grid: 'M3 3h7v7H3zM14 3h7v7h-7zM3 14h7v7H3zM14 14h7v7h-7z',
   refresh: 'M20 9a8.2 8.2 0 1 0-.8 8M20 4v5h-5',
   sort: 'M4 6h10M4 12h7M4 18h4m10-14v16m-4-4 4 4 4-4',
@@ -62,7 +64,10 @@ function highlight(value: string, query: string): ReactNode {
   return <>{value.slice(0, index)}<mark>{value.slice(index, end)}</mark>{value.slice(end)}</>
 }
 
-function SourceEntry({ source, api, token, updated, query }: {
+function SourceEntry({ source, api, token, updated, query, url, remember, review }: {
+  readonly url: string
+  readonly remember: () => void
+  readonly review: () => void
   readonly source: ClientSourceSummary
   readonly api: ZhizhiApiClient
   readonly token: string
@@ -84,19 +89,24 @@ function SourceEntry({ source, api, token, updated, query }: {
     : match === -1 ? summary?.split(/(?<=[。！？])/u, 1)[0] : summary
   return <>
     <span className="archive-art" title={sourceTypeLabel(source)}>
-      <span className="sr-only">{sourceTypeLabel(source)}</span>
       {source.thumbnailUrl
         ? <SourceImage api={api} token={token} src={source.thumbnailUrl} alt="来源配图" />
         : <SourceStamp kind={kind} />}
     </span>
     <span className="archive-copy">
-      <strong title={source.title}>{highlight(source.title, query)}</strong>
+      <strong><Link className="archive-title" id={`source-${source.id}`} to={url} title={source.title}
+        onClick={(event) => {
+          if (!event.ctrlKey && !event.metaKey && !event.shiftKey && !event.altKey) remember()
+        }}>{highlight(source.title, query)}</Link></strong>
       {excerpt && <span className="archive-excerpt">{highlight(excerpt, query)}</span>}
     </span>
-    {source.pendingCount > 0 && <span className="archive-pending"><ArchiveIcon name="cards" />{source.pendingCount} 张待选</span>}
-    {!source.pendingCount && source.disposition === 'todo_queue' && <span className="archive-pending">待学</span>}
+    {source.pendingCount > 0 && <button type="button" className="archive-pending" onClick={review}
+      aria-label={`挑选《${source.title}》的 ${source.pendingCount} 张候选卡`} aria-haspopup="dialog">
+      <span><ArchiveIcon name="cards" />选卡<b>{source.pendingCount}</b></span>
+    </button>}
+    {!source.pendingCount && source.disposition === 'todo_queue' && <span className="archive-todo">待学</span>}
     <time className="archive-date" dateTime={stamp} title={formatDate(stamp)}>
-      {age === 0 || age === 1 ? `${age ? '昨天' : '今天'} ${time}` : date.toLocaleDateString('zh-CN', {
+      <span>{sourceTypeLabel(source)} · </span>{age === 0 || age === 1 ? `${age ? '昨天' : '今天'} ${time}` : date.toLocaleDateString('zh-CN', {
         ...(date.getFullYear() !== now.getFullYear() ? { year: 'numeric' } : {}), month: 'short', day: 'numeric',
       })}
     </time>
@@ -104,7 +114,8 @@ function SourceEntry({ source, api, token, updated, query }: {
   </>
 }
 
-function SourceReader({ api, token, sourceId, back, onSaved, savedCardIds, onDraftSaved }: {
+function SourceReader({ api, token, sourceId, back, onSaved, savedCardIds, onDraftSaved, review }: {
+  readonly review: boolean
   readonly api: ZhizhiApiClient
   readonly token: string
   readonly back: ReactNode
@@ -133,7 +144,8 @@ function SourceReader({ api, token, sourceId, back, onSaved, savedCardIds, onDra
       setRetry(value => value + 1)
     }}>重新读取</button></Feedback> : <p role="status" className="muted">正在读取资料…</p>}
   </div>
-  return <SourceWorkbench back={back} source={source} api={api} token={token} onUpdated={setSource} savedCardIds={savedCardIds}
+  return <SourceWorkbench initialReview={review} back={back} source={source} api={api} token={token}
+    onUpdated={setSource} savedCardIds={savedCardIds}
     onDraftSaved={(key, cardId) => {
       onDraftSaved(key, cardId)
       setSource((item) => {
@@ -160,7 +172,13 @@ export function SourcesScenePage({ api, session, jobs, onJobsChanged }: {
 }): ReactElement {
   const [loaded, setLoaded] = useState<{ key: string; result: Archive }>()
   const [quickOpen, setQuickOpen] = useState(false)
-  const previousPosition = useRef<{ top: number; sourceId: string } | null>(null)
+  const [previousPosition, setPreviousPosition] = useState<{
+    top: number
+    sourceId: ClientSourceSummary['id']
+    review: boolean
+  } | null>(null)
+  const navigate = useNavigate()
+  const quickField = useRef<HTMLTextAreaElement>(null)
   const searchField = useRef<HTMLInputElement>(null)
   const [searchParams, setParams] = useSearchParams()
   const selectedId = searchParams.get('source')
@@ -172,7 +190,10 @@ export function SourcesScenePage({ api, session, jobs, onJobsChanged }: {
   const page = Number.isInteger(requested) && requested > 0 && requested <= 2_147_483_647 ? requested : 1
   const queryKey = JSON.stringify([filter, page, query, sort])
   const archive = loaded?.key === queryKey ? loaded.result : undefined
-  const [importMode, setImportMode] = useState<'link' | 'file' | null>(null)
+  useEffect(() => {
+    if (quickOpen) quickField.current?.focus({ preventScroll: true })
+  }, [quickOpen])
+  const [importMode, setImportMode] = useState<'link' | 'file' | 'text' | null>(null)
   const [input, setInput] = useState('')
   const [submitting, setSubmitting] = useState(false)
   const [importError, setImportError] = useState<string | null>(null)
@@ -215,11 +236,14 @@ export function SourcesScenePage({ api, session, jobs, onJobsChanged }: {
   useLayoutEffect(() => {
     if (selectedId) {
       window.scrollTo(0, 0)
-    } else if (previousPosition.current) {
-      const { top, sourceId } = previousPosition.current
-      document.getElementById(`source-${sourceId}`)?.focus({ preventScroll: true })
+    } else if (previousPosition) {
+      const { top, sourceId, review } = previousPosition
+      const link = document.getElementById(`source-${sourceId}`)
+      const focusTarget = review ? link?.closest('.archive-entry')?.querySelector<HTMLButtonElement>('.archive-pending') : link
+      const target = focusTarget ?? link
+      target?.focus({ preventScroll: true })
       window.scrollTo(0, top)
-      previousPosition.current = null
+      setPreviousPosition(null)
     }
   }, [selectedId])
 
@@ -254,21 +278,22 @@ export function SourcesScenePage({ api, session, jobs, onJobsChanged }: {
     setImportError(null)
     setInput('')
     setQuickOpen(false)
-    setToast('资料已提交，可在后台任务中查看进度')
+    setToast(<span>资料已提交 · <Link className="zz-inline-link" to={tasksUrl}>查看进度</Link></span>)
     onJobsChanged()
     setRefreshVersion(value => value + 1)
   }
 
   async function quickImport(): Promise<void> {
-    if (!token || submitting) return
-    if (!input.trim()) {
-      setImportMode('link')
+    if (!token || submitting || !input.trim()) return
+    const material = classifySource(input)
+    if (localDemo && material.sourceType !== 'chat_excerpt') {
+      setImportError('演示环境无法读取链接，请粘贴正文。')
       return
     }
     setSubmitting(true)
     setImportError(null)
     try {
-      imported(await api.ingestSource(token, { ...classifySource(input), disposition: 'wiki_card' }))
+      imported(await api.ingestSource(token, { ...material, disposition: 'wiki_card' }))
     } catch (reason) {
       setImportError(errorMessage(reason))
     } finally {
@@ -284,24 +309,35 @@ export function SourcesScenePage({ api, session, jobs, onJobsChanged }: {
     event.preventDefault()
     void quickImport()
   }}>
-    <textarea rows={2} aria-label="分享链接、口令或正文" placeholder="粘贴视频分享口令、网页链接或一段正文…"
-      value={input} maxLength={100_000} disabled={!token || submitting} onChange={event => setInput(event.target.value)} />
+    <textarea ref={quickField} rows={2} onKeyDown={(event) => {
+      if (event.key === 'Escape' && !event.nativeEvent.isComposing && !submitting) setQuickOpen(false)
+    }} aria-label={localDemo ? '粘贴正文' : '分享链接、口令或正文'}
+    placeholder={localDemo ? '演示仅收纯文字，请粘贴正文…' : '粘贴视频分享口令、网页链接或一段正文…'}
+    value={input} maxLength={100_000} disabled={!token || submitting} onChange={(event) => {
+      setInput(event.target.value)
+      setImportError(null)
+    }} />
     <div className="row-between">
-      <button type="button" className="source-minor" disabled={submitting} onClick={() => setImportMode(input.trim() ? 'link' : 'file')}>
-        <Icon name={input.trim() ? 'settings' : 'file'} />{input.trim() ? '导入选项' : '上传文档'}
+      <button type="button" className="source-minor" disabled={submitting}
+        onClick={() => setImportMode(localDemo ? 'text' : input.trim() ? 'link' : 'file')}>
+        <Icon name={localDemo || input.trim() ? 'settings' : 'file'} />{localDemo || input.trim() ? '导入选项' : '上传文档'}
       </button>
-      <button type="submit" className="btn green" disabled={submitting}>
+      <button type="submit" className="btn green" disabled={submitting || !input.trim()}>
         {submitting ? '提交中…' : '开始整理'}<Icon name="arrow" />
       </button>
     </div>
     {importError && <Feedback tone="error">{importError}</Feedback>}
   </form>
 
-  const back = <button type="button" className="source-back" onClick={() => updateParams('source', '', true)}>
+  const back = <button type="button" className="source-back" onClick={() => {
+    if (previousPosition?.sourceId === selectedId) void navigate(-1)
+    else updateParams('source', '', true)
+  }}>
     <Icon name="arrow" />知识来源
   </button>
   if (selectedId) return <div className="source-page source-reader" data-reading="">
-    {token ? <SourceReader back={back} api={api} token={token} key={selectedId} sourceId={selectedId} onSaved={setToast}
+    {token ? <SourceReader review={previousPosition?.sourceId === selectedId && previousPosition.review}
+      back={back} api={api} token={token} key={selectedId} sourceId={selectedId} onSaved={setToast}
       savedCardIds={savedCardIds} onDraftSaved={(key, id) => setSavedCardIds(ids => new Map([...ids, [key, id]]))} />
       : <div className="meadow-wrap">{back}<Feedback>请先<Link className="zz-inline-link" to="/settings">登录</Link>查看这份资料。</Feedback></div>}
     {toast && <Toast message={toast} dismiss={dismissToast} />}
@@ -309,19 +345,25 @@ export function SourcesScenePage({ api, session, jobs, onJobsChanged }: {
 
   return <div className="source-page source-library grow">
     <MeadowHero title="知识来源" variant="sources" actions={token && <div className="archive-actions">
-      {!empty && <button className="source-minor archive-quick" type="button" aria-label="快速粘贴" aria-expanded={quickOpen}
+      {!empty && <button className="source-minor archive-quick" type="button" aria-label="快速粘贴" title="快速粘贴"
+        aria-expanded={quickOpen} disabled={submitting}
         onClick={() => setQuickOpen(value => !value)}><ArchiveIcon name="paste" /><span>快速粘贴</span></button>}
-      <button className="btn archive-import" type="button" aria-label="导入资料" onClick={() => setImportMode('link')}><Icon name="plus" /><span>收资料</span></button>
+      <button className="btn archive-import" type="button" disabled={submitting} aria-label="导入资料" onClick={() => setImportMode('link')}>
+        <Icon name="plus" /><span>收资料</span>
+      </button>
     </div>}>
-      {token && !empty && <label className="archive-search"><Icon name="search" />
+      {token && !empty && <div className="archive-search"><Icon name="search" />
         <input type="search" ref={searchField} placeholder="搜索标题或正文" aria-label="搜索标题或正文" maxLength={500}
           value={query} onChange={event => updateParams('q', event.target.value, true)} />
-        <kbd>/</kbd>
-      </label>}
+        {query ? <button type="button" className="archive-icon" aria-label="清空搜索" onClick={() => {
+          updateParams('q', '', true)
+          searchField.current?.focus()
+        }}><ArchiveIcon name="clear" /></button> : <kbd>/</kbd>}
+      </div>}
     </MeadowHero>
     <div className="meadow-wrap archive-body">
       {token && quickOpen && !empty && capture}
-      {submitted && (!receipt || isActiveJob(receipt.status)) && <p className="small muted" role="status">
+      {submitted && (!receipt || (isActiveJob(receipt.status) && submitted.preflight.warningMessage)) && <p className="small muted" role="status">
         {submitted.preflight.warningMessage ?? '已提交，正在整理资料…'}
       </p>}
       {receipt?.status === 'succeeded' && receipt.result?.sourceId && <Feedback tone="success">
@@ -343,10 +385,11 @@ export function SourcesScenePage({ api, session, jobs, onJobsChanged }: {
       {token && !empty && <div className="archive-tools">
         <div className="archive-filters" role="group" aria-label="知识来源分类">
           {filters.map(item => <button type="button" key={item.id} aria-pressed={filter === item.id}
+            data-filter={item.id} title={item.id === 'drafts' ? '有候选卡待挑选的资料' : undefined}
             onClick={() => updateParams('filter', item.id === 'all' ? '' : item.id)}>
             {item.label}{loaded && <span>{loaded.result.counts[item.id]}</span>}
           </button>)}
-          <div className="archive-types">
+          <div className="archive-types" data-active={filters.slice(2).some(item => item.id === filter) || undefined}>
             <MeadowSelect aria-label="来源类型" value={filter}
               displayValue={filters.slice(2).find(item => item.id === filter)?.label ?? '类型'}
               onChange={event => updateParams('filter', event.target.value === 'all' ? '' : event.target.value)}>
@@ -357,8 +400,9 @@ export function SourcesScenePage({ api, session, jobs, onJobsChanged }: {
           </div>
         </div>
         <div className="archive-controls">
-          <div className="archive-sort"><ArchiveIcon name="sort" />
-            <MeadowSelect aria-label="来源排序" title={sorts.find(item => item.id === sort)?.label} value={sort} onChange={event => updateParams('sort', event.target.value === 'newest' ? '' : event.target.value)}>
+          <div className="archive-sort" data-active={sort !== 'newest' || undefined}><ArchiveIcon name="sort" />
+            <MeadowSelect aria-label="来源排序" title={sorts.find(item => item.id === sort)?.label} value={sort}
+              onChange={event => updateParams('sort', event.target.value === 'newest' ? '' : event.target.value)}>
               {sorts.map(item => <option key={item.id} value={item.id}>{item.label}</option>)}
             </MeadowSelect>
           </div>
@@ -381,21 +425,28 @@ export function SourcesScenePage({ api, session, jobs, onJobsChanged }: {
         {loading && !archive && <p role="status">正在读取资料…</p>}
         {archive && !archive.total && !error && <div className="archive-nothing">
           <Icon name="search" />
-          <h2>{query ? '没有匹配的资料' : '此分类暂无资料'}</h2>
-          <button className="source-minor" type="button" onClick={() => setParams({})}>查看全部来源<Icon name="arrow" /></button>
+          <h2>{query ? '没有匹配的资料' : filter === 'drafts' ? '暂时没有待选卡' : '此分类暂无资料'}</h2>
+          {query && <button className="source-minor" type="button" aria-label="清空搜索并重新输入" onClick={() => {
+            updateParams('q', '', true)
+            searchField.current?.focus()
+          }}>清空搜索</button>}
+          {filter !== 'all' && archive.counts.all > 0 && <button className="source-minor" type="button" onClick={() => updateParams('filter', '')}>
+            {query ? `查看其他分类的 ${archive.counts.all} 份结果` : '查看全部来源'}<Icon name="arrow" />
+          </button>}
         </div>}
         <div className="archive-entries">
           {archive?.sources.map((source) => {
             const params = new URLSearchParams(searchParams)
             params.set('source', source.id)
-            return <Link key={source.id} className="archive-entry" id={`source-${source.id}`} to={`/sources?${params.toString()}`}
-              onClick={(event) => {
-                if (!event.ctrlKey && !event.metaKey && !event.shiftKey && !event.altKey) {
-                  previousPosition.current = { top: window.scrollY, sourceId: source.id }
-                }
-              }}>
-              <SourceEntry source={source} api={api} token={token} updated={sort === 'updated'} query={query} />
-            </Link>
+            return <div className="archive-entry" key={source.id}>
+              <SourceEntry source={source} api={api} token={token} updated={sort === 'updated'} query={query}
+                url={`/sources?${params.toString()}`}
+                remember={() => { setPreviousPosition({ top: window.scrollY, sourceId: source.id, review: false }) }}
+                review={() => {
+                  setPreviousPosition({ top: window.scrollY, sourceId: source.id, review: true })
+                  setParams(params)
+                }} />
+            </div>
           })}
         </div>
         {pages > 1 && <nav className="archive-pager" aria-label="资料分页">

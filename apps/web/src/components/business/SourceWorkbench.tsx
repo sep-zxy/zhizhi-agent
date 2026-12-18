@@ -74,7 +74,8 @@ function SavedCard({ api, token, card }: {
   </div>
 }
 
-export function SourceWorkbench({ back, source, api, token, onUpdated, onSaved, savedCardIds, onDraftSaved, refresh = 0 }: {
+export function SourceWorkbench({ initialReview, back, source, api, token, onUpdated, onSaved, savedCardIds, onDraftSaved, refresh = 0 }: {
+  readonly initialReview: boolean
   readonly back: ReactNode
   readonly refresh?: number
   readonly source: ClientSourceItem
@@ -87,7 +88,6 @@ export function SourceWorkbench({ back, source, api, token, onUpdated, onSaved, 
 }): ReactElement {
   const guide = source.frontmatterJson.readingGuide
   const [selected, setSelected] = useState<'guide' | 'original'>(guide ? 'guide' : 'original')
-  const [panel, setPanel] = useState<'more' | 'details' | 'edit' | 'drafts' | 'saved' | null>(null)
   const [expanded, setExpanded] = useState<WikiCardSummary['id'] | null>(null)
   const readingPositions = useRef(new Map<string, number>())
   const article = useRef<HTMLElement>(null)
@@ -118,6 +118,9 @@ export function SourceWorkbench({ back, source, api, token, onUpdated, onSaved, 
     if (draft.savedCardId) savedCards.set(draft.draftId, draft.savedCardId)
   }
   const pending = drafts.filter(draft => !savedCards.has(draft.key))
+  const [panel, setPanel] = useState<'more' | 'details' | 'edit' | 'drafts' | 'saved' | null>(
+    initialReview && pending.length ? 'drafts' : null,
+  )
   const selectedDrafts = pending.filter(draft => draft.selected)
   const changed = title !== source.title || markdown !== source.standardMarkdown
     || disposition !== source.disposition || removedKeys.length > 0
@@ -284,12 +287,12 @@ export function SourceWorkbench({ back, source, api, token, onUpdated, onSaved, 
           <p className="source-postscript">导读由 AI 生成，重要内容请核对原文。</p>
         </> : <>
           {!guide && source.disposition === 'wiki_card' && <p className="small muted">
-            暂无 AI 导读，以下为原文。<Link className="zz-inline-link" to="/settings">检查模型设置</Link>
+            暂无导读，已保留原文。
           </p>}
           <MarkdownPreview markdown={original} token={token} api={api} />
         </>}
         {source.disposition === 'wiki_card' && !drafts.length && !showSaved &&
-          <p className="small muted">本次没有生成候选卡，已保留原始资料。可到后台任务查看详情。</p>}
+          <p className="source-postscript">本次没有生成候选卡。<Link className="zz-inline-link" to={`/sources?source=${source.id}&view=jobs`}>查看任务</Link></p>}
       </article>
     </section>
     {panel && <Dialog key={panel} open title={dialogs[panel]} onClose={() => openPanel(null)}>
@@ -323,7 +326,7 @@ export function SourceWorkbench({ back, source, api, token, onUpdated, onSaved, 
           <TextField label="来源标题" value={title} required maxLength={200} disabled={busy !== null}
             onChange={event => setTitle(event.target.value)} />
           <DispositionField editing value={disposition} onChange={setDisposition} disabled={busy !== null} />
-          {guide && <Feedback>修改原文会清除基于旧内容生成的导读，已保存的知识卡不变。</Feedback>}
+          {guide && <Feedback>修改原文会清除导读，已有候选卡和已保存的知识卡不会重新生成。</Feedback>}
           <label className="zz-field">Markdown 正文
             <textarea className="zz-field-control zz-editor" value={markdown} required disabled={busy !== null}
               onChange={event => setMarkdown(event.target.value)} />

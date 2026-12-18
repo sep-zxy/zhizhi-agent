@@ -44,7 +44,7 @@ export function Preview({ api, token, card, close }: LibraryAccess & { card: Wik
   }}>
     <section>
       <header>
-        <span><ShelfIcon name={card.cardKind}/>{kinds[card.cardKind]} · 知识卡预览</span>
+        <span><ShelfIcon name={card.cardKind}/>{kinds[card.cardKind]} · 预览</span>
         <button aria-label="关闭预览" onClick={close}><Icon name="close"/></button>
       </header>
       <div className="wiki-preview-body">
@@ -53,40 +53,43 @@ export function Preview({ api, token, card, close }: LibraryAccess & { card: Wik
       </div>
       <footer>
         <Link state={{ shelf: true }} to={cardUrl(card.id)} className="btn dark">打开知识卡<Icon name="arrow"/></Link>
-        <Link state={{ shelf: true }} to={cardUrl(card.id) + '?face=practice'} className="btn"><ShelfIcon name="practice"/>练习</Link>
+        <Link state={{ shelf: true }} to={cardUrl(card.id) + '?face=practice'} className="btn"><ShelfIcon name="practice"/>{card.questionCount ? '练习' : '出题'}</Link>
       </footer>
     </section>
   </dialog>
 }
 
-export function ShelfCard({ card, topicNames, progress, preview }: {
+export function ShelfCard({ card, topicNames, progress, preview, activeTopic, chooseTopic }: {
   card: WikiCardSummary
   topicNames: Map<WikiTopic['id'], string>
   progress: CardLearningState | undefined
   preview: () => void
+  activeTopic: string
+  chooseTopic: (id: WikiTopic['id'] | 'none') => void
 }) {
   const category = progressKey(card, progress)
-  const names = card.topicIds.map(id => topicNames.get(id)).filter(Boolean)
+  const topic = card.topicIds.find(id => id !== activeTopic && topicNames.has(id))
+  const label = topic ? topicNames.get(topic) : !activeTopic && !card.topicIds.length ? '未分类' : undefined
   const summary = card.summary.replace(/^#+\s*/u, '').replaceAll('**', '')
   const theme = Array.from(topicNames.keys()).findIndex(id => card.topicIds.includes(id))
   return <article className="wiki-tile" data-theme={theme % 3}>
-    <div className="wiki-tile-meta">
-      <span className="wiki-tile-topic" title={names.join(' · ')}>{names[0] ?? '未分类'}{names.length > 1 && ` +${names.length - 1}`}</span>
-    </div>
     <Link state={{ shelf: true }} to={cardUrl(card.id)} className="wiki-tile-open" title={card.title}>
       <h2>{card.title}</h2>
       {summary && summary !== '核心定义与解决的问题' && <p>{summary}</p>}
     </Link>
-    <time dateTime={card.updatedAt}>{kinds[card.cardKind]} · {dateFormat.format(new Date(card.updatedAt))}{card.questionCount > 0 && ` · ${card.questionCount} 道练习`}</time>
-    <div className="wiki-tile-foot">
-      <span className="wiki-progress" data-progress={category}>
+    <div className="wiki-tile-meta">
+      <time dateTime={card.updatedAt}>{kinds[card.cardKind]} · {dateFormat.format(new Date(card.updatedAt))}</time>
+      {label && <button className="wiki-tile-topic" onClick={() => chooseTopic(topic ?? 'none')}>{label}</button>}
+      <span className="wiki-progress" data-progress={category} title={`${card.questionCount} 道练习`}>
         {category === 'done' && progress ? `正确率 ${Math.round(progress.accuracy * 100)}%`
           : category === 'reviewing' ? `${progress?.activeWrongCount} 道错题` : progressNames[category]}
       </span>
-      <button aria-label={'预览《' + card.title + '》'} title="预览知识卡" onClick={preview}><ShelfIcon name="preview"/></button>
-      <Link state={{ shelf: true }} to={cardUrl(card.id) + '?face=practice'} aria-label={'练习《' + card.title + '》'}
-        title={card.questionCount ? '练习' : '出题'}>
-        <ShelfIcon name="practice"/>{card.questionCount ? '练习' : '出题'}
+    </div>
+    <div className="wiki-tile-foot">
+      <button aria-label={'预览《' + card.title + '》'} onClick={preview}>预览</button>
+      <Link state={{ shelf: true }} to={cardUrl(card.id) + '?face=practice' + (category === 'reviewing' ? '&resume=wrong' : '')}
+        aria-label={(card.questionCount ? '练习' : '出题') + '《' + card.title + '》'}>
+        {category === 'reviewing' ? '复习' : card.questionCount ? '练习' : '出题'}<Icon name="arrow"/>
       </Link>
     </div>
   </article>

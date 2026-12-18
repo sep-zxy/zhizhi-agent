@@ -124,7 +124,12 @@ function Workspace({ session, onSessionChange, guestDraft, onGuestDraft }: {
     function search(event: KeyboardEvent) {
       if ((event.ctrlKey || event.metaKey) && event.key.toLowerCase() === 'k') {
         event.preventDefault()
-        void navigate('/search')
+        if (document.querySelector('dialog[open], [role="listbox"]')) return
+        const field = document.querySelector<HTMLInputElement>('form.wiki-query[role="search"] input')
+        if (field) {
+          field.focus()
+          field.select()
+        } else void navigate('/search')
       }
     }
     window.addEventListener('keydown', search)

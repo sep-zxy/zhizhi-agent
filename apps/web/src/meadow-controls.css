@@ -96,7 +96,13 @@ dialog.zz-dialog::backdrop, dialog.wiki-preview::backdrop { background: #1439284
 .zz-dialog input, .zz-dialog textarea { min-width: 0; }
 .zz-dialog--drawer .zz-unit { border-radius: 18px; box-shadow: none; }
 .task-empty { padding: 16px 0; display: grid; justify-items: center; gap: 16px; }
-.task-empty svg { width: 94px; height: 102px; }
+.task-empty svg { width: 76px; height: 82px; }
+dialog.zz-dialog:has(.task-center) { height: fit-content; max-height: 85dvh; }
+dialog.zz-dialog:has(.task-empty) { max-width: min(380px, 100vw - 32px); inset: 0; margin: auto; }
+dialog.zz-dialog:has(.task-empty) .zz-dialog-heading { margin-bottom: 0; }
+.task-center ul:empty { display: none; }
+.task-center .zz-row strong { font-size: 15px; }
+dialog.zz-dialog:has(.task-center) h2 { font-size: 23px; }
 @media(prefers-reduced-motion:no-preference) {
   .meadow-menu { animation: meadow-open .16s ease-out; }
   .zz-dialog[open],.wiki-preview[open] { animation: meadow-open .22s cubic-bezier(.2,.85,.28,1); }
@@ -112,7 +118,7 @@ dialog.zz-dialog::backdrop, dialog.wiki-preview::backdrop { background: #1439284
   .meadow-assistant .row-between { gap: 6px; }
   .meadow-menu { min-width: min(max(210px,var(--radix-select-trigger-width)),calc(100vw - 26px)); }
   .meadow-option { min-height: 48px; font-size: 15px; }
-  dialog.zz-dialog--drawer { width: calc(100vw - 24px); height: auto; margin: auto auto 16px; max-height: 85dvh; }
+  dialog.zz-dialog.zz-dialog--drawer:has(.task-center) { inset: 0; max-width: calc(100vw - 24px); margin: auto auto max(16px, env(safe-area-inset-bottom)); }
 }
 @media (pointer:coarse),(max-width:680px) {
   :where(.app-shell, .zz-dialog, .zz-drawer) :is(.zz-text-button,.zz-icon-button,.zz-segment,.filter,.btn,.text-btn,.icon-btn,.map-link,.map-controls button,.map-pages button,.settings-icon-action) { min-height: 44px; }

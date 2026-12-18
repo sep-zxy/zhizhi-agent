@@ -847,7 +847,7 @@ function studio(view){
   if(live){
     document.title='知枝 · 正式前端双端预览'
     const page=new URLSearchParams(location.search).get('view')
-    url.pathname=['wrong-book','wiki','settings','map','chat','search'].includes(page)?'/'+page:'/sources'
+    url.pathname=page==='home'?'/':['wrong-book','wiki','settings','map','chat','search'].includes(page)?'/'+page:'/sources'
     url.hash=''
   }
   frame.src=url.href

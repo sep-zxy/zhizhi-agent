@@ -11,7 +11,6 @@ const filters = [
   { id: 'all', label: '全部' }, { id: 'topics', label: '主题' },
   { id: 'cards', label: '卡片' }, { id: 'loose', label: '未分类' },
 ] as const
-const pageSize = 32
 const origin = { x: 0, y: 0 }
 const relationLabels = {
   prerequisites: '前置知识', followups: '延伸阅读', appliesTo: '应用于', appliedBy: '相关应用',
@@ -138,44 +137,29 @@ function MapFocus({ api, token, library, card, topic }: LibraryAccess & {
     const keyword = query.trim().toLowerCase()
     return keyword ? all.filter(item => item.title.toLowerCase().includes(keyword)) : all
   }, [library, topic, card, detail.data, filter, query])
-  const pages = Math.max(1, Math.ceil(nodes.length / pageSize))
-  const page = Math.max(1, Math.min(pages, Math.floor(Number(params.get(pageKey))) || 1))
-  const visible = nodes.slice((page - 1) * pageSize, page * pageSize)
-  const [group, setGroup] = useState(0)
   const [compact, setCompact] = useState(() => window.matchMedia('(max-width:699px)').matches)
   useLayoutEffect(() => {
     const screen = window.matchMedia('(max-width:699px)')
-    const updateLayout = () => {
-      setCompact(screen.matches)
-      setGroup(0)
-    }
+    const updateLayout = () => setCompact(screen.matches)
     screen.addEventListener('change', updateLayout)
     return () => screen.removeEventListener('change', updateLayout)
   }, [])
-  const positions = compact ? branchMobile : branchDesktop
-  const groups = Math.ceil(visible.length / positions.length)
-  const offset = Math.min(group, Math.max(0, groups - 1)) * positions.length
-  const points = visible.slice(offset, offset + positions.length)
+  const pageSize = compact ? branchMobile.length : branchDesktop.length
+  const pages = Math.max(1, Math.ceil(nodes.length / pageSize))
+  const page = Math.max(1, Math.min(pages, Math.floor(Number(params.get(pageKey))) || 1))
+  const visible = nodes.slice((page - 1) * pageSize, page * pageSize)
   const directory = new URLSearchParams(params)
   directory.delete('node')
   directory.delete('within')
   directory.delete('relatedPage')
-  const list = useRef<HTMLElement>(null)
 
   function update(key: string, value: string) {
     const next = new URLSearchParams(params)
     next.delete(pageKey)
     if (value) next.set(key, value)
     else next.delete(key)
-    setGroup(0)
     setHighlight(undefined)
     void setParams(next, { replace: true, preventScrollReset: true })
-  }
-
-  function selectGroup(index: number) {
-    setGroup(index)
-    const start = list.current?.children.item(index * positions.length)
-    if (start instanceof HTMLElement && list.current) list.current.scrollTop = start.offsetTop
   }
 
   const counts = `${library.topics.length} 个主题 · ${library.cards.length} 张知识卡`
@@ -186,36 +170,38 @@ function MapFocus({ api, token, library, card, topic }: LibraryAccess & {
       <Terrain />
       <header className="map-heading">
         <h1>{focus ? '关联地图' : '知识地图'}</h1>
-        <span>{counts}</span>
-        {groups > 1 && <button className="map-cycle" onClick={() => selectGroup((group + 1) % groups)}>
-          换一组 <span>{group + 1} / {groups}</span><Icon name="arrow" />
-        </button>}
+        {pages > 1 && <div className="map-pager">
+          <button aria-label="上一页" disabled={page === 1} onClick={() => update(pageKey, String(page - 1))}><Icon name="arrow" /></button>
+          <MeadowSelect aria-label="跳转到页码" value={page} onChange={event => update(pageKey, event.target.value)}>
+            {Array.from({ length: pages }, (_, i) => <option key={i} value={i + 1}>{i + 1} / {pages}</option>)}
+          </MeadowSelect>
+          <button aria-label="下一页" disabled={page === pages} onClick={() => update(pageKey, String(page + 1))}><Icon name="arrow" /></button>
+        </div>}
       </header>
-      <MapCanvas key={page} compact={compact} title={title} target={target} nodes={points} highlight={highlight}
-        onHighlight={setHighlight} focused={Boolean(focus)} />
+      <MapCanvas key={JSON.stringify([page, query, filter, compact])} compact={compact} title={title} target={target}
+        nodes={visible} highlight={highlight} onHighlight={setHighlight} focused={Boolean(focus)} />
       <div className="map-key" aria-hidden="true">
         <i className="map-mark topic" />主题<i className="map-mark card" />知识卡
       </div>
     </section>
     <aside className="map-detail" aria-label="地图列表">
-      <header className="map-detail-head">
+      {focus && <header className="map-detail-head">
         <div className="row-between">
           <span className="map-overline"><Icon name={card ? 'file' : topic ? 'wiki' : 'map'} />
-            {card ? '知识卡' : topic ? '主题' : '知识地图'}
+            {card ? '知识卡' : '主题'}
           </span>
-          {focus && <Link className="map-link map-back" to={{ pathname: '/map', search: directory.toString() }}><Icon name="arrow" />返回全图</Link>}
+          <Link className="map-link map-back" to={{ pathname: '/map', search: directory.toString() }}><Icon name="arrow" />返回全图</Link>
         </div>
         <h2>{title}</h2>
-        {!focus && <p className="map-total small muted">{counts}</p>}
         {card?.summary && <p className="small muted map-summary">{card.summary}</p>}
-        <Link className="map-link" to={target}>{card ? '打开知识卡' : topic ? '查看主题知识' : '浏览知识库'}
+        <Link className="map-link" to={target}>{card ? '打开知识卡' : '查看主题知识'}
           <Icon name="arrow" /></Link>
-      </header>
+      </header>}
       {!focus && <div className="map-filters" role="group" aria-label="筛选知识地图">
         {filters.map(item => <button key={item.id} aria-pressed={filter === item.id}
           onClick={() => update('filter', item.id === 'all' ? '' : item.id)}>{item.label}</button>)}
       </div>}
-      {(!focus || query || nodes.length > positions.length) && <label className="map-search">
+      {(!focus || query || nodes.length > pageSize) && <label className="map-search">
         <Icon name="search" />
         <input type="search" aria-label={focus ? '搜索关联标题' : '搜索主题或卡片标题'}
           placeholder={focus ? '搜索关联标题' : '搜索主题或卡片标题'} value={query}
@@ -223,21 +209,16 @@ function MapFocus({ api, token, library, card, topic }: LibraryAccess & {
       </label>}
       {card && !detail.data ? <ReadingStatus state={detail} /> : <>
         <div className="map-results">
-          <h3 role="status">{focus ? '相关节点' : '共'} {nodes.length} 项</h3>
-          {pages > 1 && <div className="map-pager">
-            <button aria-label="上一页" disabled={page === 1} onClick={() => update(pageKey, String(page - 1))}><Icon name="arrow" /></button>
-            <MeadowSelect aria-label="跳转到页码" value={page} onChange={event => update(pageKey, event.target.value)}>
-              {Array.from({ length: pages }, (_, i) => <option key={i} value={i + 1}>{i + 1} / {pages}</option>)}
-            </MeadowSelect>
-            <button aria-label="下一页" disabled={page === pages} onClick={() => update(pageKey, String(page + 1))}><Icon name="arrow" /></button>
-          </div>}
+          <h3 role="status">{!focus && !query && filter === 'all' ? counts : (focus ? '相关内容 ' : '共 ') + nodes.length + ' 项'}</h3>
+          {query ? <button className="map-link" onClick={() => update(searchKey, '')}>清空搜索</button>
+            : !focus && <Link className="map-link" to="/wiki">浏览知识库<Icon name="arrow"/></Link>}
         </div>
         {!nodes.length && <p className="small muted">{query ? '没有匹配的标题，试试更短的词。' : focus ? '暂无关联。' : '当前分类还没有内容。'}</p>}
-        <nav className="map-related" aria-label="探索相邻节点" ref={list} key={params.toString()}>
-          {visible.map((node, index) => <Link key={node.id} to={nodeUrl(node, params)} data-active={highlight === node.id || undefined}
-            onMouseEnter={() => { setGroup(Math.floor(index / positions.length)); setHighlight(node.id) }}
+        <nav className="map-related" aria-label="探索相邻节点" key={page}>
+          {visible.map(node => <Link key={node.id} to={nodeUrl(node, params)} data-active={highlight === node.id || undefined}
+            onMouseEnter={() => setHighlight(node.id)}
             onMouseLeave={() => setHighlight(undefined)}
-            onFocus={() => { setGroup(Math.floor(index / positions.length)); setHighlight(node.id) }}
+            onFocus={() => setHighlight(node.id)}
             onBlur={() => setHighlight(undefined)}>
             <i className={`map-mark ${node.kind}`} />
             <span><strong>{node.title}</strong><small>{node.caption}</small></span>
@@ -323,9 +304,10 @@ function MapCanvas({ compact, title, target, nodes, highlight, onHighlight, focu
   })
 
   return (
-    <div className="map-canvas grow" ref={canvas} role="region" aria-label="可拖动的知识关系图"
+    <div className="map-canvas grow" ref={canvas} style={{ touchAction: zoom > 10 ? 'none' : 'pan-y pinch-zoom' }} role="region" aria-label="可拖动的知识关系图"
       onPointerDown={(event) => {
         if (!event.isPrimary || event.button !== 0 || (event.target instanceof Element && event.target.closest('button, a'))) return
+        if (event.pointerType === 'touch' && zoom <= 10) return
         dragStart.current = { x: event.clientX - pan.x, y: event.clientY - pan.y }
         event.currentTarget.setPointerCapture(event.pointerId)
       }}

@@ -22,10 +22,6 @@ export function Exercise({ api, token, question, onAnswered, next, review }: Lib
     else setPicked(keys => keys.includes(key) ? keys.filter(item => item !== key) : [...keys, key])
   }
   return <div className="stack wiki-exercise">
-    {!review && <div className="wrap">
-      <span className="tag">{question.dimension === 'understanding' ? '认知理解' : '情境应用'}</span>
-      <span className="small muted">{question.multiple ? '多选' : '单选'} · v{question.cardVersionNo}{question.isVariant && ' · 变式题'}</span>
-    </div>}
     <h3>{question.stem}</h3>
     {question.options.map(({ key, text }) => {
       const chosen = picked.includes(key)
@@ -76,18 +72,25 @@ export function PracticeHistory({ api, token, cardId, cards, questions }: Librar
   const attempts = useReading(cardId ?? 'all', () => api.listAttempts(token, cardId))
   if (!attempts.data) return <ReadingStatus state={attempts}/>
   return <>
-    <div className="row-between"><h2>{cardId ? '练习记录' : '最近作答'}</h2><span className="caption muted">{attempts.data.length} 次</span></div>
-    {!attempts.data.length && <p className="empty">完成一道题后，作答结果会保存在这里。</p>}
+    {!attempts.data.length && <p className="empty">还没有练习记录</p>}
     {attempts.data.map((attempt) => {
       const question = questions?.find(q => q.id === attempt.questionId)
       const title = cards?.find(c => c.id === attempt.cardId)?.title
-      return <article key={attempt.id} className="unit wiki-history">
-        <div className="wrap"><span className={attempt.isCorrect ? 'tag' : 'error-text'}>{attempt.isCorrect ? '已做对' : '答错'}</span>
-          <span className="caption muted">{formatDate(attempt.createdAt)} · v{attempt.cardVersionNo}</span></div>
-        {question && <strong>{question.stem}</strong>}
-        {title && <Link className="text-btn" to={cardUrl(attempt.cardId) + '?face=practice&question=' + encodeURIComponent(attempt.questionId)}>{title} ↗</Link>}
-        <p className="small">我的答案 {attempt.selectedKeys.join('、')}</p>
-        {attempt.feedbackText && <p className="small muted">{attempt.feedbackText}</p>}
+      return <article key={attempt.id} className="wiki-history">
+        <span className="wiki-outcome" data-ok={attempt.isCorrect} aria-label={attempt.isCorrect ? '答对' : '答错'}>
+          {attempt.isCorrect ? '✓' : '×'}
+        </span>
+        <div>
+          {title ? <Link state={{ shelf: true }}
+            to={cardUrl(attempt.cardId) + '?face=practice&question=' + encodeURIComponent(attempt.questionId)}>{title} ↗</Link>
+            : <strong>{question?.stem ?? '原题已移除'}</strong>}
+          <details>
+            <summary>我的答案 {attempt.selectedKeys.join('、')}</summary>
+            {attempt.feedbackText && <p>{attempt.feedbackText}</p>}
+            <small>知识卡 v{attempt.cardVersionNo}</small>
+          </details>
+        </div>
+        <time dateTime={attempt.createdAt}>{formatDate(attempt.createdAt)}</time>
       </article>
     })}
   </>
@@ -98,9 +101,22 @@ export function Practice({ api, token, cardId, onChange, back }: LibraryAccess &
   cardId: WikiCardSummary['id']
   onChange: () => void
 }) {
-  const questions = useReading(cardId, () => api.listQuestions(token, cardId))
   const [history, setHistory] = useState(false)
   const [params, setParams] = useSearchParams()
+  const resume = params.get('resume')
+  const questions = useReading(cardId + (resume ?? ''), async () => {
+    const [items, wrongs, attempts] = await Promise.all([
+      api.listQuestions(token, cardId),
+      resume === 'wrong' ? api.listWrongBook(token) : [],
+      resume === 'next' ? api.listAttempts(token, cardId) : [],
+    ])
+    const wrong = wrongs.find(item => item.cardId === cardId)
+    const last = attempts[0]
+    const unseen = items.find(item => !attempts.some(a => a.questionId === item.id))
+    const nextIndex = items.findIndex(item => item.id === last?.questionId) + 1
+    const suggested = wrong?.questionId ?? unseen?.id ?? items[nextIndex]?.id
+    return { items, suggested }
+  })
   const state: unknown = useLocation().state
   const selected = params.get('question')
   function select(id: DrawnQuestion['id'] | undefined) {
@@ -115,15 +131,15 @@ export function Practice({ api, token, cardId, onChange, back }: LibraryAccess &
     <button className="text-btn self-start" onClick={back}><Icon name="wiki"/>回看正文</button>
     <ReadingStatus state={questions}/>
   </>
-  const list = questions.data
-  const current = list.find(item => item.id === selected) ?? list[0]
+  const list = questions.data.items
+  const current = list.find(item => item.id === (selected ?? questions.data?.suggested)) ?? list[0]
   const index = current ? list.indexOf(current) : -1
   return <>
     <div className="wrap wiki-practice-nav">
       <button className="text-btn" onClick={back}><Icon name="wiki"/>回看正文</button>
       <button className="filter" aria-pressed={history} onClick={() => setHistory(!history)}>{history ? '返回题目' : '练习记录'}</button>
       {current && !history && <div className="wiki-question-pager">
-        <span>第 {index + 1} 题</span>
+        <span title={`知识卡 v${current.cardVersionNo}`}>{current.multiple ? '多选' : '单选'} · {current.isVariant ? '变式题' : current.dimension === 'understanding' ? '认知理解' : '情境应用'}</span>
         {list.length > 1 && <CircularPaginator pages={list.map((item, i) => ({ id: item.id, label: `第 ${i + 1} 题` }))}
           index={index} onSelect={id => select(list.find(q => q.id === id)?.id)}/>}
       </div>}
@@ -134,17 +150,15 @@ export function Practice({ api, token, cardId, onChange, back }: LibraryAccess &
         onChange()
       }} {...(list.length > 1 ? { next: () => select(list[(index + 1) % list.length]?.id) } : {})}/> : <div className="wiki-quiz-empty">
         <Icon name="wiki"/><h3>还没有练习</h3>
-        <p className="muted small">刚保存的卡片可能还在出题。你可以刷新题目，或让 AI 生成两道练习。</p>
       </div>}
-      <hr/>
-      <div className="wrap">
-        <button className="btn compact" disabled={busy} onClick={questions.refresh}>刷新题目</button>
-        <button className="btn compact" disabled={busy} onClick={() => void run(async () => {
+      <div className="wrap wiki-add-quiz">
+        <button className="text-btn" disabled={busy} onClick={questions.refresh}>刷新题目</button>
+        <button className={current ? 'text-btn' : 'btn dark'} disabled={busy} onClick={() => void run(async () => {
           const added = await api.generateQuestions(token, cardId)
           select(added[0]?.id)
           questions.refresh()
           onChange()
-        })}>{busy ? '出题中…' : 'AI 生成两道练习'}</button>
+        })}>{busy ? '出题中…' : 'AI 出两道题'}</button>
       </div>
       {failure}
       {failure && <Link className="text-btn self-start" to="/settings">检查出题模型设置 ↗</Link>}

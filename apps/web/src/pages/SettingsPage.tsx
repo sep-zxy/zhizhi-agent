@@ -6,9 +6,8 @@ import { Feedback, GlassPanel, Icon, PillButton, SegmentTab, StatusTag, TextButt
 import { errorMessage } from '../format.ts'
 import { MeadowDrawing, MeadowField, MeadowHero } from '../Meadow.tsx'
 import { MeadowSelect } from '../MeadowSelect.tsx'
+import { localDemo as previewOnly } from '../environment.ts'
 import './settings.css'
-
-const previewOnly = Boolean(document.querySelector('meta[name="zhizhi-demo"]'))
 
 interface SettingsProps {
   readonly api: ZhizhiApiClient
@@ -114,9 +113,9 @@ const modelScenes = [
   { id: 'quiz_gen', label: '练习生成' },
 ] as const
 const sceneDescriptions: Record<ModelKeyScene, string> = {
-  main_loop: '在对话里回答问题，查找和引用你的知识卡。',
-  sub_loop: '整理原文，生成完整导读和候选知识卡。',
-  quiz_gen: '根据知识卡生成练习题，帮助你巩固理解。',
+  main_loop: '检索知识卡并回答问题',
+  sub_loop: '生成导读和候选卡',
+  quiz_gen: '根据知识卡出题',
 }
 
 // 使用运行时已注册的 Pi 模型 ID。兼容服务的模型名称由对应的服务提供。
@@ -160,7 +159,7 @@ function ModelPanel({ api, token }: { readonly api: ZhizhiApiClient; readonly to
     void api.listApiKeys(token).then((result) => {
       if (active) {
         setEntries(result)
-        selectScene('main_loop', result)
+        selectScene(scene, result)
         setLoadFailure(null)
       }
     }).catch((reason: unknown) => {
@@ -204,7 +203,7 @@ function ModelPanel({ api, token }: { readonly api: ZhizhiApiClient; readonly to
   }
 
   async function perform(operation: 'save' | 'test' | 'delete'): Promise<void> {
-    if (busy || loading || loadFailure || (!valid && operation !== 'delete')) return
+    if (previewOnly || busy || loading || loadFailure || (!valid && operation !== 'delete')) return
     setBusy(operation)
     setConfirmDelete(false)
     setError(null)
@@ -241,13 +240,13 @@ function ModelPanel({ api, token }: { readonly api: ZhizhiApiClient; readonly to
   function reload(): void {
     setLoading(true)
     setLoadFailure(null)
-    selectScene('main_loop')
+    selectScene(scene)
     setRefreshVersion(value => value + 1)
   }
 
   return <GlassPanel className="settings-panel settings-model">
     <div className="settings-section-head">
-      <h2><SettingsIcon name="model" />选择模型</h2>
+      <h2><SettingsIcon name="model" />按场景选模型</h2>
       <button type="button" className="settings-icon-action" disabled={locked} aria-label="重新读取配置" title="重新读取配置" onClick={reload}>
         <SettingsIcon name="refresh" />
       </button>
@@ -294,7 +293,7 @@ function ModelPanel({ api, token }: { readonly api: ZhizhiApiClient; readonly to
               placeholder="https://…/v1" description="仅支持管理员允许的地址。更改地址后需重新输入密钥。" maxLength={500} disabled={locked} />}
             <TextField label="API Key" type="password" autoComplete="off" value={apiKey} onChange={event => setApiKey(event.target.value)}
               placeholder={previewOnly ? '演示环境不接收密钥' : current ? '已保存，输入新密钥可更新' : '请输入模型服务的密钥'}
-              description={previewOnly ? '可以试选模型，连接测试和保存仅在正式环境开放。'
+              description={previewOnly ? '演示仅供试选，无法连接或保存。'
                 : current ? '更新配置或测试连接时，请重新输入密钥。' : '密钥由服务端加密保存。'}
               maxLength={4096} required disabled={locked || previewOnly} />
             {error && <Feedback tone="error">{error}</Feedback>}
@@ -460,7 +459,7 @@ function QuizPreferences({ api, token }: { readonly api: ZhizhiApiClient; readon
             .catch((reason: unknown) => setFailure(errorMessage(reason))).finally(() => setBusy(false))
         }} />
     </label>
-    <p className="zz-small zz-muted">每张新卡生成两道选择题，分别练习理解和应用。关闭后仍可在卡片中手动出题。</p>
+    <p className="zz-small zz-muted">每张新卡出两道题，练理解和应用。也可在卡片里手动出题。</p>
     {failure && <Feedback tone="error">{failure}
       {enabled === undefined && <TextButton onClick={() => {
         setFailure('')
