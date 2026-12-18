@@ -97,7 +97,7 @@ describe('server foundation: multi-tenant auth, canvas memory, SSE turn & jobs',
     expect(bodyB.slots).toEqual([])
   })
 
-  it('streams a full Pi Agent Core turn over SSE on /api/v1/chat/turn', async () => {
+  it('streams an SSE turn when quiz generation has no matching card', async () => {
     const reg = await app.request('/api/v1/auth/register', {
       method: 'POST',
       headers: { 'content-type': 'application/json' },
@@ -122,7 +122,8 @@ describe('server foundation: multi-tenant auth, canvas memory, SSE turn & jobs',
     const sseBody = await turnRes.text()
     expect(sseBody).toContain('"type":"tool_start"')
     expect(sseBody).toContain('"toolName":"quiz_generate_mcq"')
-    expect(sseBody).toContain('"type":"canvas_op"')
+    expect(sseBody).toMatch(/"type":"tool_end","toolName":"quiz_generate_mcq","callId":"[^"]+","ok":false/)
+    expect(sseBody).not.toContain('"type":"canvas_op"')
     expect(sseBody).toContain('"type":"done"')
   })
 
@@ -280,6 +281,10 @@ describe('server foundation: multi-tenant auth, canvas memory, SSE turn & jobs',
     expect(regOther.status).toBe(201)
     const otherToken = ((await regOther.json()) as { accessToken: string }).accessToken
 
+    const tenant = { userId: owner.user.userId, role: 'user' } as const
+    jobs.registerHandler('card_auto_summary', async () => ({ updated: false }))
+    const summaryJobId = await jobs.enqueue(tenant, { jobType: 'card_auto_summary', payload: {} })
+
     const ingestRes = await ingestApp.request('/api/v1/sources/ingest', {
       method: 'POST',
       headers: { 'content-type': 'application/json', authorization: `Bearer ${ownerToken}` },
@@ -298,6 +303,7 @@ describe('server foundation: multi-tenant auth, canvas memory, SSE turn & jobs',
     }
     expect(ingestBody.pluginId).toBe(DOUYIN_PLUGIN_ID)
     expect(ingestBody.job).toMatchObject({ id: ingestBody.jobId, status: 'succeeded', progress: 100 })
+    expect(await jobs.getByIdForTenant(tenant, summaryJobId)).toMatchObject({ status: 'queued', attempts: 0 })
     const { sourceId, wikiCardDraft } = ingestBody.job.result
     expect(wikiCardDraft).toMatchObject({ sourceId, requiresUserSave: true })
 

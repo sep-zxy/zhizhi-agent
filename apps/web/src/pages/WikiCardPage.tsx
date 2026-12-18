@@ -1,52 +1,216 @@
-import { useEffect, useState, type ReactElement } from 'react'
-import { Link, useParams } from 'react-router'
-import type { AuthSession, ZhizhiApiClient } from '@zhizhi/client-core'
-import type { WikiCardDetail } from '@zhizhi/contracts'
+import { useState } from 'react'
+import { Link, useNavigate, useParams, useSearchParams } from 'react-router'
+import {
+  WIKI_CARD_HARD_MAX_CHARS,
+  WIKI_SUMMARY_MAX_CHARS,
+  WikiCardIdSchema,
+  type WikiCardDetail,
+  type WikiTopic,
+} from '@zhizhi/contracts'
 import { MarkdownPreview } from '../components/business/MarkdownPreview.tsx'
-import { Feedback, GlassPanel, TextButton } from '../components/ui/index.tsx'
-import { errorMessage } from '../format.ts'
+import { CardStack, type StackPage } from '../CardStack.tsx'
+import { formatDate } from '../format.ts'
+import { Reorganize } from './WikiReorganize.tsx'
+import { Practice } from './WikiPractice.tsx'
+import { cardUrl, LoginPrompt, ReadingStatus, useAction, useReading, type LibraryAccess, type WikiProps } from './WikiShared.tsx'
 
-export function WikiCardPage({ api, session }: {
-  readonly api: ZhizhiApiClient
-  readonly session: AuthSession | null
-}): ReactElement {
-  const { id } = useParams<'id'>()
-  const [loaded, setLoaded] = useState<WikiCardDetail | null>(null)
-  const [failure, setFailure] = useState<{ readonly id: string; readonly message: string } | null>(null)
-  const [refreshVersion, setRefreshVersion] = useState(0)
-  const token = session?.accessToken
-  const card = loaded?.id === id ? loaded : null
-  const error = failure && failure.id === id ? failure.message : null
-  const sourceId = card?.sourceRefs.find(reference => reference.sourceId)?.sourceId
-  const sourcePath = sourceId ? `/sources?${new URLSearchParams({ source: sourceId })}` : '/sources'
+const kinds = { entity: '实体', concept: '概念', playbook: '方法' }
+const relationLabels = {
+  prerequisites: '前置知识', followups: '延伸阅读', appliesTo: '应用于', appliedBy: '相关应用',
+  contrasts: '对照', supplements: '补充',
+}
 
-  useEffect(() => {
-    if (!token || !id) return
-    let active = true
-    void api.getWikiCard(token, id).then((result) => {
-      if (active) {
-        setLoaded(result)
-        setFailure(null)
-      }
-    }).catch((reason: unknown) => {
-      if (active) setFailure({ id, message: errorMessage(reason) })
+type CardMode = 'read' | 'edit' | 'versions' | 'organize'
+
+interface DetailProps extends LibraryAccess {
+  card: WikiCardDetail
+  topics: WikiTopic[]
+  saved: (card: WikiCardDetail) => void
+  deleted: () => void
+}
+
+function Editor({ api, token, card, topics, saved, cancel }: Omit<DetailProps, 'deleted'> & { cancel: () => void }) {
+  const [title, setTitle] = useState(card.title)
+  const [body, setBody] = useState(card.bodyMarkdown)
+  const [personalNote, setNote] = useState(card.personalNote ?? '')
+  const [summary, setSummary] = useState(card.summary)
+  const [cardKind, setKind] = useState(card.cardKind)
+  const [topicIds, setTopics] = useState(card.topicIds)
+  const { run, busy, failure } = useAction()
+  return <form className="stack wiki-editor" onSubmit={(event) => {
+    event.preventDefault()
+    void run(async () => {
+      saved(await api.updateWikiCard(token, card.id, {
+        title: title.trim(), bodyMarkdown: body.trim(), cardKind, topicIds, personalNote: personalNote.trim() || null,
+        ...(summary !== card.summary ? { summary: summary.trim() } : {}),
+      }))
     })
-    return () => { active = false }
-  }, [api, token, id, refreshVersion])
+  }}>
+    <fieldset disabled={busy} className="stack">
+      <label>卡片标题<input className="input" required value={title} onChange={e => setTitle(e.target.value)}/></label>
+      <div className="wrap">{(['entity', 'concept', 'playbook'] as const).map(kind =>
+        <button key={kind} type="button" className="filter" aria-pressed={cardKind === kind}
+          onClick={() => setKind(kind)}>{kinds[kind]}</button>)}</div>
+      <label>摘要<textarea className="input" rows={2} value={summary} maxLength={WIKI_SUMMARY_MAX_CHARS}
+        onChange={e => setSummary(e.target.value)}/></label>
+      <label>正文 · Markdown
+        <textarea className="input" rows={11} value={body} required maxLength={WIKI_CARD_HARD_MAX_CHARS}
+          onChange={e => setBody(e.target.value)}/>
+      </label>
+      <details><summary className="text-btn">预览正文 · {body.length} / {WIKI_CARD_HARD_MAX_CHARS}</summary>
+        <MarkdownPreview api={api} token={token} markdown={body}/></details>
+      <label>我的笔记<textarea rows={2} className="input" value={personalNote} onChange={e => setNote(e.target.value)}/></label>
+      <h3>所属主题</h3>
+      <div className="wrap">
+        {topics.map(({ id, title: name }) => <button type="button" key={id} className="filter"
+          aria-pressed={topicIds.includes(id)}
+          onClick={() => setTopics(list => list.includes(id) ? list.filter(t => t !== id) : [...list, id])}>{name}</button>)}
+        {!topics.length && <span className="small muted">可在知识目录中新建主题。</span>}
+      </div>
+      {failure}
+      <div className="wrap">
+        <button type="submit" className="btn dark" disabled={!title.trim() || !body.trim()}>{busy ? '保存中…' : '保存修改'}</button>
+        <button type="button" className="btn" onClick={cancel}>取消</button>
+      </div>
+    </fieldset>
+  </form>
+}
 
-  return <div className="zz-page">
-    <div className="zz-row"><Link className="zz-inline-link" to={sourcePath}>返回知识来源</Link></div>
-    {!session && <Feedback>请先<Link className="zz-inline-link" to="/settings">登录账号</Link>查看这张知识卡。</Feedback>}
-    {session && error && <Feedback tone="error" title="无法读取知识卡">
-      <p>{error}</p><TextButton onClick={() => {
-        setFailure(null)
-        setRefreshVersion(value => value + 1)
-      }}>重新读取</TextButton>
-    </Feedback>}
-    {session && !error && !card && <Feedback>正在读取已保存的知识卡…</Feedback>}
-    {card && token && <>
-      <div className="zz-hero"><h1>{card.title}</h1></div>
-      <GlassPanel><MarkdownPreview markdown={card.bodyMarkdown} token={token} api={api} /></GlassPanel>
-    </>}
+function Versions({ api, token, card, saved }: Omit<DetailProps, 'deleted' | 'topics'>) {
+  const versions = useReading(card.id, () => api.listCardVersions(token, card.id))
+  const { busy, run, failure } = useAction()
+  return <div className="stack">
+    <h3>版本记录</h3>
+    {failure}
+    {versions.data ? versions.data.map(version => <details className="wiki-version" key={version.id}>
+      <summary>v{version.versionNo} · {formatDate(version.createdAt)} · {version.title}</summary>
+      <div className="stack">
+        {version.changeSummary && <p className="small muted">{version.changeSummary}</p>}
+        <MarkdownPreview api={api} token={token} markdown={version.bodyMarkdown}/>
+        {version.versionNo !== card.currentVersionNo && <button className="btn compact self-start" disabled={busy} onClick={() => {
+          if (window.confirm(`确认恢复 v${version.versionNo} 的内容？`)) void run(async () => {
+            saved(await api.rollbackWikiCard(token, card.id, version.versionNo))
+          })
+        }}>恢复此版本</button>}
+      </div>
+    </details>) : <ReadingStatus state={versions}/>}
   </div>
+}
+
+function Body({ api, token, card, topics, saved, deleted, mode, setMode }: DetailProps & {
+  mode: CardMode
+  setMode: (value: CardMode) => void
+}) {
+  const { busy, run, failure } = useAction()
+  function finish(updated: WikiCardDetail) {
+    saved(updated)
+    setMode('read')
+  }
+  if (mode === 'edit') return <Editor api={api} token={token} card={card} topics={topics} saved={finish} cancel={() => setMode('read')}/>
+  const tags = topics.filter(t => card.topicIds.includes(t.id))
+  const related = Object.entries(card.relations).flatMap(([key, items]) =>
+    items.map(item => ({ key, item, label: relationLabels[key as keyof typeof relationLabels] })))
+  return <>
+    <div className="wrap">
+      <span className="tag">{kinds[card.cardKind]} · v{card.currentVersionNo}</span>
+      {tags.map(t => <Link className="filter" key={t.id} to={'/wiki?topic=' + encodeURIComponent(t.id)}>{t.title}</Link>)}
+      {card.needsSplit && <span className="tag">建议拆分</span>}
+      <span className="caption muted">{formatDate(card.updatedAt)}</span>
+    </div>
+    <div className="wrap">
+      <button className="btn compact" onClick={() => setMode('edit')}>编辑知识卡</button>
+      <button className="btn compact" onClick={() => setMode(mode === 'versions' ? 'read' : 'versions')}>
+        {mode === 'versions' ? '返回正文' : '版本记录'}</button>
+      <button className="btn compact" onClick={() => setMode(mode === 'organize' ? 'read' : 'organize')}>
+        {mode === 'organize' ? '取消整理' : '合并或拆分'}</button>
+      <Link className="text-btn" to={'/chat?q=' + encodeURIComponent(`请基于知识卡《${card.title}》举一个实际应用的例子。`)}>继续追问 ↗</Link>
+    </div>
+    {mode === 'organize' ? <Reorganize api={api} token={token} card={card} saved={finish}/>
+      : mode === 'versions' ? <Versions api={api} token={token} card={card} saved={finish}/> : <>
+        <MarkdownPreview api={api} token={token} markdown={card.bodyMarkdown}/>
+        {card.personalNote && <div className="notice"><h3>我的笔记</h3><p className="wiki-note">{card.personalNote}</p></div>}
+        {!!card.sourceRefs.length && <h3>来源与导读</h3>}
+        {card.sourceRefs.map((ref, i) => <div className="unit" key={ref.sourceId ?? ref.title + i}>
+          {ref.sourceId ? <Link className="text-btn" to={'/sources?source=' + encodeURIComponent(ref.sourceId)}>
+            {ref.title} · 回看导读和原文 ↗
+          </Link> : <strong>{ref.title}</strong>}
+          {ref.excerpt && <p className="small muted">{ref.excerpt}</p>}
+          {ref.url && /^https?:\/\//i.test(ref.url) && <a className="text-btn" href={ref.url} target="_blank" rel="noreferrer">访问原链接 ↗</a>}
+        </div>)}
+        {!!related.length && <h3>相关知识</h3>}
+        {related.map(({ key, item, label }) => <Link key={key + item.cardId} className="list-button" to={cardUrl(item.cardId)}>
+          <span className="tag">{label}</span>{item.title}<span className="small muted">{item.reason}</span></Link>)}
+        <hr/>
+        <div className="row-between wiki-footer">
+          <Link className="text-btn" to={'/map?node=' + encodeURIComponent(card.id)}>在地图中探索 ↗</Link>
+          <button className="text-btn error-text" disabled={busy} onClick={() => void run(async () => {
+            const impact = await api.wikiCardDeleteImpact(token, card.id)
+            const message = `删除《${card.title}》？关联 ${impact.questionCount} 道题、${impact.attemptCount} 次练习、` +
+            `${impact.wrongBookCount} 条错题和 ${impact.edgeCount} 条知识关系。删除后无法撤销。`
+            if (window.confirm(message)) {
+              await api.deleteWikiCard(token, card.id)
+              deleted()
+            }
+          })}>删除知识卡</button>
+        </div>
+        {failure}
+      </>}
+  </>
+}
+
+export function KnowledgeCard({ api, token, id, topics, onChange, deleted }: LibraryAccess & {
+  id: WikiCardDetail['id']
+  topics: WikiTopic[]
+  onChange: () => void
+  deleted: () => void
+}) {
+  const [params, setParams] = useSearchParams()
+  const [mode, setMode] = useState<CardMode>('read')
+  const detail = useReading(id, () => api.getWikiCard(token, id))
+  const [updated, setUpdated] = useState<WikiCardDetail>()
+  const card = updated ?? detail.data
+  if (!card) return <section className="glass"><ReadingStatus state={detail}/></section>
+  const practice = params.get('face') === 'practice'
+  function selectFace(face: string) {
+    setMode('read')
+    const next = new URLSearchParams(params)
+    next.set('card', id)
+    if (face === 'practice') next.set('face', face)
+    else next.delete('face')
+    void setParams(next, { replace: true })
+  }
+  const pages: [StackPage, StackPage] = [
+    {
+      id: 'body', label: '知识正文', title: card.title, eyebrow: 'KNOWLEDGE / 知识卡', faceClass: 'reading-face',
+      content: <Body mode={mode} setMode={setMode} api={api} token={token} card={card} topics={topics} deleted={deleted} saved={(value) => {
+        setUpdated(value)
+        onChange()
+      }}/>,
+    },
+    {
+      id: 'practice', label: '关联练习', title: card.title, eyebrow: 'PRACTICE / 关联练习', faceClass: 'reading-face',
+      content: <Practice api={api} token={token} cardId={card.id} onChange={onChange}/>,
+    },
+  ]
+  return <CardStack pages={mode === 'edit' || mode === 'organize' ? [pages[0]] : pages} selected={practice ? 'practice' : 'body'} onSelect={selectFace}
+    rearHint={practice ? '回到正文' : '开始练习'}/>
+}
+
+function SingleCard({ api, token, id }: LibraryAccess & { id: WikiCardDetail['id'] }) {
+  const navigate = useNavigate()
+  const topics = useReading('topics', () => api.listWikiTopics(token))
+  return <div className="wiki-single stack">
+    <div className="wrap"><Link className="btn compact" to={'/wiki?card=' + encodeURIComponent(id)}>← 全部知识卡</Link>
+      <Link className="btn compact" to="/search">搜索知识库</Link></div>
+    {topics.data ? <KnowledgeCard api={api} token={token} id={id} topics={topics.data}
+      onChange={topics.refresh} deleted={() => void navigate('/wiki', { replace: true })}/> : <ReadingStatus state={topics}/>}
+  </div>
+}
+
+export function WikiCardPage({ api, session }: WikiProps) {
+  const route = useParams<'id'>()
+  const id = WikiCardIdSchema.safeParse(route.id)
+  if (!session) return <LoginPrompt/>
+  if (!id.success) return <div role="alert" className="glass error-text">无效的知识卡链接</div>
+  return <SingleCard api={api} token={session.accessToken} id={id.data} key={session.user.userId + id.data}/>
 }

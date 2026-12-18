@@ -10,7 +10,7 @@ import {
 import { mintCardId, mintPluginId, mintUserId } from '@zhizhi/brand'
 import type { AsrProvider, TranscriptSegment } from '@zhizhi/cap-asr'
 import type { KeyframeExtractor } from '@zhizhi/cap-media-frames'
-import { StandardMarkdownDocumentSchema, WikiIndexResultSchema, type TenantContext } from '@zhizhi/contracts'
+import { StandardMarkdownDocumentSchema, WikiLookupResultSchema, type TenantContext } from '@zhizhi/contracts'
 import { chatMessages, createDatabase, todoItems, userApiKeys, users, wikiCards, withTenant, type DatabaseHandle } from '@zhizhi/db'
 import { DbJobQueue } from '@zhizhi/jobs'
 import {
@@ -517,6 +517,34 @@ describe('IngestPipelineService', () => {
     expect(await service.listSourcesByTenant(tenant)).toEqual([])
   })
 
+  it('保留完整转写和独立导读，制卡失败也可从来源回看导读', async () => {
+    const transcript = [
+      { startSec: 1, endSec: 10, text: '先读水温。' },
+      { startSec: 21, endSec: 29, text: '探头故障时要人工复测。' },
+    ]
+    plugins.register(createPlugin({
+      supportedTypes: ['video_note'], needsSubLoop: true,
+      async extract() { return { ...textBundle, transcript } },
+    }))
+    const guide = '## 水温检查\n\n[00:01] 先读水温。[00:21] 探头故障时改为人工复测。'
+    const subLoops = new SubLoopRegistry()
+    const service = new IngestPipelineService({
+      dbHandle, storage, plugins, subLoops,
+      defaultSubLoopModelRoute: { provider: 'test-guide', modelId: 'guide', baseUrl: 'https://example.com' },
+      async subLoopRunner({ userPrompt }) {
+        expect(userPrompt).toContain('先读水温。')
+        expect(userPrompt).toContain('[00:21–00:29]')
+        return { isFaux: false, text: guide, tokensUsed: 12, provider: 'test-guide', modelId: 'guide' }
+      },
+    })
+    await expect(service.run({ tenant, input: videoInput, disposition: 'wiki_card' })).rejects.toMatchObject({ code: 'NOT_FOUND' })
+    const [source] = await service.listSourcesByTenant(tenant)
+    expect(source?.standardMarkdown).toContain('探头故障时要人工复测。')
+    expect(source?.standardMarkdown).not.toContain(guide)
+    expect(source?.frontmatterJson).toMatchObject({ readingGuide: guide })
+    expect(source?.frontmatterJson).not.toHaveProperty('wikiCardDrafts')
+  })
+
   it('routes short video_note under 6,000 chars through ingest_to_cards sub-loop instead of copying raw body', async () => {
     const rawBody = '大家好，今天先聊聊近况。回到主题：定期检查并记录水温，可以及时发现异常。'
     const asset = storage.describe(tenant.userId, 'water.png', imageBytes, 'image/png')
@@ -563,7 +591,10 @@ describe('IngestPipelineService', () => {
     if (!cardExisting || !cardOther) throw new Error('测试卡片未初始化')
     for (const card of cards) {
       await withTenant(dbHandle, card.tenant, async (db) => {
-        await db.insert(wikiCards).values({ id: card.id, userId: card.tenant.userId, title, bodyMarkdown: '旧版水温采样规程。' })
+        await db.insert(wikiCards).values({
+          id: card.id, userId: card.tenant.userId, title, summary: '旧版水温采样规程。',
+          filePath: `u/${card.tenant.userId}/wiki/${card.id}.md`, contentHash: 'fixture',
+        })
       })
     }
     const chunks = Array.from({ length: 12 }, (_, chunkIndex) => ({
@@ -591,7 +622,7 @@ describe('IngestPipelineService', () => {
           const lookupMessage = context.messages.find(message => message.role === 'toolResult' && message.toolName === 'lookup_wiki_index')
           const content = lookupMessage?.role === 'toolResult' ? lookupMessage.content[0] : undefined
           if (content?.type !== 'text') throw new Error('模型上下文缺少 Wiki 索引')
-          const [matched] = WikiIndexResultSchema.parse(JSON.parse(content.text)).cards
+          const [matched] = WikiLookupResultSchema.parse(JSON.parse(content.text)).cards
           if (!matched) throw new Error('没有命中当前租户的 Wiki 卡片')
           return fauxAssistantMessage([fauxToolCall('submit_ingest_cards', { drafts: [
             {

@@ -1,8 +1,45 @@
 import {
   ApiKeySummarySchema,
+  CardLearningStateSchema,
+  ConfirmSplitCardResultSchema,
+  MergePreviewResultSchema,
+  MergeWikiCardsResultSchema,
+  SplitPreviewResultSchema,
+  WikiMergePreviewHeader,
+  WikiMergePreviewRevisionSchema,
+  WikiSplitPreviewHeader,
+  WikiSplitPreviewRevisionSchema,
+  type ConfirmSplitCardInput,
+  type MergePreviewInput,
+  type MergeWikiCardsInput,
+  DeleteCardImpactSchema,
+  DrawnQuestionSchema,
+  QuizAttemptSchema,
+  QuizSettingsSchema,
+  SubmitQuizAttemptResultSchema,
+  WikiCardVersionSchema,
+  WikiLintResultSchema,
+  WikiSearchResultSchema,
+  WikiTopicSchema,
+  WrongBookEntrySchema,
+  WrongBookItemSchema,
+  type CreateWikiTopicInput,
+  type DrawnQuestion,
+  type WikiTopic,
+  type WrongBookItem,
   BilibiliPollSchema,
   BilibiliQrCodeSchema,
   BilibiliStatusSchema,
+  CanvasSlotStateSchema,
+  ChatHistorySchema,
+  ChatTurnRequestSchema,
+  SseEventSchema,
+  WikiCardSummarySchema,
+  UpdateWikiCardInputSchema,
+  type UpdateWikiCardInput,
+  type WikiCardDetail,
+  type ChatTurnRequest,
+  type SseEvent,
   CreateWikiCardInputSchema,
   ModelKeyInputSchema,
   RawSourceIdSchema,
@@ -101,6 +138,7 @@ const WikiCardDraftSchema = z.object({
 })
 
 const SourceJobResultSchema = z.object({
+  title: z.string().optional(),
   sourceId: RawSourceIdSchema.optional(),
   disposition: SourceDispositionSchema.optional(),
   warnings: z.array(z.string()).optional(),
@@ -229,8 +267,15 @@ export class ZhizhiApiClient {
     return parseOrThrow(IngestSourceResponseSchema, raw, 'Invalid ingest response')
   }
 
-  async listJobs(accessToken: string): Promise<ClientJobItem[]> {
-    const raw = await this.requestJson('/api/v1/jobs', { accessToken })
+  async pendingSources(accessToken: string) {
+    const raw = await this.requestJson('/api/v1/sources/pending', { accessToken })
+    return parseOrThrow(z.object({ sources: z.array(z.object({
+      id: RawSourceIdSchema, title: z.string().min(1), hasGuide: z.boolean(),
+    })) }), raw, '待确认资料列表格式错误').sources
+  }
+
+  async listJobs(accessToken: string, view: 'full' | 'progress' = 'full'): Promise<ClientJobItem[]> {
+    const raw = await this.requestJson(view === 'progress' ? '/api/v1/jobs?view=progress' : '/api/v1/jobs', { accessToken })
     const parsed = parseOrThrow(
       z.object({ jobs: z.array(ClientJobItemSchema) }),
       raw,
@@ -289,6 +334,200 @@ export class ZhizhiApiClient {
     return parseOrThrow(z.object({ job: ClientJobItemSchema }), raw, 'Invalid job action response').job
   }
 
+  async listSourceCards(accessToken: string, sourceId: ClientSourceItem['id']) {
+    const raw = await this.requestJson('/api/v1/wiki/cards?' + new URLSearchParams({ sourceId }), { accessToken })
+    return parseOrThrow(z.object({ cards: z.array(WikiCardSummarySchema) }), raw, '来源关联知识卡格式错误').cards
+  }
+
+  async searchWiki(accessToken: string, q: string) {
+    const raw = await this.requestJson('/api/v1/wiki/search?' + new URLSearchParams({ q, limit: '50' }), { accessToken })
+    return parseOrThrow(WikiSearchResultSchema, raw, '检索响应格式错误')
+  }
+
+  async previewWikiMerge(accessToken: string, input: MergePreviewInput) {
+    const response = await this.request('/api/v1/wiki/cards/merge-preview', { accessToken, method: 'POST', body: input })
+    const preview = parseOrThrow(MergePreviewResultSchema, await readResponse(response), '合并预览格式错误')
+    const revision = parseOrThrow(WikiMergePreviewRevisionSchema, response.headers.get(WikiMergePreviewHeader), '缺少有效合并版本')
+    return { ...preview, revision }
+  }
+
+  async mergeWikiCards(accessToken: string, input: MergeWikiCardsInput, revision: string) {
+    const raw = await this.requestJson('/api/v1/wiki/cards/merge', {
+      accessToken, method: 'POST', body: input, headers: { [WikiMergePreviewHeader]: revision },
+    })
+    return parseOrThrow(MergeWikiCardsResultSchema, raw, '合并结果格式错误')
+  }
+
+  async previewWikiSplit(accessToken: string, id: WikiCardDetail['id'], splitInstruction: string) {
+    const response = await this.request(`/api/v1/wiki/cards/${encodeURIComponent(id)}/split-preview`, {
+      accessToken, method: 'POST', body: splitInstruction ? { splitInstruction } : {},
+    })
+    const preview = parseOrThrow(SplitPreviewResultSchema, await readResponse(response), '拆分预览格式错误')
+    const revision = parseOrThrow(WikiSplitPreviewRevisionSchema, response.headers.get(WikiSplitPreviewHeader), '缺少有效拆分版本')
+    return { ...preview, revision }
+  }
+
+  async splitWikiCard(accessToken: string, id: WikiCardDetail['id'], input: ConfirmSplitCardInput, revision: string) {
+    const raw = await this.requestJson(`/api/v1/wiki/cards/${encodeURIComponent(id)}/split`, {
+      accessToken, method: 'POST', body: input, headers: { [WikiSplitPreviewHeader]: revision },
+    })
+    return parseOrThrow(ConfirmSplitCardResultSchema, raw, '拆分结果格式错误')
+  }
+
+  async lintWiki(accessToken: string) {
+    const raw = await this.requestJson('/api/v1/wiki/lint', { accessToken })
+    return parseOrThrow(WikiLintResultSchema, raw, '知识库检查结果格式错误')
+  }
+
+  async listWikiTopics(accessToken: string) {
+    const raw = await this.requestJson('/api/v1/wiki/topics', { accessToken })
+    return parseOrThrow(z.object({ topics: z.array(WikiTopicSchema) }), raw, '知识主题列表格式错误').topics
+  }
+
+  async saveWikiTopic(accessToken: string, input: CreateWikiTopicInput, id?: WikiTopic['id']) {
+    const path = '/api/v1/wiki/topics' + (id ? '/' + encodeURIComponent(id) : '')
+    const raw = await this.requestJson(path, { accessToken, method: id ? 'PATCH' : 'POST', body: input })
+    return parseOrThrow(z.object({ topic: WikiTopicSchema }), raw, '知识主题格式错误').topic
+  }
+
+  async deleteWikiTopic(accessToken: string, id: WikiTopic['id']) {
+    await this.requestJson(`/api/v1/wiki/topics/${encodeURIComponent(id)}`, { accessToken, method: 'DELETE' })
+  }
+
+  async listCardVersions(accessToken: string, id: WikiCardDetail['id']) {
+    const raw = await this.requestJson(`/api/v1/wiki/cards/${encodeURIComponent(id)}/versions`, { accessToken })
+    return parseOrThrow(z.object({ versions: z.array(WikiCardVersionSchema) }), raw, '知识卡版本格式错误').versions
+  }
+
+  async rollbackWikiCard(accessToken: string, id: WikiCardDetail['id'], targetVersionNo: number) {
+    const raw = await this.requestJson(`/api/v1/wiki/cards/${encodeURIComponent(id)}/rollback`, {
+      accessToken, method: 'POST', body: { targetVersionNo },
+    })
+    return parseOrThrow(z.object({ card: WikiCardDetailSchema }), raw, '回退知识卡响应格式错误').card
+  }
+
+  async wikiCardDeleteImpact(accessToken: string, id: WikiCardDetail['id']) {
+    const raw = await this.requestJson(`/api/v1/wiki/cards/${encodeURIComponent(id)}/delete-impact`, { accessToken })
+    return parseOrThrow(DeleteCardImpactSchema, raw, '删除影响格式错误')
+  }
+
+  async deleteWikiCard(accessToken: string, id: WikiCardDetail['id']) {
+    await this.requestJson(`/api/v1/wiki/cards/${encodeURIComponent(id)}`, { accessToken, method: 'DELETE' })
+  }
+
+  async getQuizSettings(accessToken: string) {
+    return parseOrThrow(QuizSettingsSchema, await this.requestJson('/api/v1/quiz/settings', { accessToken }), '练习设置格式错误')
+  }
+
+  async updateQuizSettings(accessToken: string, autoQuizOnSave: boolean) {
+    const raw = await this.requestJson('/api/v1/quiz/settings', { accessToken, method: 'PATCH', body: { autoQuizOnSave } })
+    return parseOrThrow(QuizSettingsSchema, raw, '练习设置格式错误')
+  }
+
+  async quizStats(accessToken: string) {
+    const raw = await this.requestJson('/api/v1/quiz/stats', { accessToken })
+    return parseOrThrow(z.object({ states: z.array(CardLearningStateSchema) }), raw, '练习统计格式错误').states
+  }
+
+  async listQuestions(accessToken: string, id: WikiCardDetail['id']) {
+    const raw = await this.requestJson(`/api/v1/quiz/cards/${encodeURIComponent(id)}/questions`, { accessToken })
+    return parseOrThrow(z.object({ questions: z.array(DrawnQuestionSchema) }), raw, '练习列表格式错误').questions
+  }
+
+  async generateQuestions(accessToken: string, id: WikiCardDetail['id']) {
+    const raw = await this.requestJson(`/api/v1/quiz/cards/${encodeURIComponent(id)}/generate`, {
+      accessToken, method: 'POST', body: { count: 2 },
+    })
+    return parseOrThrow(z.object({ questions: z.array(DrawnQuestionSchema) }), raw, '生成练习响应格式错误').questions
+  }
+
+  async submitQuizAttempt(accessToken: string, questionId: DrawnQuestion['id'], selectedKeys: DrawnQuestion['options'][number]['key'][]) {
+    const raw = await this.requestJson('/api/v1/quiz/attempts', { accessToken, method: 'POST', body: { questionId, selectedKeys } })
+    return parseOrThrow(SubmitQuizAttemptResultSchema, raw, '答题反馈格式错误')
+  }
+
+  async listAttempts(accessToken: string, cardId?: WikiCardDetail['id']) {
+    const query = new URLSearchParams({ limit: '100' })
+    if (cardId) query.set('cardId', cardId)
+    const raw = await this.requestJson('/api/v1/quiz/attempts?' + query, { accessToken })
+    return parseOrThrow(z.object({ attempts: z.array(QuizAttemptSchema) }), raw, '练习记录格式错误').attempts
+  }
+
+  async listWrongBook(accessToken: string, status: 'active' | 'archived' = 'active') {
+    const raw = await this.requestJson('/api/v1/wrong-book?status=' + status, { accessToken })
+    return parseOrThrow(z.object({ entries: z.array(WrongBookItemSchema) }), raw, '错题本格式错误').entries
+  }
+
+  async generateVariant(accessToken: string, id: WrongBookItem['id']) {
+    const raw = await this.requestJson(`/api/v1/wrong-book/${encodeURIComponent(id)}/variant`, { accessToken, method: 'POST' })
+    return parseOrThrow(z.object({ question: DrawnQuestionSchema }), raw, '变式题格式错误').question
+  }
+
+  async archiveWrong(accessToken: string, id: WrongBookItem['id']) {
+    const raw = await this.requestJson(`/api/v1/wrong-book/${encodeURIComponent(id)}`, {
+      accessToken, method: 'PATCH', body: { status: 'archived' },
+    })
+    return parseOrThrow(z.object({ entry: WrongBookEntrySchema }), raw, '错题归档响应格式错误').entry
+  }
+
+  async deleteWrong(accessToken: string, id: WrongBookItem['id']) {
+    await this.requestJson(`/api/v1/wrong-book/${encodeURIComponent(id)}`, { accessToken, method: 'DELETE' })
+  }
+
+  async listWikiCards(accessToken: string, keyword = '') {
+    const query = keyword.trim() ? '?' + new URLSearchParams({ q: keyword.trim() }).toString() : ''
+    const raw = await this.requestJson('/api/v1/wiki/cards' + query, { accessToken })
+    return parseOrThrow(z.object({ cards: z.array(WikiCardSummarySchema) }), raw, '知识卡列表格式错误').cards
+  }
+
+  async chatCanvas(accessToken: string) {
+    const raw = await this.requestJson('/api/v1/canvas-state?pageScene=chat_qa', { accessToken })
+    return parseOrThrow(z.object({ slots: z.array(CanvasSlotStateSchema) }), raw, '对话画布格式错误').slots
+  }
+
+  async saveChatCanvas(accessToken: string, slots: readonly z.infer<typeof CanvasSlotStateSchema>[]) {
+    await this.requestJson('/api/v1/canvas-state', {
+      accessToken, method: 'PUT', body: { pageScene: 'chat_qa', slots: z.array(CanvasSlotStateSchema).parse(slots) },
+    })
+  }
+
+  async latestChat(accessToken: string) {
+    const raw = await this.requestJson('/api/v1/chat/latest', { accessToken })
+    return parseOrThrow(ChatHistorySchema, raw, '对话历史格式错误')
+  }
+
+  async chatTurn(accessToken: string, input: ChatTurnRequest, emit: (event: SseEvent) => void, signal?: AbortSignal) {
+    const response = await this.fetchImpl(this.baseUrl + '/api/v1/chat/turn', {
+      method: 'POST',
+      headers: { Authorization: 'Bearer ' + accessToken, 'Content-Type': 'application/json', Accept: 'text/event-stream' },
+      body: JSON.stringify(parseOrThrow(ChatTurnRequestSchema, input, '对话请求格式错误')),
+      ...(signal ? { signal } : {}),
+    })
+    if (!response.ok) await readResponse(response)
+    if (!response.body) throw new ZhizhiApiError('NO_STREAM', '对话没有返回数据', 502)
+    const reader = response.body.getReader()
+    const decoder = new TextDecoder()
+    let buffer = ''
+    try {
+      for (;;) {
+        const { value, done } = await reader.read()
+        buffer += decoder.decode(value, { stream: !done })
+        const lines = buffer.split('\n')
+        buffer = done ? '' : lines.pop() ?? ''
+        for (const line of lines) {
+          if (!line.startsWith('data:')) continue
+          const event = parseOrThrow(SseEventSchema, JSON.parse(line.slice(5)), '对话事件格式错误')
+          if (event.type === 'error') throw new ZhizhiApiError(event.code, event.message, 502)
+          emit(event)
+          if (event.type === 'done') return ChatHistorySchema.shape.sessionId.unwrap().parse(event.sessionId)
+        }
+        if (done) throw new ZhizhiApiError('INCOMPLETE_STREAM', '对话连接中断，未收到完整回复', 502)
+      }
+    } finally {
+      await reader.cancel()
+    }
+  }
+
   async createWikiCard(accessToken: string, input: CreateWikiCardInput) {
     const raw = await this.requestJson('/api/v1/wiki/cards', {
       method: 'POST', accessToken, body: parseOrThrow(CreateWikiCardInputSchema, input, 'Invalid Wiki card input'),
@@ -296,7 +535,14 @@ export class ZhizhiApiClient {
     return parseOrThrow(z.object({ card: WikiCardDetailSchema }), raw, 'Invalid Wiki card response').card
   }
 
-  async getWikiCard(accessToken: string, id: string) {
+  async updateWikiCard(accessToken: string, id: WikiCardDetail['id'], input: UpdateWikiCardInput) {
+    const raw = await this.requestJson(`/api/v1/wiki/cards/${encodeURIComponent(id)}`, {
+      method: 'PATCH', accessToken, body: parseOrThrow(UpdateWikiCardInputSchema, input, '请填写标题和正文'),
+    })
+    return parseOrThrow(z.object({ card: WikiCardDetailSchema }), raw, '知识卡响应格式错误').card
+  }
+
+  async getWikiCard(accessToken: string, id: WikiCardDetail['id']) {
     const raw = await this.requestJson(`/api/v1/wiki/cards/${encodeURIComponent(id)}`, { accessToken })
     return parseOrThrow(z.object({ card: WikiCardDetailSchema }), raw, 'Invalid Wiki card response').card
   }
@@ -366,16 +612,12 @@ export class ZhizhiApiClient {
     return `${this.baseUrl}/api/v1/assets?${params.toString()}`
   }
 
-  private async requestJson(
-    path: string,
-    options: {
-      readonly method?: 'GET' | 'POST' | 'PUT' | 'PATCH' | 'DELETE'
-      readonly accessToken?: string
-      readonly body?: unknown
-      readonly form?: FormData
-    } = {},
-  ): Promise<Record<string, unknown>> {
-    const headers: Record<string, string> = {}
+  private async requestJson(path: string, options: RequestOptions = {}): Promise<Record<string, unknown>> {
+    return readResponse(await this.request(path, options))
+  }
+
+  private async request(path: string, options: RequestOptions): Promise<Response> {
+    const headers: Record<string, string> = { ...options.headers }
     if (options.accessToken) {
       headers['Authorization'] = `Bearer ${options.accessToken}`
     }
@@ -383,13 +625,20 @@ export class ZhizhiApiClient {
       headers['Content-Type'] = 'application/json'
     }
 
-    const res = await this.fetchImpl(`${this.baseUrl}${path}`, {
+    return this.fetchImpl(`${this.baseUrl}${path}`, {
       method: options.method ?? 'GET',
       headers,
       ...(options.form ? { body: options.form } : options.body !== undefined ? { body: JSON.stringify(options.body) } : {}),
     })
-    return readResponse(res)
   }
+}
+
+interface RequestOptions {
+  readonly method?: 'GET' | 'POST' | 'PUT' | 'PATCH' | 'DELETE'
+  readonly accessToken?: string
+  readonly body?: unknown
+  readonly form?: FormData
+  readonly headers?: Record<string, string>
 }
 
 async function readResponse(res: Response): Promise<Record<string, unknown>> {

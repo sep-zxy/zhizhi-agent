@@ -149,6 +149,45 @@ describe('来源工作台与 PGlite、队列和对象存储', () => {
     expect(ErrorSchema.parse(await deniedAsset.json()).error.code).toBe('TENANT_ISOLATION_VIOLATION')
   })
 
+  it('文字摘录在确认后可按正文查回，问答和历史引用只属于本账号', async () => {
+    const submitted = await request(alice, '/sources/ingest', json('POST', {
+      sourceType: 'chat_excerpt', rawText: '消息去重。事件编号使用唯一约束，写入与业务变更一起提交。', disposition: 'wiki_card',
+    }))
+    expect(submitted.status).toBe(202)
+    const { jobId } = SourceJobSchema.parse(await submitted.json())
+    const job = await deps.jobs.runNextForTenant({ userId: alice.user.userId, role: 'user' }, jobId)
+    const { sourceId } = ResultSchema.parse(job?.result)
+    const { source } = SourceDetailSchema.parse(await (await request(alice, `/sources/${sourceId}`)).json())
+    const draft = source.frontmatterJson.wikiCardDrafts?.[0]
+    if (!draft) throw new Error('没有生成候选卡')
+    const progress = await (await request(alice, '/jobs?view=progress')).text()
+    expect(progress).toContain(sourceId)
+    expect(progress).not.toContain('唯一约束')
+    expect(await (await request(alice, '/sources/pending')).json()).toMatchObject({ sources: [{ id: sourceId }] })
+    expect(await (await request(bob, '/sources/pending')).json()).toEqual({ sources: [] })
+    const path = '/wiki/cards?q=' + encodeURIComponent('唯一约束')
+    expect(await (await request(alice, path)).json()).toEqual({ cards: [] })
+    const saved = await request(alice, '/wiki/cards', json('POST', {
+      title: draft.title, bodyMarkdown: draft.bodyMarkdown,
+      sourceDraftId: draft.draftId, sourceRefs: [{ sourceId, title: source.title }],
+    }))
+    const { card } = z.object({ card: z.object({ id: z.string() }) }).parse(await saved.json())
+    expect(await (await request(alice, '/sources/pending')).json()).toEqual({ sources: [] })
+    expect(await (await request(alice, path)).json()).toMatchObject({ cards: [{ id: card.id }] })
+    expect(await (await request(bob, path)).json()).toEqual({ cards: [] })
+    const question = json('POST', { message: '唯一约束' })
+    const answer = await (await request(alice, '/chat/turn', question)).text()
+    expect(answer).toContain('"type":"citation"')
+    expect(answer).toContain(card.id)
+    expect(answer).toContain('"type":"done"')
+    expect(await (await request(alice, '/chat/latest')).json()).toMatchObject({ messages: [
+      { role: 'user', content: '唯一约束' },
+      { role: 'assistant', citations: [{ kind: 'wiki_card', id: card.id }] },
+    ] })
+    expect(await (await request(bob, '/chat/latest')).json()).toEqual({ sessionId: null, messages: [] })
+    expect(await (await request(bob, '/chat/turn', question)).text()).not.toContain(card.id)
+  })
+
   it('编辑标题、正文并移除配图时删除独占文件，保留 Wiki 和其他来源正在引用的图片', async () => {
     const pluginId = mintPluginId('integration-images')
     const unique = Uint8Array.of(1, 10, 20)

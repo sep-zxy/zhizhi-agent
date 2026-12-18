@@ -13,6 +13,10 @@ const qrcodeKey = 'offline-qrcode-key'
 const qrUrl = `https://passport.bilibili.com/h5-app/passport/login/scan?qrcode_key=${qrcodeKey}&source=main-fe-header`
 const credentialsStorage: StorageProvider = {
   driver: 'local',
+  async putAtKey() { throw new Error('Credential endpoints do not need object storage') },
+  async getText() { throw new Error('Credential endpoints do not need object storage') },
+  async moveKey() { throw new Error('Credential endpoints do not need object storage') },
+  async deletePrefix() { throw new Error('Credential endpoints do not need object storage') },
   async put() { throw new Error('Credential endpoints do not need object storage') },
   async get() { throw new Error('Credential endpoints do not need object storage') },
   async delete() { throw new Error('Credential endpoints do not need object storage') },

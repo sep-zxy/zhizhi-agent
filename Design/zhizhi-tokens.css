@@ -38,6 +38,8 @@
   --zz-amber-700: #8a5a14;
   --zz-slate-100: #e6f1f3;
   --zz-slate-700: #2e5963;
+  --zz-paper-50: #faf8f3;
+  --zz-sage-ink-08: #3c483e14;
 
   --zz-size-1: 4px;
   --zz-size-2: 8px;
@@ -62,6 +64,7 @@
   --zz-bg-color-emphasis-hover: var(--zz-neutral-800);
   --zz-bg-color-emphasis-inactive: var(--zz-neutral-700);
   --zz-bg-color-disabled: var(--zz-neutral-100);
+  --zz-bg-color-source-paper: var(--zz-paper-50);
 
   --zz-text-color-primary: var(--zz-neutral-900);
   --zz-text-color-secondary: var(--zz-neutral-600);
@@ -80,6 +83,12 @@
   --zz-border-color-default: var(--zz-neutral-200);
   --zz-border-color-glass: var(--zz-white-42);
   --zz-border-color-nav-glass: var(--zz-white-72);
+
+  --zz-pattern-source-dot: var(--zz-sage-ink-08);
+
+  --zz-map-edge: var(--zz-neutral-500);
+  --zz-map-membership: var(--zz-neutral-300);
+  --zz-map-gap-surface: var(--zz-neutral-25);
 
   --zz-success-color: var(--zz-green-700);
   --zz-success-color-light: var(--zz-green-100);

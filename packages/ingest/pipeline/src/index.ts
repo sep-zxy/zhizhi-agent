@@ -1,7 +1,7 @@
 import { createHash } from 'node:crypto'
 import { and, desc, eq, sql } from 'drizzle-orm'
 import { z } from 'zod'
-import { SubLoopRegistry, runPiSubLoopTask, type LlmScene, type ModelRouteSpec, type runPiSubAgentLoop } from '@zhizhi/agent-runtime'
+import { resolvePiModelTarget, SubLoopRegistry, runPiSubLoopTask, type LlmScene, type ModelRouteSpec, type runPiSubAgentLoop } from '@zhizhi/agent-runtime'
 import { asBrand, mintDraftId, mintPluginId, mintTodoId, type PluginId, type SourceId, type UserId } from '@zhizhi/brand'
 import { DisabledAsrProvider, type AsrProvider, type TranscriptSegment } from '@zhizhi/cap-asr'
 import { FfmpegKeyframeExtractor, type KeyframeExtractor } from '@zhizhi/cap-media-frames'
@@ -29,7 +29,7 @@ import {
 } from '@zhizhi/plugin-sdk'
 import type { StorageProvider, StoredAsset } from '@zhizhi/storage'
 import { INGEST_TO_CARDS, createIngestToCardsSpec, type IngestToCardsOutput } from './ingest-to-cards.ts'
-import { archiveSource, buildSourceSections, cleanAssetReferences, formatAssetMarkdown, formatSpeech, structureSource, summarizeSourceSections, type StructuredSource } from './structure.ts'
+import { archiveSource, buildSourceSections, cleanAssetReferences, formatAssetMarkdown, formatSpeech, structureSource, summarizeSourceSections, writeReadingGuide, type StructuredSource } from './structure.ts'
 
 export { createIngestToCardsSpec } from './ingest-to-cards.ts'
 
@@ -235,7 +235,9 @@ export class IngestPipelineService {
       } : {}),
     }
     const speech = clean(formatSpeech(transcript, transcribedText, assets))
-    const sourceText = [...new Set([bundle.rawBody.trim(), speech.trim()].filter(Boolean))].join('\n\n')
+    const coverage = extracted.needsAsr && !speech.trim() ? '未取得视频字幕或语音转写，以下内容仅依据已有文案和附件，无法覆盖完整视频。' : ''
+    if (coverage && !extracted.mediaRef) warnings.push(coverage)
+    const sourceText = [...new Set([coverage, bundle.rawBody.trim(), speech.trim()].filter(Boolean))].join('\n\n')
     const assetMarkdown = formatAssetMarkdown(assets.filter(asset => !sourceText.includes(asset.url)))
     const archive = { bundle, sourceText, assetMarkdown, author: input.metadata?.['author'] }
     const synthesize = plugin.needsSubLoop && disposition === 'wiki_card'
@@ -266,11 +268,19 @@ export class IngestPipelineService {
       ...(structured.subLoopModel !== undefined ? { subLoopModel: structured.subLoopModel } : {}),
       tokensUsed: structured.tokensUsed,
     })
+    let readingGuide: string | undefined
+    let guideTokens = 0
     let candidates: IngestToCardsOutput['drafts']
     if (synthesize) {
       const sections = buildSourceSections(bundle, sourceText, speech)
-      await onProgress?.('sub_loop', 90)
+      await onProgress?.('sub_loop', 80)
       try {
+        if (!coverage && !resolvePiModelTarget(modelRoute).isFaux) {
+          const guide = await writeReadingGuide(sections, this.subLoopRunner, modelOptions)
+          readingGuide = clean(guide.markdown)
+          guideTokens = guide.tokensUsed
+        }
+        await onProgress?.('sub_loop', 90)
         const sourceSummary = this.deps.subAgentRunner && sections.length > 1
           ? await summarizeSourceSections(tenant, sections, this.subLoopRunner, this.deps.subAgentRunner, modelOptions)
           : undefined
@@ -284,28 +294,28 @@ export class IngestPipelineService {
           ...document,
           frontmatter: {
             ...document.frontmatter,
-            parseTrace: { ...document.frontmatter.parseTrace, subLoopModel: result.modelId, tokensUsed: result.tokensUsed },
+            parseTrace: { ...document.frontmatter.parseTrace, subLoopModel: result.modelId, tokensUsed: result.tokensUsed + guideTokens },
           },
         }
       } catch (error) {
         signal?.throwIfAborted()
-        await this.saveSource(params, document, [], preparedAssets, true)
+        await this.saveSource(params, document, [], preparedAssets, readingGuide, true)
         throw error
       }
     } else {
       candidates = [{ title: document.frontmatter.title, bodyMarkdown, candidateTopics: document.candidateTopics }]
     }
-    const wikiCardDrafts = disposition === 'wiki_card' ? candidates.map(draft => WikiCardDraftItemSchema.safeParse({
+    const wikiCardDrafts = disposition === 'wiki_card' ? candidates.map((draft, index) => WikiCardDraftItemSchema.safeParse({
       ...draft,
-      bodyMarkdown: clean(draft.bodyMarkdown).trim(),
+      bodyMarkdown: [coverage, clean(draft.bodyMarkdown).trim()].filter(Boolean).join('\n\n'),
       draftId: mintDraftId(),
-      selectedByDefault: true,
+      selectedByDefault: index === 0,
       requiresUserSave: true,
     })).map((draft) => {
       if (!draft.success) throw new ZhizhiError({ code: 'SCHEMA_INVALID', message: '候选知识卡未通过校验' })
       return draft.data
     }) : []
-    const sourceId = await this.saveSource(params, document, wikiCardDrafts, preparedAssets)
+    const sourceId = await this.saveSource(params, document, wikiCardDrafts, preparedAssets, readingGuide)
     const savedDocument = { ...document, frontmatter: { ...document.frontmatter, sourceId } }
     const firstDraft = wikiCardDrafts[0]
 
@@ -414,12 +424,14 @@ export class IngestPipelineService {
     document: StandardMarkdownDocument,
     wikiCardDrafts: readonly WikiCardDraftItem[],
     preparedAssets: readonly PreparedAsset[],
+    readingGuide?: string,
     preserveDrafts = false,
   ): Promise<SourceId> {
     const { tenant, disposition, signal, originAssetKey } = params
     const { frontmatter, bodyMarkdown } = document
     const sourceFrontmatter = {
       ...frontmatter,
+      ...(readingGuide ? { readingGuide } : {}),
       ...(wikiCardDrafts.length > 0 ? { wikiCardDrafts } : {}),
     }
     const contentHash = createHash('sha256')

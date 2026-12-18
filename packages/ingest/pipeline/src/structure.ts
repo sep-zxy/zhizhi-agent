@@ -144,6 +144,44 @@ export async function structureSource(params: StructureSourceParams): Promise<St
   return { bodyMarkdown, subLoopModel: result.modelId, tokensUsed: result.tokensUsed }
 }
 
+/** 按原序处理全部章节，避免导读只覆盖制卡模型挑选的片段。 */
+export async function writeReadingGuide(
+  sections: readonly SourceSection[],
+  map: typeof runPiSubLoopTask,
+  options: Pick<StructureSourceParams, 'modelRoute' | 'signal'>,
+): Promise<{ markdown: string; tokensUsed: number }> {
+  const parts: string[] = []
+  let tokensUsed = 0
+  const batches: string[] = []
+  for (const section of sections) {
+    const text = [section.anchor, section.markdown].filter(Boolean).join('\n')
+    const last = batches.at(-1)
+    if (last && last.length + text.length < 16_000) batches[batches.length - 1] = last + '\n\n' + text
+    else batches.push(text)
+  }
+  if (!batches.length) throw new ZhizhiError({ code: 'VALIDATION_FAILED', message: '没有可供导读的正文或字幕' })
+  for (const [index, userPrompt] of batches.entries()) {
+    options.signal?.throwIfAborted()
+    const result = await map({
+      ...options, userPrompt,
+      systemPrompt: [
+        SOURCE_PROMPT, MARKDOWN_PROMPT,
+        '为没看过原视频或文章的人写一份能独立读懂的中文详细导读，按内容本来的顺序讲述。不要写成零散的知识卡。',
+        '用二级小标题划分段落。交代问题背景，讲清各主要观点、推理过程、具体案例、操作步骤、关键数字、限制和结论。保留原作者的不确定性。',
+        '段落旁保留材料中已有的时间点或页码，不能编造。不要自行补充事实，不要附图，省去口头重复。短内容按实际信息量写。',
+        `这是连续材料的第 ${index + 1}/${batches.length} 部分，覆盖本段全部要点，不推断缺失部分。`,
+      ].join('\n'),
+    })
+    const part = markdownOnly(result.text)
+    if (result.isFaux || !part || part.includes('\0')) {
+      throw new ZhizhiError({ code: 'SCHEMA_INVALID', message: '模型未返回有效的来源导读' })
+    }
+    parts.push(part)
+    tokensUsed += result.tokensUsed
+  }
+  return { markdown: parts.join('\n\n'), tokensUsed }
+}
+
 /** 兼容已显式注入的归档整理器，结果只作可选索引摘要。 */
 export async function summarizeSourceSections(
   tenant: TenantContext,

@@ -1,0 +1,83 @@
+.source-page .source-back, .source-page .source-mobile-filter { display: none; }
+.source-progress { width: 100%; }
+.source-progress .zz-progress { flex: 1; min-width: 0; }
+.source-task-list, .source-task-list strong { min-width: 0; overflow-wrap: anywhere; }
+.source-page .card-stack-front.source-paper {
+  background-color: var(--zz-bg-color-source-paper);
+  background-image: radial-gradient(var(--zz-pattern-source-dot) 1px, transparent 1px);
+}
+.source-page .card-title {
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  overflow: hidden;
+}
+.source-page .source-stack-body {
+  padding-inline-end: var(--zz-spacing-xs);
+  padding-block-end: var(--zz-spacing-md);
+}
+.source-stack-body .zz-markdown { line-height: 1.85; }
+.source-stack-body .zz-markdown :is(h1, h2, h3) { font-weight: 600; }
+.source-stack-body .zz-markdown h1 { font-size: 22px; line-height: 1.5; }
+.source-stack-body .zz-markdown h2 { font-size: 18px; }
+.source-stack-body .zz-markdown :is(h1, h2, h3):not(:first-child) { margin-block-start: var(--zz-spacing-lg); }
+.source-stack-body details[open] > :is(.zz-stack, .zz-code) { margin-top: var(--zz-spacing-sm); }
+.source-stack-body .zz-editor { min-height: 12rem; }
+.source-selection { gap: var(--zz-spacing-xxs); }
+.source-selection .zz-check { flex: 1; min-width: 0; }
+.source-selection input { flex-shrink: 0; }
+.source-quote {
+  padding: var(--zz-spacing-xs) var(--zz-spacing-sm);
+  border-inline-start: 3px solid var(--zz-brand-color);
+  background: var(--zz-brand-color-light);
+}
+.source-face-links .filter { min-height: 32px; font-size: 13px; }
+/* 当前叠卡的每一页都在页首提供原文入口。 */
+.source-page .face-content > .self-start { display: none; }
+@media (min-width: 900px) {
+  .source-page > .workspace-grid:has(.card-stack) { min-height: 410px; }
+}
+@media (max-width: 899px) {
+  .source-page .import-icon,
+  .source-page[data-reading] .source-list-panel,
+  .source-page[data-reading] .import-zone,
+  .source-page[data-reading] .source-toolbar .tabs,
+  .source-page:not([data-reading]) .card-stack { display: none; }
+  .source-page[data-reading] .source-back { display: inline-flex; }
+  .source-page .source-toolbar { flex-flow: row wrap; align-items: center; gap: var(--zz-spacing-xs); }
+  .source-page .source-toolbar .tabs {
+    flex: 1;
+    flex-wrap: nowrap;
+    min-width: 0;
+    overflow-x: auto;
+    scrollbar-width: thin;
+  }
+  .source-page .source-directory { max-height: none; }
+  .source-page .workspace-grid {
+    grid-template-columns: minmax(0, 1fr);
+    grid-template-rows: minmax(0, 1fr);
+    contain: size;
+    min-height: 300px;
+  }
+  .source-page[data-reading] .workspace-grid { min-height: 475px; }
+  .source-page .workspace-grid .card-stack { min-height: 0; }
+  .source-page .glass.card-stack-front { min-height: 0; }
+  .source-page .import-zone { padding: var(--zz-spacing-sm); }
+  .source-page .composer { justify-content: flex-start; gap: var(--zz-spacing-xs); }
+  .source-page .composer textarea { font-size: 16px; }
+  .source-page .composer .btn { min-height: 40px; }
+  .source-face-links { gap: var(--zz-spacing-xxs); }
+  .source-face-links .filter { padding-inline: 9px; min-height: 36px; font-size: 12px; }
+  .source-page .source-stack-body { padding-inline-end: 0; padding-block-end: var(--zz-comp-size-xl); }
+  .source-page .face-content { gap: var(--zz-spacing-xs); }
+  .source-page .card-stack .card-title { font-size: 20px; line-height: 1.45; }
+}
+@media (max-width: 599px) {
+  .source-page .source-toolbar .tabs { display: none; }
+  .source-page .source-mobile-filter {
+    display: block;
+    appearance: auto;
+    padding-inline-end: var(--zz-spacing-xs);
+  }
+  .source-page .source-toolbar .btn { min-height: 40px; }
+}

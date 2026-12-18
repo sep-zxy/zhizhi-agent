@@ -3,6 +3,8 @@ import type { TenantContext } from '@zhizhi/contracts'
 import { ZhizhiError } from '@zhizhi/errors'
 import type { PluginExtractRuntime, PreflightEstimate, RawExtractedBundle, RawIngestInput, SourcePlugin } from '@zhizhi/plugin-sdk'
 
+export { webArticlePlugin } from './article.ts'
+
 export const DOCUMENT_PLUGIN_ID = mintPluginId('document')
 
 class DocumentSourcePlugin implements SourcePlugin {
@@ -53,6 +55,31 @@ class DocumentSourcePlugin implements SourcePlugin {
       needsKeyframes: false,
     }
   }
+}
+
+export const pastedTextPlugin: SourcePlugin = {
+  pluginId: mintPluginId('pasted-text'),
+  displayName: '文字摘录',
+  supportedTypes: ['chat_excerpt'],
+  mode: 'in_process',
+  needsSubLoop: true,
+  async healthcheck() { return { ok: true } },
+  async preflight(input) {
+    const text = input.rawText?.trim()
+    if (input.sourceType !== 'chat_excerpt' || !text || text.includes('\0')) {
+      throw new ZhizhiError({ code: 'VALIDATION_FAILED', message: '请输入要整理的正文' })
+    }
+    return { estimatedChars: text.length, requiresSubLoop: true }
+  },
+  async extract(input) {
+    const text = input.rawText?.trim()
+    if (!text) throw new ZhizhiError({ code: 'VALIDATION_FAILED', message: '没有收到正文' })
+    return {
+      title: input.titleHint || text.replace(/^#+\s*/, '').split(/[\r\n。！？]/u)[0]?.trim().slice(0, 64) || '文字摘录',
+      rawBody: text, originKind: 'chat_excerpt', originLabel: '文字摘录',
+      anchors: [], needsAsr: false, needsKeyframes: false,
+    }
+  },
 }
 
 export function createDocumentPlugin(): SourcePlugin {

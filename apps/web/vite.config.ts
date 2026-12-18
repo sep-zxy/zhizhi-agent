@@ -6,7 +6,7 @@ import { defineConfig } from 'vite'
 
 const rootDir = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../..')
 
-export default defineConfig({
+export default defineConfig(({ mode }) => ({
   plugins: [react(), tailwindcss()],
   resolve: {
     alias: {
@@ -21,7 +21,7 @@ export default defineConfig({
     port: Number(process.env['WEB_PORT'] ?? '5300'),
     strictPort: false,
     proxy: {
-      '/api': process.env['ZHIZHI_DEV_API_ORIGIN'] ?? 'http://127.0.0.1:3080',
+      '/api': mode === 'sandbox' ? 'http://127.0.0.1:15346' : process.env['ZHIZHI_DEV_API_ORIGIN'] ?? 'http://127.0.0.1:3080',
     },
   },
-})
+}))

@@ -2,7 +2,7 @@ import { Hono } from 'hono'
 import { join, posix } from 'node:path'
 import { cors } from 'hono/cors'
 import { streamSSE } from 'hono/streaming'
-import { and, eq } from 'drizzle-orm'
+import { and, desc, eq, sql } from 'drizzle-orm'
 import { z } from 'zod'
 import {
   createDefaultToolRegistry,
@@ -12,6 +12,7 @@ import {
   SubLoopRegistry,
   TenantJsonlSessionStore,
   type DispatchIngestInput,
+  type KbSearchProvider,
   type ModelRouteSpec,
   type SessionHistoryStore,
   type SubLoopReceipt,
@@ -29,15 +30,20 @@ import {
   OpenAiCompatibleAsrProvider,
   type AsrProvider,
 } from '@zhizhi/cap-asr'
+import { createEmbeddingProviderFromEnv, DisabledEmbeddingProvider, type EmbeddingProvider } from '@zhizhi/cap-embedding'
 import { FfmpegKeyframeExtractor } from '@zhizhi/cap-media-frames'
 import { LlamaIndexTsDocumentParser } from '@zhizhi/cap-doc-parser'
 import {
   CanvasSlotStateSchema,
+  ChatHistorySchema,
   ChatTurnRequestSchema,
+  type Citation,
   PageSceneSchema,
   RawSourceIdSchema,
   WikiMergePreviewHeader,
   type SseEvent,
+  WIKI_AGENT_SEARCH_LIMIT,
+  WikiSplitPreviewHeader,
   type TenantContext,
 } from '@zhizhi/contracts'
 import {
@@ -48,13 +54,31 @@ import {
   withTenant,
   type DatabaseHandle,
 } from '@zhizhi/db'
-import { createWikiCardSplitSpec, lookupWikiIndex, WikiService } from '@zhizhi/domain-wiki'
+import {
+  QuizService,
+  QuizStatsService,
+  registerAutoQuizJobHandler,
+  registerDiffQuizJobHandler,
+  WrongBookService,
+  type QuizDomainDeps,
+} from '@zhizhi/domain-quiz'
+import {
+  registerAutoLinkJobHandler,
+  registerSummaryJobHandler,
+  WikiIndexService,
+  WikiLintService,
+  WikiSearchService,
+  createWikiCardSplitSpec,
+  lookupWikiIndex,
+  WikiService,
+  type WikiWorkerDeps,
+} from '@zhizhi/domain-wiki'
 import { isZhizhiError, ZhizhiError } from '@zhizhi/errors'
 import { createIngestToCardsSpec, IngestPipelineService } from '@zhizhi/ingest-pipeline'
 import { DbJobQueue } from '@zhizhi/jobs'
 import { createDouyinPluginFromEnv } from '@zhizhi/plugin-douyin'
 import { createBilibiliPlugin } from '@zhizhi/plugin-bilibili'
-import { createDocumentPlugin } from '@zhizhi/plugin-document'
+import { createDocumentPlugin, pastedTextPlugin, webArticlePlugin } from '@zhizhi/plugin-document'
 import { SourcePluginRegistry } from '@zhizhi/plugin-sdk'
 import { LocalFsStorageProvider, type StorageProvider } from '@zhizhi/storage'
 import { authenticateUser, registerUser, signAccessToken, verifyAccessToken } from './auth.ts'
@@ -62,6 +86,7 @@ import { createSecretCipher, type SecretCipher } from './crypto.ts'
 import { createSourceRoutes } from './routes/sources.ts'
 import { createSettingsRoutes } from './routes/settings.ts'
 import { createBilibiliRoutes } from './routes/bilibili.ts'
+import { createQuizRoutes, createWrongBookRoutes } from './quiz-routes.ts'
 import { createWikiRoutes } from './wiki-routes.ts'
 
 export interface ServerDependencies {
@@ -71,6 +96,12 @@ export interface ServerDependencies {
   readonly plugins: SourcePluginRegistry
   readonly ingestPipeline: IngestPipelineService
   readonly wiki: WikiService
+  readonly wikiSearch: WikiSearchService
+  readonly wikiIndex: WikiIndexService
+  readonly wikiLint: WikiLintService
+  readonly quiz: QuizService
+  readonly quizStats: QuizStatsService
+  readonly wrongBook: WrongBookService
   readonly tools: ZhizhiToolRegistry
   readonly sessionHistory: SessionHistoryStore
   readonly runAgentTurn: typeof runPiAgentTurn
@@ -126,7 +157,8 @@ async function dispatchChatIngest(
     return { status: 'completed', sourceId: result.data.sourceId, draftCount: result.data.wikiCardDrafts.length }
   }
 
-  const source = { sourceType: 'video_note' as const, url: input.url }
+  const isVideo = /(^|\.)(?:bilibili\.com|b23\.tv|douyin\.com|iesdouyin\.com)$/i.test(new URL(input.url).hostname)
+  const source = { sourceType: isVideo ? 'video_note' as const : 'web_article' as const, url: input.url }
   const plugin = plugins.resolveForInput(source)
   signal?.throwIfAborted()
   const jobId = await jobs.enqueue(tenant, {
@@ -139,7 +171,7 @@ export function createServerApp(deps: ServerDependencies): Hono<{ Variables: App
   const app = new Hono<{ Variables: AppVariables }>()
   const sessionTurns = new Map<SessionId, Promise<void>>()
 
-  app.use('*', cors({ exposeHeaders: [WikiMergePreviewHeader] }))
+  app.use('*', cors({ exposeHeaders: [WikiMergePreviewHeader, WikiSplitPreviewHeader] }))
 
   app.onError((err, c) => {
     if (isZhizhiError(err)) {
@@ -287,6 +319,23 @@ export function createServerApp(deps: ServerDependencies): Hono<{ Variables: App
     return c.json({ ok: true })
   })
 
+  protectedApi.get('/chat/latest', async (c) => {
+    const tenant = c.get('tenant')
+    const history = await withTenant(deps.dbHandle, tenant, async (db) => {
+      const [last] = await db.select({ sessionId: chatMessages.sessionId }).from(chatMessages)
+        .where(eq(chatMessages.userId, tenant.userId))
+        .orderBy(desc(chatMessages.createdAt), desc(chatMessages.id)).limit(1)
+      if (!last) return { sessionId: null, messages: [] }
+      const rows = await db.select({
+        role: chatMessages.role, content: chatMessages.content, citations: chatMessages.citationsJson,
+      }).from(chatMessages)
+        .where(and(eq(chatMessages.userId, tenant.userId), eq(chatMessages.sessionId, last.sessionId)))
+        .orderBy(desc(chatMessages.createdAt), sql`case when ${chatMessages.role} = 'assistant' then 0 else 1 end`).limit(40)
+      return { sessionId: last.sessionId, messages: rows.reverse().map(row => ({ ...row, citations: row.citations ?? [] })) }
+    })
+    return c.json(ChatHistorySchema.parse(history))
+  })
+
   // 统一 AI 对话双通道 SSE 接口（真实 Pi Agent Core 主循环 + 文本流 + canvas_op 受控画布指令）
   protectedApi.post('/chat/turn', async (c) => {
     const tenant = c.get('tenant')
@@ -339,9 +388,11 @@ export function createServerApp(deps: ServerDependencies): Hono<{ Variables: App
       const controller = new AbortController()
       stream.onAbort(() => controller.abort())
       let pendingWrites = Promise.resolve()
+      const citations = new Map<string, Citation>()
       let errorSent = false
       function emit(event: SseEvent): void {
         if (event.type === 'error') errorSent = true
+        if (event.type === 'citation') citations.set(event.citation.id, event.citation)
         pendingWrites = pendingWrites.then(async () => {
           await stream.writeSSE({ data: JSON.stringify(event) })
         })
@@ -369,7 +420,7 @@ export function createServerApp(deps: ServerDependencies): Hono<{ Variables: App
             await withTenant(deps.dbHandle, tenant, async (db) => {
               await db.insert(chatMessages).values([
                 { id: mintMessageId(), userId: tenant.userId, sessionId, role: 'user', content: parsed.data.message },
-                { id: mintMessageId(), userId: tenant.userId, sessionId, role: 'assistant', content: result.finalText },
+                { id: mintMessageId(), userId: tenant.userId, sessionId, role: 'assistant', content: result.finalText, citationsJson: [...citations.values()] },
               ])
             })
             try {
@@ -430,7 +481,9 @@ export function createServerApp(deps: ServerDependencies): Hono<{ Variables: App
     })
   })
 
-  protectedApi.route('/wiki', createWikiRoutes(deps.wiki))
+  protectedApi.route('/wiki', createWikiRoutes(deps))
+  protectedApi.route('/quiz', createQuizRoutes(deps))
+  protectedApi.route('/wrong-book', createWrongBookRoutes(deps))
   app.route('/api/v1', protectedApi)
   return app
 }
@@ -462,11 +515,15 @@ export function createDefaultDependencies(
   storage: StorageProvider,
   jwtSecret: string,
   env: NodeJS.ProcessEnv = process.env,
+  wikiOverrides: Omit<WikiWorkerDeps, 'dbHandle' | 'storage'> = {},
+  quizOverrides: Omit<QuizDomainDeps, 'dbHandle' | 'storage'> = {},
 ): ServerDependencies {
   const jobs = new DbJobQueue(dbHandle)
   const secrets = createSecretCipher(jwtSecret, env)
   const plugins = new SourcePluginRegistry()
   plugins.register(createDouyinPluginFromEnv(env))
+  plugins.register(pastedTextPlugin)
+  plugins.register(webArticlePlugin)
   if (env['ZHIZHI_DISABLE_BILIBILI'] !== '1') plugins.register(createBilibiliPlugin())
   if (env['ZHIZHI_DISABLE_DOCUMENT'] !== '1') plugins.register(createDocumentPlugin())
 
@@ -489,18 +546,64 @@ export function createDefaultDependencies(
   })
   ingestPipeline.registerJobHandler(jobs)
 
+  const embeddingProvider = wikiOverrides.embeddingProvider ?? resolveWikiEmbeddingProvider(env)
+  const wikiDeps = { ...wikiOverrides, dbHandle, storage, decryptSecret: secrets.decrypt, embeddingProvider }
+  registerSummaryJobHandler(jobs, wikiDeps)
+  registerAutoLinkJobHandler(jobs, wikiDeps)
+  const quizDeps = { ...quizOverrides, dbHandle, storage, decryptSecret: secrets.decrypt }
+  registerAutoQuizJobHandler(jobs, quizDeps)
+  registerDiffQuizJobHandler(jobs, quizDeps)
+
+  const quiz = new QuizService(quizDeps)
+  const wiki = new WikiService({ ...wikiDeps, jobs, subLoops })
+  const wikiSearch = new WikiSearchService({ dbHandle, storage, embeddingProvider })
+  const wikiIndex = new WikiIndexService({ dbHandle, storage })
+  const wikiLint = new WikiLintService({ dbHandle })
+  const kbSearch: KbSearchProvider = {
+    async search(tenant, q, limit) {
+      const result = await wikiSearch.search(tenant, { q, limit: Math.min(limit, WIKI_AGENT_SEARCH_LIMIT) })
+      const hits = await Promise.all(result.hits.map(async (hit) => {
+        try {
+          return { ...hit, card: await wiki.getCard(tenant, hit.card.id) }
+        } catch (error) {
+          if (isZhizhiError(error) && error.code === 'NOT_FOUND') return null
+          throw error
+        }
+      }))
+      return { ...result, hits: hits.filter(hit => hit !== null) }
+    },
+    async browseIndex(tenant, topicId) {
+      return { ...await wikiIndex.browseIndex(tenant, { topicId }) }
+    },
+    async readCard(tenant, cardId) {
+      const card = await wiki.getCard(tenant, cardId)
+      const edges = await wiki.readCardEdges(tenant, cardId)
+      return { card, edges }
+    },
+    previewSplit(tenant, cardId, splitInstruction) {
+      return wiki.previewSplit(tenant, cardId, { splitInstruction })
+    },
+  }
+
   return {
     dbHandle,
     storage,
     jobs,
     plugins,
     ingestPipeline,
-    wiki: new WikiService({ dbHandle, jobs, decryptSecret: secrets.decrypt, subLoops }),
-    tools: createDefaultToolRegistry({
-      dispatchIngest: (input, tenant, signal) => dispatchChatIngest(jobs, plugins, tenant, input, signal),
-    }),
     sessionHistory: new TenantJsonlSessionStore(sessionRoot),
     runAgentTurn: runPiAgentTurn,
+    wiki,
+    wikiSearch,
+    wikiIndex,
+    wikiLint,
+    quiz,
+    quizStats: new QuizStatsService({ dbHandle }),
+    wrongBook: new WrongBookService(quizDeps),
+    tools: createDefaultToolRegistry({
+      kbSearch, quizGenerator: quiz,
+      dispatchIngest: (input, tenant, signal) => dispatchChatIngest(jobs, plugins, tenant, input, signal),
+    }),
     jwtSecret,
     secrets,
     modelBaseOrigins: new Set(['https://api.openai.com', 'https://api.deepseek.com',
@@ -509,4 +612,11 @@ export function createDefaultDependencies(
     testModelConnection: runPiSubLoopTask,
     bilibiliFetch: globalThis.fetch,
   }
+}
+
+function resolveWikiEmbeddingProvider(env: NodeJS.ProcessEnv): EmbeddingProvider {
+  if (process.env['NODE_ENV'] === 'test' || env['NODE_ENV'] === 'test') {
+    return new DisabledEmbeddingProvider()
+  }
+  return createEmbeddingProviderFromEnv(env)
 }

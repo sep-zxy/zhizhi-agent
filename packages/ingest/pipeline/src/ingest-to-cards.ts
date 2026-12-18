@@ -1,6 +1,6 @@
 import { z } from 'zod'
 import { fauxAssistantMessage, fauxToolCall, type SubLoopSpec } from '@zhizhi/agent-runtime'
-import { IngestSubAgentOutputSchema, StandardAssetRefSchema, WikiIndexQuerySchema } from '@zhizhi/contracts'
+import { IngestSubAgentOutputSchema, StandardAssetRefSchema, WikiLookupQuerySchema } from '@zhizhi/contracts'
 import type { DatabaseHandle } from '@zhizhi/db'
 import { lookupWikiIndex } from '@zhizhi/domain-wiki'
 import { ZhizhiError } from '@zhizhi/errors'
@@ -46,11 +46,12 @@ export function createIngestToCardsSpec(dbHandle: DatabaseHandle): SubLoopSpec<I
     maxTurns: 6,
     resultTemplate: [
       '先调用 list_source_outline 了解全篇，通过 lookup_wiki_index 查询相关主题和旧卡，按需调用 read_source_section 精读关键章节。',
-      '将相邻碎片章节聚合为独立知识点，略过目录、版权页、无关铺垫。单主题深讲可归为一张，多主题则各自独立成卡。',
-      '标题使用独立概念、机制或问题，如实说明主张及适用条件。每张卡通常在 2,000 字以内，依据知识点实际密度决定拆卡数和篇幅。',
+      '首张是最值得记住的主卡，开头用一句话给出核心结论。将相邻碎片章节聚合为独立知识点，略过目录、版权页、无关铺垫。单主题深讲可归为一张，多主题则各自独立成卡。',
+      '用简短的概念或问题作标题，避免堆叠关键词。短素材用一两句话讲透每节，通常整卡 150 至 350 字。长素材按知识密度扩展。不要复述整篇导读。',
+      '只写材料有依据的内容，不添加未经证实的推论、数字或经验判断。来源锚点只列简短出处和时间点或页码，避免重复正文。',
       '正文模板依次为 ## 核心定义与解决的问题、## 关键机制与权衡、## 边界条件与常见误区、## 来源锚点。必要时保留有效 asset:// 配图、对比表或伪代码。',
       '相近旧卡可建议 append_existing，并填写命中的 targetCardId 和合并原因，否则建议 create_new。草稿需用户确认，保持来源可溯。',
-      '完成后使用 submit_ingest_cards 交付所有草稿。可选 standardMarkdownSummary 只写简短来源摘要，忠实归档由系统独立保留。',
+      '完成后使用 submit_ingest_cards 交付所有草稿。导读和原文由系统另行保存，此处只提交可复用的知识点。',
     ].join('\n'),
     buildPrompt(input) {
       return JSON.stringify({
@@ -92,9 +93,9 @@ export function createIngestToCardsSpec(dbHandle: DatabaseHandle): SubLoopSpec<I
         {
           name: 'lookup_wiki_index', label: '查阅个人 Wiki 索引',
           description: '按关键词和候选主题查询同租户已有主题、卡片标题与摘要。',
-          parameters: z.toJSONSchema(WikiIndexQuerySchema, { target: 'draft-07', io: 'input' }),
+          parameters: z.toJSONSchema(WikiLookupQuerySchema, { target: 'draft-07', io: 'input' }),
           async execute(_callId, args) {
-            const parsed = WikiIndexQuerySchema.safeParse(args)
+            const parsed = WikiLookupQuerySchema.safeParse(args)
             if (!parsed.success) return makeError(z.prettifyError(parsed.error))
             signal?.throwIfAborted()
             return makeResult(await lookupWikiIndex(dbHandle, tenant, parsed.data))

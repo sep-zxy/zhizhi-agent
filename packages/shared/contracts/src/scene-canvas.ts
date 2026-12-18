@@ -1,3 +1,4 @@
+import { asBrand, type SessionId } from '@zhizhi/brand'
 import { z } from 'zod'
 import { McqQuestionPayloadSchema } from './quiz.ts'
 import { SourceJobIdSchema } from './sources.ts'
@@ -81,6 +82,16 @@ export const CitationSchema = z.object({
   snippet: z.string().optional(),
 })
 export type Citation = z.infer<typeof CitationSchema>
+
+export const ChatHistorySchema = z.object({
+  sessionId: z.string().min(1).transform(asBrand<SessionId>).nullable(),
+  messages: z.array(z.object({
+    role: z.enum(['user', 'assistant']),
+    content: z.string(),
+    citations: z.array(CitationSchema),
+  })),
+})
+export type ChatHistory = z.infer<typeof ChatHistorySchema>
 
 /**
  * 双通道 SSE 协议：同时承载自然语言流与受控画布卡片指令。

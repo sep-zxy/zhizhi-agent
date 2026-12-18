@@ -1,0 +1,81 @@
+import { useEffect, useEffectEvent, useState } from 'react'
+import { Link } from 'react-router'
+import type { AuthSession, ZhizhiApiClient } from '@zhizhi/client-core'
+import type { WikiCardSummary } from '@zhizhi/contracts'
+import { errorMessage } from '../format.ts'
+
+export interface WikiProps {
+  api: ZhizhiApiClient
+  session: AuthSession | null
+}
+
+export interface LibraryAccess {
+  api: ZhizhiApiClient
+  token: string
+}
+
+export const cardUrl = (id: WikiCardSummary['id']) => '/wiki/cards/' + encodeURIComponent(id)
+
+export function LoginPrompt() {
+  return <section className="glass empty">
+    <h2>登录后查看自己的知识库</h2>
+    <Link className="btn dark" to="/settings">登录或注册 →</Link>
+  </section>
+}
+
+export function useReading<T>(key: string, load: () => Promise<T>, delay = 0) {
+  const [response, setResponse] = useState<{ key: string, data?: T, error?: string }>()
+  const [revision, setRevision] = useState(0)
+  const read = useEffectEvent(load)
+  useEffect(() => {
+    let current = true
+    const timer = window.setTimeout(() => {
+      void read().then((data) => {
+        if (current) setResponse({ key, data })
+      }).catch((reason: unknown) => {
+        if (current) setResponse({ key, error: errorMessage(reason) })
+      })
+    }, delay)
+    return () => {
+      current = false
+      window.clearTimeout(timer)
+    }
+  }, [key, revision, delay])
+  const result = response?.key === key ? response : undefined
+  return { data: result?.data, error: result?.error, refresh: () => setRevision(n => n + 1) }
+}
+
+export function ReadingStatus({ state }: { state: { error: string | undefined, refresh: () => void } }) {
+  return state.error ? <div role="alert" className="unit error-text">
+    {state.error}<button className="btn compact" onClick={state.refresh}>重新读取</button>
+  </div> : <p role="status" className="muted small">正在读取…</p>
+}
+
+export function useAction() {
+  const [busy, setBusy] = useState(false)
+  const [error, setError] = useState('')
+  async function run(action: () => Promise<void>) {
+    if (busy) return
+    setBusy(true)
+    setError('')
+    try {
+      await action()
+    } catch (reason) {
+      setError(errorMessage(reason))
+    } finally {
+      setBusy(false)
+    }
+  }
+  return { busy, run, failure: error && <p role="alert" className="error-text">{error}</p> }
+}
+
+export function LibraryTabs({ active }: { active: string }) {
+  return <nav className="tabs wiki-tabs" aria-label="知识库分类">
+    {([
+      ['全部知识卡', '/wiki'], ['待学', '/wiki?tab=todos'], ['错题本', '/wrong-book'],
+      ['练习记录', '/wiki?tab=history'], ['整理', '/wiki?tab=organize'],
+    ] as const).map(([label, to]) => <Link key={to} to={to} className="tab" aria-current={active === label ? 'page' : undefined}>
+      {label}
+    </Link>)}
+  </nav>
+}

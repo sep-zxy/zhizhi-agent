@@ -21,6 +21,8 @@ import {
 import { openAICompletionsApi } from '@earendil-works/pi-ai/api/openai-completions.lazy'
 import { deepseekProvider } from '@earendil-works/pi-ai/providers/deepseek'
 import { openaiProvider } from '@earendil-works/pi-ai/providers/openai'
+import { z } from 'zod'
+import { WikiCardDetailSchema } from '@zhizhi/contracts'
 import { ZhizhiError } from '@zhizhi/errors'
 
 export type LlmScene = 'main_loop' | 'sub_loop' | 'quiz_gen'
@@ -106,6 +108,13 @@ export function createDeterministicFauxProvider(): FauxProviderHandle {
       if (last.isError) {
         return fauxAssistantMessage(`工具 ${last.toolName} 执行受限：${extractText(last.content)}`)
       }
+      if (last.toolName === 'kb_search') {
+        const hits = z.array(z.object({ card: WikiCardDetailSchema })).parse(last.details && typeof last.details === 'object'
+          && 'hits' in last.details ? last.details.hits : undefined)
+        return fauxAssistantMessage(hits.length
+          ? '以下是知识库原文片段（未配置对话模型）。\n\n' + hits.map(({ card: hit }) => `**${hit.title}**\n\n${hit.bodyMarkdown.slice(0, 500)}`).join('\n\n')
+          : '知识库里没找到匹配的卡片。当前只做关键词检索，试试更短的关键词。')
+      }
       if (last.toolName === 'dispatch_ingest_subloop') return fauxAssistantMessage(`信源处理回执：${extractText(last.content)}`)
       return fauxAssistantMessage(`已完成工具 ${last.toolName} 调用，并同步更新了你的知识与画布状态。`)
     }
@@ -121,7 +130,7 @@ export function createDeterministicFauxProvider(): FauxProviderHandle {
         return fauxAssistantMessage([fauxToolCall('dispatch_ingest_subloop', {})])
       }
 
-      if (/出题|选择题|练|测/.test(text) && declaredToolNames.has('quiz_generate_mcq')) {
+      if (/出题|选择题|练习|测验/.test(text) && declaredToolNames.has('quiz_generate_mcq')) {
         return fauxAssistantMessage([
           fauxText('好的，我先调用选择题工具为你生成练习题并投递到未钉住的画布槽位。'),
           fauxToolCall('quiz_generate_mcq', {
@@ -131,7 +140,7 @@ export function createDeterministicFauxProvider(): FauxProviderHandle {
         ])
       }
 
-      if (/出题|选择题|练|测/.test(text) && !declaredToolNames.has('quiz_generate_mcq')) {
+      if (/出题|选择题|练习|测验/.test(text) && !declaredToolNames.has('quiz_generate_mcq')) {
         return fauxAssistantMessage(
           '你当前关闭了「选择题」开关，Pi Agent 本轮工具白名单中不包含出题工具，因此无法出题；请先打开开关。',
         )
@@ -149,7 +158,7 @@ export function createDeterministicFauxProvider(): FauxProviderHandle {
 
       if (declaredToolNames.has('kb_search')) {
         return fauxAssistantMessage([
-          fauxToolCall('kb_search', { query: text }),
+          fauxToolCall('kb_search', { query: text.replace(/^(?:请|帮我|查一下|搜索|查找|上次|之前|关于)+|(?:怎么|如何|是什么|有哪些|的卡片|的知识卡).*|[？?。！!]+$/gu, '').trim() || text }),
         ])
       }
 

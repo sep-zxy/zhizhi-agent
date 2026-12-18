@@ -26,6 +26,7 @@ export const IngestSubAgentOutputSchema = z.object({
 export type IngestSubAgentOutput = z.infer<typeof IngestSubAgentOutputSchema>
 
 export const SourcesFrontmatterSchema = StandardMarkdownFrontmatterSchema.extend({
+  readingGuide: z.string().trim().min(1).optional(),
   wikiCardDrafts: z.array(WikiCardDraftItemSchema).optional(),
 })
 export type SourcesFrontmatter = z.infer<typeof SourcesFrontmatterSchema>

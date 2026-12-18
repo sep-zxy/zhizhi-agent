@@ -1,7 +1,20 @@
 import type { AgentTool, AgentToolResult } from '@earendil-works/pi-agent-core'
 import { asBrand, type JobId, type SourceId } from '@zhizhi/brand'
+import type { CardId, TopicId } from '@zhizhi/brand'
+import {
+  KbBrowseIndexToolInputSchema,
+  KbReadCardToolInputSchema,
+  KbSearchToolInputSchema,
+  KbSplitCardToolInputSchema,
+  QuizDimensionSchema,
+  WIKI_AGENT_SEARCH_LIMIT,
+  WikiCardIdSchema,
+  WikiCardDetailSchema,
+} from '@zhizhi/contracts'
 import type {
   CanvasOperation,
+  DrawnQuestion,
+  QuizDimension,
   QuizToolType,
   SseEvent,
   TenantContext,
@@ -149,13 +162,35 @@ export class ZhizhiToolRegistry {
   }
 }
 
-/**
- * 创建内置核心工具集（kb_search / web_search / canvas_dispatch / draft_wiki_card / quiz_generate_mcq）。
- * 后续各业务域通过替换/注入真实 Service Provider 实现完整业务逻辑。
- */
-export function createDefaultToolRegistry(options: DefaultToolRegistryOptions = {}): ZhizhiToolRegistry {
+export interface KbSearchProvider {
+  search(tenant: TenantContext, query: string, limit: number): Promise<Record<string, unknown>>
+  browseIndex(tenant: TenantContext, topicId?: TopicId): Promise<Record<string, unknown>>
+  readCard(tenant: TenantContext, cardId: CardId): Promise<Record<string, unknown>>
+  previewSplit?(tenant: TenantContext, cardId: CardId, splitInstruction?: string): Promise<Record<string, unknown>>
+}
+
+export interface DefaultToolRegistryDeps extends DefaultToolRegistryOptions {
+  readonly kbSearch?: KbSearchProvider
+  readonly quizGenerator?: QuizToolProvider
+}
+
+export interface QuizToolProvider {
+  generateForChat(tenant: TenantContext, input: {
+    cardId?: CardId
+    topic?: string
+    dimension?: QuizDimension
+  }): Promise<DrawnQuestion>
+}
+
+function toolInput<T>(
+  parsed: { success: true; data: T } | { success: false; error: unknown }, message = 'Invalid Wiki tool arguments',
+): T {
+  if (parsed.success) return parsed.data
+  throw new ZhizhiError({ code: 'VALIDATION_FAILED', message, cause: parsed.error })
+}
+
+export function createDefaultToolRegistry({ kbSearch, quizGenerator, dispatchIngest }: DefaultToolRegistryDeps = {}): ZhizhiToolRegistry {
   const registry = new ZhizhiToolRegistry()
-  const dispatchIngest = options.dispatchIngest
 
   if (dispatchIngest) {
     registry.register({
@@ -186,20 +221,30 @@ export function createDefaultToolRegistry(options: DefaultToolRegistryOptions = 
       type: 'object',
       properties: {
         query: { type: 'string', description: '中文或英文检索关键词' },
-        limit: { type: 'number', description: '最大返回条数，默认 5' },
+        limit: { type: 'integer', minimum: 1, maximum: WIKI_AGENT_SEARCH_LIMIT, description: '最大返回条数，默认 5' },
       },
       required: ['query'],
     },
     async execute(args, ctx) {
-      const query = String(args['query'] ?? '')
+      const { query, limit } = toolInput(KbSearchToolInputSchema.safeParse(args))
+      const count = Math.min(limit, WIKI_AGENT_SEARCH_LIMIT)
+      const result = await kbSearch?.search(ctx.tenant, query, count)
+      const hits: unknown[] = Array.isArray(result?.['hits']) ? result['hits'].slice(0, count) : []
+      for (const hit of hits) {
+        const parsed = z.object({ card: WikiCardDetailSchema }).safeParse(hit)
+        if (!parsed.success) continue
+        const { id, title, bodyMarkdown } = parsed.data.card
+        ctx.emit({ type: 'citation', citation: { kind: 'wiki_card', id, title, snippet: bodyMarkdown.slice(0, 240) } })
+      }
       return {
-        userId: ctx.tenant.userId,
         query,
-        hits: [],
-        hint: '知识库暂无命中记录，如需要外部权威信息可调用 web_search。',
+        hits,
+        ...(hits.length === 0 ? { hint: '知识库暂无命中记录，如需要外部权威信息可调用 web_search。' } : {}),
       }
     },
   })
+
+  if (kbSearch) registerWikiTools(registry, kbSearch)
 
   registry.register({
     name: 'web_search',
@@ -299,19 +344,29 @@ export function createDefaultToolRegistry(options: DefaultToolRegistryOptions = 
     name: 'quiz_generate_mcq',
     label: '生成选择题卡片',
     category: 'quiz_mcq',
-    description: '围绕指定知识卡或主题生成 1 道高质量选择题（含解析）并投递至未钉住画布槽位。',
+    description: '围绕知识卡生成并保存 1 道选择题，再投递至未钉住的画布槽位。已知知识卡编号时优先传 cardId。',
     parameters: {
       type: 'object',
       properties: {
         dimension: { type: 'string', enum: ['understanding', 'scenario_prediction'] },
+        cardId: { type: 'string', description: '知识卡编号' },
         topic: { type: 'string', description: '考察主题或知识卡标题' },
       },
       required: ['dimension'],
     },
     async execute(args, ctx) {
-      const dimension = args['dimension'] === 'scenario_prediction' ? 'scenario_prediction' : 'understanding'
-      const targetSlot = ctx.pinnedSlotIds.has('slot_b') ? 'slot_c' : 'slot_b'
-      const question = {
+      const invalid = 'Invalid quiz tool arguments'
+      const dimension = toolInput(QuizDimensionSchema.default('understanding').safeParse(args['dimension']), invalid)
+      const cardId = toolInput(WikiCardIdSchema.optional().safeParse(args['cardId']), invalid)
+      const topic = typeof args['topic'] === 'string' ? args['topic'].trim() : ''
+      const targetSlot = ['slot_b', 'slot_c', 'slot_a'].find(slot => !ctx.pinnedSlotIds.has(slot))
+      if (!targetSlot) throw new ZhizhiError({ code: 'SLOT_PINNED', message: 'No unpinned slot for a quiz question' })
+      const generated = await quizGenerator?.generateForChat(ctx.tenant, {
+        dimension,
+        ...(cardId === undefined ? {} : { cardId }),
+        ...(topic ? { topic } : {}),
+      })
+      const question = generated ? { ...generated, kind: 'mcq', questionId: generated.id } : {
         kind: 'mcq',
         multiple: false,
         dimension,
@@ -329,7 +384,8 @@ export function createDefaultToolRegistry(options: DefaultToolRegistryOptions = 
         op: 'mount_card',
         slotId: targetSlot,
         cardType: 'quiz_mcq_card',
-        title: `知返 · 选择题（${dimension === 'understanding' ? '认知理解' : '情境应用预测'}）`,
+        title: `知返 · 选择题（${question.dimension === 'understanding' ? '认知理解' : '情境应用预测'}）`,
+        ...(generated ? { refId: generated.id } : {}),
         payload: question,
       }
       guardCanvasOperation(op, ctx.pinnedSlotIds)
@@ -369,4 +425,54 @@ async function dispatchSource(
   }
   ctx.recordSubLoopReceipt?.(receipt)
   return receipt
+}
+
+function registerWikiTools(registry: ZhizhiToolRegistry, kbSearch: KbSearchProvider): void {
+  registry.register({
+    name: 'kb_browse_index',
+    label: '浏览知识库目录',
+    category: 'core',
+    description: '不传 topicId 浏览一级主题，传入 topicId 查看其直接子主题与卡片目录。',
+    parameters: { type: 'object', properties: { topicId: { type: 'string' } } },
+    async execute(args, ctx) {
+      const { topicId } = toolInput(KbBrowseIndexToolInputSchema.safeParse(args))
+      return kbSearch.browseIndex(ctx.tenant, topicId)
+    },
+  })
+  registry.register({
+    name: 'kb_read_card',
+    label: '读取知识卡',
+    category: 'core',
+    description: '按卡片编号读取 Markdown 正文、出处、个人笔记和六组方向关系。',
+    parameters: { type: 'object', properties: { cardId: { type: 'string' } }, required: ['cardId'] },
+    async execute(args, ctx) {
+      const { cardId } = toolInput(KbReadCardToolInputSchema.safeParse(args))
+      return kbSearch.readCard(ctx.tenant, cardId)
+    },
+  })
+  if (!kbSearch.previewSplit) return
+  registry.register({
+    name: 'split_wiki_card',
+    label: '预览拆分知识卡',
+    category: 'skill_gen_card',
+    description: '生成拆卡草稿并展示。用户需要确认后才会替换原卡。',
+    parameters: {
+      type: 'object',
+      properties: { cardId: { type: 'string' }, splitInstruction: { type: 'string' } },
+      required: ['cardId'],
+    },
+    async execute(args, ctx) {
+      const { cardId, splitInstruction } = toolInput(KbSplitCardToolInputSchema.safeParse(args))
+      const slotId = ['slot_b', 'slot_c', 'slot_a'].find(slot => !ctx.pinnedSlotIds.has(slot))
+      if (!slotId) throw new ZhizhiError({ code: 'SLOT_PINNED', message: 'No unpinned slot for the split preview' })
+      const preview = await kbSearch.previewSplit?.(ctx.tenant, cardId, splitInstruction)
+      const operation: CanvasOperation = {
+        op: 'mount_card', slotId, cardType: 'wiki_draft_diff', refId: cardId,
+        title: '拆卡草稿预览', payload: { ...preview, requiresUserSave: true },
+      }
+      guardCanvasOperation(operation, ctx.pinnedSlotIds)
+      ctx.emit({ type: 'canvas_op', operation })
+      return { ok: true, slotId, requiresUserSave: true }
+    },
+  })
 }

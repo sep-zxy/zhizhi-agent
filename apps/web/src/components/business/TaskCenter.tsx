@@ -1,11 +1,21 @@
 import { useState, type ReactElement } from 'react'
+import { Link } from 'react-router'
 import type { ClientJobItem } from '@zhizhi/client-core'
 import { Dialog, Feedback, Icon, StatusTag, TextButton, type TagStatus } from '../ui/index.tsx'
+import '../../source-workspace.css'
+
+const jobLabels: ReadonlyMap<string, string> = new Map([
+  ['ingest_sub_loop', '来源整理'],
+  ['card_auto_quiz', '生成练习题'],
+  ['card_diff_quiz', '更新练习题'],
+  ['card_auto_summary', '整理知识卡摘要'],
+  ['card_auto_link', '关联知识卡'],
+])
 
 const statuses: Record<string, { readonly label: string; readonly tone: TagStatus }> = {
   queued: { label: '排队中', tone: 'neutral' },
   pending: { label: '排队中', tone: 'neutral' },
-  running: { label: '解析中', tone: 'learning' },
+  running: { label: '处理中', tone: 'learning' },
   succeeded: { label: '已就绪', tone: 'review' },
   failed: { label: '失败', tone: 'error' },
   cancelled: { label: '已取消', tone: 'neutral' },
@@ -15,16 +25,32 @@ export function isActiveJob(status: string): boolean {
   return status === 'queued' || status === 'pending' || status === 'running'
 }
 
+export function jobTitle(job: ClientJobItem): string {
+  if (job.result?.title) return job.result.title
+  const input = job.payload['input']
+  if (input !== null && typeof input === 'object' && 'titleHint' in input && typeof input.titleHint === 'string') {
+    return input.titleHint
+  }
+  switch (job.payload['pluginId']) {
+    case 'bilibili': return 'B 站视频'
+    case 'douyin': return '抖音分享'
+    case 'document': return '本地文档'
+    case 'pasted-text': return '文字摘录'
+    case 'web-article': return '网页文章'
+    default: return jobLabels.get(job.jobType) ?? job.jobType
+  }
+}
+
 export function JobStatus({ status }: { readonly status: string }): ReactElement {
   const info = Object.hasOwn(statuses, status) ? statuses[status] : undefined
   return <StatusTag status={info?.tone ?? 'neutral'}>{info?.label ?? status}</StatusTag>
 }
 
 export function JobProgress({ job }: { readonly job: ClientJobItem }): ReactElement {
-  return <>
+  return <div className="row-between source-progress">
     <progress className="zz-progress" max={100} value={job.progress} aria-label="任务进度" />
     <small className="zz-muted">{job.progress}%</small>
-  </>
+  </div>
 }
 
 export function TaskCenter({ onClose, jobs, signedIn, onAction, error, loading }: {
@@ -51,15 +77,18 @@ export function TaskCenter({ onClose, jobs, signedIn, onAction, error, loading }
       {error && <Feedback tone="error" title="任务请求失败">{error}</Feedback>}
       {!signedIn && <Feedback>登录后可查看和管理当前账号的任务。</Feedback>}
       {signedIn && jobs.length === 0 && !error && <Feedback>{loading ? '正在读取后台任务…' : '暂无后台任务。'}</Feedback>}
-      <ul className="zz-list">
-        {jobs.map(job => <li key={job.id} className="zz-unit zz-stack">
+      <ul className="zz-list source-task-list">
+        {jobs.slice().reverse().map(job => <li key={job.id} className="zz-unit zz-stack">
           <div className="zz-row zz-spread">
-            <span className="zz-row"><Icon name="sources" /><strong>{job.result?.wikiCardDraft?.title ?? (job.jobType === 'ingest_sub_loop' ? '来源整理' : job.jobType)}</strong></span>
+            <span className="zz-row"><Icon name="sources" /><strong>{jobTitle(job)}</strong></span>
             <JobStatus status={job.status} />
           </div>
-          <JobProgress job={job} />
+          {isActiveJob(job.status) && <JobProgress job={job} />}
+          {job.result?.warnings?.map(warning => <p key={warning} className="small muted">{warning}</p>)}
           {job.errorText && <p className="zz-field-error zz-small">{job.errorText}</p>}
           <div className="zz-row">
+            {job.status === 'succeeded' && job.result?.sourceId && <Link className="zz-inline-link"
+              to={`/sources?source=${encodeURIComponent(job.result.sourceId)}`}>打开整理结果</Link>}
             {(job.status === 'failed' || job.status === 'cancelled') && <TextButton disabled={busy !== null} onClick={() => void perform(job, 'retry')}>{busy === job.id ? '处理中…' : '重试'}</TextButton>}
             {isActiveJob(job.status) && <TextButton disabled={busy !== null} onClick={() => void perform(job, 'cancel')}>{busy === job.id ? '处理中…' : '取消任务'}</TextButton>}
           </div>

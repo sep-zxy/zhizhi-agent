@@ -8,6 +8,8 @@ export type ZhizhiJobType =
   | 'ingest_sub_loop'
   | 'card_auto_quiz'
   | 'card_diff_quiz'
+  | 'card_auto_summary'
+  | 'card_auto_link'
 
 export interface EnqueueJobInput {
   readonly jobType: ZhizhiJobType
@@ -94,10 +96,20 @@ export class DbJobQueue {
     })
   }
 
-  async listByTenant(tenant: TenantContext): Promise<JobRecord[]> {
+  async listByTenant(tenant: TenantContext, view: 'full' | 'progress' = 'full'): Promise<JobRecord[]> {
     return withTenant(this.dbHandle, tenant, async (db) => {
       const rows = await db
-        .select()
+        .select({
+          id: asyncJobs.id, jobType: asyncJobs.jobType, status: asyncJobs.status, progress: asyncJobs.progress,
+          errorText: asyncJobs.errorText, attempts: asyncJobs.attempts,
+          payloadJson: view === 'full' ? asyncJobs.payloadJson : sql`jsonb_strip_nulls(jsonb_build_object(
+            'input', jsonb_build_object('titleHint', ${asyncJobs.payloadJson} #>> '{input,titleHint}'),
+            'pluginId', ${asyncJobs.payloadJson}->'pluginId', 'disposition', ${asyncJobs.payloadJson}->'disposition'))`,
+          resultJson: view === 'full' ? asyncJobs.resultJson : sql`case when ${asyncJobs.resultJson} is not null
+            then jsonb_strip_nulls(jsonb_build_object('sourceId', ${asyncJobs.resultJson}->'sourceId',
+              'title', ${asyncJobs.resultJson} #>> '{document,frontmatter,title}',
+              'warnings', ${asyncJobs.resultJson}->'warnings')) end`,
+        })
         .from(asyncJobs)
         .where(eq(asyncJobs.userId, tenant.userId))
         .orderBy(asc(asyncJobs.createdAt))
@@ -175,17 +187,18 @@ export class DbJobQueue {
    * 消费当前租户的一条待执行任务（便于同步测试与后台 Worker 轮询共用）。
    */
   async runNextForTenant(tenant: TenantContext, jobId?: JobId): Promise<JobRecord | null> {
-    const picked = await withTenant(this.dbHandle, tenant, async (db) => {
-      const rows = await db
+    const picked = await withTenant(this.dbHandle, tenant, db => db.transaction(async (tx) => {
+      const [row] = await tx
         .select()
         .from(asyncJobs)
-        .where(and(eq(asyncJobs.userId, tenant.userId), eq(asyncJobs.status, 'queued'), jobId !== undefined ? eq(asyncJobs.id, jobId) : undefined))
-        .orderBy(asc(asyncJobs.createdAt))
+        .where(and(eq(asyncJobs.userId, tenant.userId), eq(asyncJobs.status, 'queued'),
+          jobId === undefined ? undefined : eq(asyncJobs.id, jobId)))
+        .orderBy(asc(asyncJobs.createdAt), asc(asyncJobs.id))
         .limit(1)
-      const row = rows[0]
+        .for('update', { skipLocked: true })
       if (!row) return null
 
-      const [claimed] = await db
+      const [claimed] = await tx
         .update(asyncJobs)
         .set({ status: 'running', attempts: row.attempts + 1, updatedAt: new Date() })
         .where(and(eq(asyncJobs.id, row.id), eq(asyncJobs.userId, tenant.userId),
@@ -204,7 +217,7 @@ export class DbJobQueue {
         attempts: row.attempts + 1,
         maxAttempts: row.maxAttempts,
       }
-    })
+    }))
 
     if (!picked) return null
 

@@ -10,9 +10,12 @@
     }
   },
   "dependencies": {
+    "@mozilla/readability": "0.6.0",
     "@zhizhi/brand": "workspace:*",
     "@zhizhi/contracts": "workspace:*",
     "@zhizhi/errors": "workspace:*",
-    "@zhizhi/plugin-sdk": "workspace:*"
+    "@zhizhi/plugin-sdk": "workspace:*",
+    "ipaddr.js": "2.5.0",
+    "linkedom": "0.18.15"
   }
 }

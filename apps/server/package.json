@@ -5,7 +5,8 @@
   "type": "module",
   "scripts": {
     "dev": "tsx watch src/main.ts",
-    "start": "tsx src/main.ts"
+    "start": "tsx src/main.ts",
+    "preview:local": "tsx src/main.ts --preview"
   },
   "dependencies": {
     "@hono/node-server": "^2.1.11",
@@ -13,9 +14,11 @@
     "@zhizhi/brand": "workspace:*",
     "@zhizhi/cap-asr": "workspace:*",
     "@zhizhi/cap-doc-parser": "workspace:*",
+    "@zhizhi/cap-embedding": "workspace:*",
     "@zhizhi/cap-media-frames": "workspace:*",
     "@zhizhi/contracts": "workspace:*",
     "@zhizhi/db": "workspace:*",
+    "@zhizhi/domain-quiz": "workspace:*",
     "@zhizhi/domain-wiki": "workspace:*",
     "@zhizhi/errors": "workspace:*",
     "@zhizhi/ingest-pipeline": "workspace:*",

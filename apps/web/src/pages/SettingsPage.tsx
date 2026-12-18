@@ -284,11 +284,42 @@ function BilibiliPanel({ api, token }: { readonly api: ZhizhiApiClient; readonly
   </GlassPanel>
 }
 
+function QuizPreferences({ api, token }: { readonly api: ZhizhiApiClient; readonly token: string }) {
+  const [enabled, setEnabled] = useState<boolean>()
+  const [busy, setBusy] = useState(false)
+  const [failure, setFailure] = useState('')
+  useEffect(() => {
+    let active = true
+    void api.getQuizSettings(token).then((settings) => {
+      if (active) setEnabled(settings.autoQuizOnSave)
+    }).catch((reason: unknown) => {
+      if (active) setFailure(errorMessage(reason))
+    })
+    return () => { active = false }
+  }, [api, token])
+  return <GlassPanel className="zz-stack">
+    <h2>练习偏好</h2>
+    <label className="zz-row">
+      <input type="checkbox" checked={enabled === true} disabled={busy || enabled === undefined} onChange={(event) => {
+        setBusy(true)
+        setFailure('')
+        void api.updateQuizSettings(token, event.target.checked).then(settings => setEnabled(settings.autoQuizOnSave))
+          .catch((reason: unknown) => setFailure(errorMessage(reason))).finally(() => setBusy(false))
+      }} />保存知识卡时自动出题
+    </label>
+    <p className="zz-small zz-muted">新卡默认生成两道选择题，分别练习理解和应用。也可以在卡片里手动出题。</p>
+    {failure && <Feedback tone="error">{failure}</Feedback>}
+  </GlassPanel>
+}
+
 export function SettingsPage(props: SettingsProps): ReactElement {
   return <div className="zz-page">
-    <div className="zz-hero"><h1>设置</h1></div>
+    <header className="hero"><div><div className="eyebrow">SETTINGS / 知枝</div><h1>账号与设置</h1></div></header>
     <div className="zz-settings">
-      <AccountPanel {...props} />
+      <div className="zz-stack">
+        <AccountPanel {...props} />
+        {props.session && <QuizPreferences api={props.api} token={props.session.accessToken} />}
+      </div>
       {props.session ? <>
         <ModelPanel api={props.api} token={props.session.accessToken} />
         <BilibiliPanel api={props.api} token={props.session.accessToken} />

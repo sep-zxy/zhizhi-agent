@@ -1,37 +1,48 @@
-import { lazy, Suspense, useEffect, useState, type ReactElement } from 'react'
-import { Link, Navigate, Route, Routes, useLocation } from 'react-router'
+import { lazy, Suspense, type ReactElement, useEffect, useLayoutEffect, useRef, useState } from 'react'
+import { Link, NavLink, Navigate, Route, Routes, useLocation, useNavigate } from 'react-router'
 import { ZhizhiApiClient, type AuthSession, type ClientJobItem } from '@zhizhi/client-core'
-import { ChatWorkbench } from './components/business/ChatWorkbench.tsx'
+import { ChatWorkbench, type GuestDraft } from './components/business/ChatWorkbench.tsx'
 import { isActiveJob, TaskCenter } from './components/business/TaskCenter.tsx'
-import { Dialog, Feedback, GlassPanel, Icon, NavPill, PillButton, RoundIconButton } from './components/ui/index.tsx'
+import { Feedback } from './components/ui/index.tsx'
 import { errorMessage } from './format.ts'
 import { useSession } from './useSession.ts'
+import { FloatingAssistant } from './FloatingAssistant.tsx'
+import { MapPage } from './MapPage.tsx'
+import { playWorkspaceEntry } from './workspaceEntry.ts'
 
 const api = new ZhizhiApiClient()
 const SourcesScenePage = lazy(() => import('./SourcesPage.tsx').then(module => ({ default: module.SourcesScenePage })))
 const SettingsPage = lazy(() => import('./pages/SettingsPage.tsx').then(module => ({ default: module.SettingsPage })))
+const WikiPage = lazy(() => import('./pages/WikiPage.tsx').then(module => ({ default: module.WikiPage })))
 const WikiCardPage = lazy(() => import('./pages/WikiCardPage.tsx').then(module => ({ default: module.WikiCardPage })))
-const navigation = [
-  { to: '/', label: '首页', icon: 'home' },
-  { to: '/sources', label: '知识来源', icon: 'sources' },
-  { to: '/wiki', label: '知识库', icon: 'wiki' },
-  { to: '/map', label: '知识地图', icon: 'map' },
-] as const
+const SearchPage = lazy(() => import('./KnowledgePages.tsx').then(module => ({ default: module.SearchPage })))
+const WrongBookPage = lazy(() => import('./KnowledgePages.tsx').then(module => ({ default: module.WrongBookPage })))
 
-function Placeholder({ title, description }: { readonly title: string; readonly description: string }): ReactElement {
-  return <div className="zz-page">
-    <div className="zz-hero"><h1>{title}</h1></div>
-    <GlassPanel className="zz-stack"><Feedback>{description}</Feedback>
-      <Link className="zz-inline-link" to="/sources">前往知识来源</Link>
-    </GlassPanel>
-  </div>
+const pages = [
+  { to: '/', label: '首页', short: '首页' },
+  { to: '/sources', label: '知识来源', short: '来源' },
+  { to: '/wiki', label: '知识库', short: '知识库' },
+  { to: '/map', label: '知识地图', short: '地图' },
+]
+
+function Navigation({ mobile = false }: { mobile?: boolean }) {
+  const { pathname } = useLocation()
+  return <nav className={mobile ? 'bottom-nav' : 'main-nav'} aria-label={mobile ? '移动端主导航' : '主导航'}>
+    {pages.map(page => <Link key={page.to} className="nav-pill" to={page.to}
+      aria-current={(page.to === pathname || (page.to === '/' && pathname === '/chat') ||
+        (page.to === '/wiki' && (pathname === '/wrong-book' || pathname.startsWith('/wiki/')))) ? 'page' : undefined}>
+      {mobile ? page.short : page.label}
+    </Link>)}
+  </nav>
 }
 
-function Workspace({ session, onSessionChange }: {
+function Workspace({ session, onSessionChange, guestDraft, onGuestDraft }: {
+  readonly guestDraft: GuestDraft | null
+  readonly onGuestDraft: (draft: GuestDraft | null) => void
   readonly session: AuthSession | null
   readonly onSessionChange: (session: AuthSession | null) => void
 }): ReactElement {
-  const [overlay, setOverlay] = useState<'chat' | 'search' | 'tasks' | null>(null)
+  const navigate = useNavigate()
   const [jobs, setJobs] = useState<ClientJobItem[]>([])
   const [jobsError, setJobsError] = useState<string | null>(null)
   const [jobsLoading, setJobsLoading] = useState(Boolean(session))
@@ -47,7 +58,7 @@ function Workspace({ session, onSessionChange }: {
     let timer: number | undefined
     async function refresh(): Promise<void> {
       try {
-        const result = await api.listJobs(accessToken)
+        const result = await api.listJobs(accessToken, 'progress')
         if (active) {
           setJobs(result)
           setJobsError(null)
@@ -68,17 +79,6 @@ function Workspace({ session, onSessionChange }: {
     }
   }, [token, refreshVersion])
 
-  useEffect(() => {
-    function onKeyDown(event: KeyboardEvent): void {
-      if ((event.ctrlKey || event.metaKey) && event.key.toLowerCase() === 'k') {
-        event.preventDefault()
-        setOverlay('search')
-      }
-    }
-    window.addEventListener('keydown', onKeyDown)
-    return () => window.removeEventListener('keydown', onKeyDown)
-  }, [])
-
   async function actOnJob(job: ClientJobItem, operation: 'retry' | 'cancel'): Promise<void> {
     if (!token) return
     try {
@@ -91,68 +91,110 @@ function Workspace({ session, onSessionChange }: {
     }
   }
 
+  const params = new URLSearchParams(location.search)
+  const overlay = params.get('view') === 'jobs'
+  const jobsParams = new URLSearchParams(params)
+  jobsParams.set('view', 'jobs')
+  const common = { api, session }
+  const workspace = { ...common, jobs, guestDraft, onGuestDraft, onJobsChanged: () => setRefreshVersion(value => value + 1) }
+  const main = useRef<HTMLElement>(null)
+  const initialLocation = useRef<string | null>(location.key)
+  const navSlot = useRef<HTMLDivElement>(null)
+  const [bottomNav, setBottomNav] = useState<boolean>()
+  const navigationReady = bottomNav !== undefined
+
+  useLayoutEffect(() => {
+    const slot = navSlot.current
+    const nav = slot?.firstElementChild
+    if (!slot || !nav) return
+
+    const updatePlacement = () => {
+      setBottomNav(nav.getBoundingClientRect().width > slot.getBoundingClientRect().width)
+    }
+    updatePlacement()
+    const observer = new ResizeObserver(updatePlacement)
+    observer.observe(slot)
+    observer.observe(nav)
+    return () => observer.disconnect()
+  }, [])
+
+  useLayoutEffect(() => {
+    if (initialLocation.current !== location.key) {
+      initialLocation.current = null
+      return
+    }
+    if (navigationReady && main.current) return playWorkspaceEntry(main.current)
+  }, [location.key, navigationReady])
+
+  useEffect(() => {
+    window.scrollTo(0, 0)
+  }, [location.pathname])
+
+  useEffect(() => {
+    function search(event: KeyboardEvent) {
+      if ((event.ctrlKey || event.metaKey) && event.key.toLowerCase() === 'k') {
+        event.preventDefault()
+        void navigate('/search')
+      }
+    }
+    window.addEventListener('keydown', search)
+    return () => window.removeEventListener('keydown', search)
+  }, [navigate])
+
   return <>
     <a className="zz-skip zz-pill zz-pill--primary" href="#main-content">跳到主要内容</a>
-    <div className="zz-shell">
-      <header className="zz-topbar">
-        <Link className="zz-brand" to="/" aria-label="知枝，返回首页">
-          <span className="zz-brand-mark">枝</span>
-          <span>知枝<span className="zz-brand-sub">ZHIZHI</span></span>
+    <div className="app-shell" data-bottom-nav={bottomNav || undefined}>
+      <header className="topbar">
+        <Link to="/" className="brand" aria-label="知枝，返回首页">
+          <img className="logo" src="/brand/navigation.svg" width="32" height="32" alt=""/>
         </Link>
-        <nav className="zz-nav-glass" aria-label="主导航">
-          {navigation.map(item => <NavPill key={item.to} {...item} />)}
-        </nav>
-        <div className="zz-actions">
-          <PillButton variant="ghost" className="zz-desktop-action" aria-expanded={overlay === 'chat'}
-            aria-controls="ai-panel" onClick={() => setOverlay('chat')}>AI 助手</PillButton>
-          <RoundIconButton icon="search" label="全局搜索（Ctrl / ⌘ K）" onClick={() => setOverlay('search')} />
-          <PillButton variant="ghost" onClick={() => setOverlay('tasks')} aria-label={`后台任务，${activeCount} 个进行中`}>
-            <span className="zz-dot" aria-hidden="true" /><span>任务 {activeCount}</span>
-          </PillButton>
-          <Link to="/settings" className={`zz-icon-button zz-icon-button--${location.pathname === '/settings' ? 'dark' : 'light'}`}
-            aria-label="账号与设置" title="账号与设置"><Icon name="settings" /></Link>
+        <div className="nav-slot" ref={navSlot}><Navigation/></div>
+        <div className="top-actions">
+          {location.pathname === '/chat' && <button className="assistant-orb" aria-label="聚焦提问输入框"
+            onClick={() => main.current?.querySelector('textarea')?.focus()}/>}
+          <NavLink className="icon-btn" to="/search" aria-label="全局搜索" title="全局搜索（Ctrl / ⌘ K）">
+            <svg width="18" height="18" viewBox="0 0 24 24" aria-hidden="true"><circle cx="10.8" cy="10.8" r="6.8"/><path d="m16 16 4.5 4.5"/></svg>
+          </NavLink>
+          <Link className="btn jobs-btn" to={`?${jobsParams}`}><span aria-hidden="true" className="task-dot"/>后台任务{activeCount > 0 && ` · ${activeCount}`}</Link>
+          <NavLink className="btn compact settings-link" to="/settings">{session ? '设置' : '登录'}</NavLink>
         </div>
       </header>
-      <main id="main-content" tabIndex={-1}>
+      <main id="main-content" tabIndex={-1} ref={main} aria-label="工作区">
         <Suspense fallback={<Feedback>正在打开页面…</Feedback>}>
           <Routes>
-            <Route path="/" element={<div className="zz-page">
-              <div className="zz-hero"><h1>让知识，从一份资料开始</h1><p className="zz-muted">收藏来源，整理理解，逐步建立自己的知识库。</p></div>
-              <GlassPanel className="zz-stack">
-                <h2>{session ? `${session.user.displayName}，欢迎回来` : '欢迎来到知枝'}</h2>
-                <p>导入视频链接或本地文档，预览整理结果，再挑选值得保存的知识卡。</p>
-                <div className="zz-row"><Link className="zz-pill zz-pill--primary" to="/sources">导入与整理资料</Link>
-                  {!session && <Link className="zz-pill zz-pill--ghost" to="/settings">登录账号</Link>}</div>
-              </GlassPanel>
-            </div>} />
-            <Route path="/sources" element={<SourcesScenePage api={api} session={session} jobs={jobs}
-              onJobsChanged={() => setRefreshVersion(value => value + 1)} />} />
-            <Route path="/settings" element={<SettingsPage api={api} session={session} onSessionChange={onSessionChange} />} />
-            <Route path="/chat" element={<ChatWorkbench showSlots />} />
-            <Route path="/search" element={<Placeholder title="全局搜索" description="搜索页面正在准备中。" />} />
-            <Route path="/wiki" element={<Placeholder title="知识库" description="知识卡浏览页面正在准备中。来源工作台已支持保存知识卡。" />} />
-            <Route path="/wiki/cards/:id" element={<WikiCardPage api={api} session={session} />} />
-            <Route path="/map" element={<Placeholder title="知识地图" description="知识地图页面正在准备中。" />} />
-            <Route path="/wrong-book" element={<Placeholder title="错题本" description="错题记录页面正在准备中。" />} />
-            <Route path="*" element={<Navigate to="/sources" replace />} />
+            <Route path="/" element={<ChatWorkbench {...workspace} />} />
+            <Route path="/chat" element={<ChatWorkbench key={params.get('q')} {...workspace} askFirst initialQuestion={params.get('q') ?? ''} />} />
+            <Route path="/sources" element={<SourcesScenePage {...workspace} />} />
+            <Route path="/settings" element={<SettingsPage {...common} onSessionChange={onSessionChange} />} />
+            <Route path="/login" element={<Navigate to="/settings" replace />} />
+            <Route path="/map" element={<MapPage {...common} />} />
+            <Route path="/wiki" element={<WikiPage {...common} />} />
+            <Route path="/wiki/cards/:id" element={<WikiCardPage {...common} />} />
+            <Route path="/search" element={<SearchPage {...common} />} />
+            <Route path="/wrong-book" element={<WrongBookPage {...common} />} />
+            <Route path="*" element={<Navigate to="/" replace />} />
           </Routes>
         </Suspense>
       </main>
     </div>
-    <PillButton className="zz-floating" variant="primary" aria-expanded={overlay === 'chat'}
-      aria-controls="ai-panel" onClick={() => setOverlay('chat')}><Icon name="chat" />AI 助手</PillButton>
-    <Dialog open={overlay === 'chat'} onClose={() => setOverlay(null)} title="AI 助手">
-      <div id="ai-panel" className="zz-stack"><Feedback>当前提供本地对话演示。</Feedback><ChatWorkbench /></div>
-    </Dialog>
-    <Dialog open={overlay === 'search'} onClose={() => setOverlay(null)} title="全局搜索">
-      <Feedback>搜索页面正在准备中，可在知识来源中按类型浏览已导入的资料。</Feedback>
-    </Dialog>
-    {overlay === 'tasks' && <TaskCenter onClose={() => setOverlay(null)} jobs={jobs} signedIn={Boolean(session)}
-      onAction={actOnJob} error={jobsError} loading={jobsLoading} />}
+    {bottomNav && <Navigation mobile/>}
+    {location.pathname !== '/chat' && location.pathname !== '/' && <FloatingAssistant key={location.key} {...workspace} />}
+    {overlay && <TaskCenter onClose={() => {
+      params.delete('view')
+      void navigate({ search: params.toString() }, { replace: true })
+    }} jobs={jobs} signedIn={Boolean(session)} onAction={actOnJob} error={jobsError} loading={jobsLoading} />}
   </>
 }
 
 export function App(): ReactElement {
   const [session, setSession] = useSession()
-  return <Workspace key={session?.accessToken ?? 'guest'} session={session} onSessionChange={setSession} />
+  const [guestDraft, setGuestDraft] = useState<GuestDraft | null>(null)
+  const navigate = useNavigate()
+  return <Workspace key={session?.accessToken ?? 'guest'} session={session}
+    guestDraft={guestDraft} onGuestDraft={setGuestDraft}
+    onSessionChange={(next) => {
+      if (!next) setGuestDraft(null)
+      setSession(next)
+      if (next && guestDraft) void navigate('/', { replace: true })
+    }} />
 }

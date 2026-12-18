@@ -1,6 +1,6 @@
 import { Hono } from 'hono'
 import { bodyLimit } from 'hono/body-limit'
-import { and, eq, inArray, like, or, sql } from 'drizzle-orm'
+import { and, desc, eq, inArray, like, or, sql } from 'drizzle-orm'
 import { extname } from 'node:path'
 import { asBrand, mintPluginId, mintTodoId, type SourceId, type TodoId } from '@zhizhi/brand'
 import {
@@ -19,7 +19,7 @@ const IngestSourceBodySchema = z.object({
   sourceType: SourceTypeSchema.default('video_note'),
   titleHint: SourceTitleSchema.optional(),
   url: z.url({ protocol: /^https?$/ }).optional(),
-  rawText: z.string().min(1).max(10_000).optional(),
+  rawText: z.string().trim().min(1).max(100_000).refine(value => !value.includes('\0')).optional(),
   mimeType: z.string().optional(),
   disposition: SourceDispositionSchema.default('archive_only'),
   pluginId: z.string().min(1).optional(),
@@ -84,6 +84,7 @@ async function updateSource(deps: ServerDependencies, tenant: TenantContext, id:
       title, disposition, standardMarkdown, updatedAt: new Date(),
       frontmatterJson: {
         ...frontmatter,
+        ...(standardMarkdown !== current.standardMarkdown ? { readingGuide: undefined } : {}),
         title,
         assets: frontmatter.assets.filter(asset => !removeKeys.has(cleanKey(asset.url))),
         ...(drafts ? { wikiCardDrafts: drafts } : {}),
@@ -111,15 +112,23 @@ async function updateSource(deps: ServerDependencies, tenant: TenantContext, id:
 async function deleteUnreferencedAssets(deps: ServerDependencies, tenant: TenantContext, keys: ReadonlySet<string>) {
   await withTenant(deps.dbHandle, tenant, db => db.transaction(async (tx) => {
     await tx.select({ id: users.id }).from(users).where(eq(users.id, tenant.userId)).for('no key update')
-    for (const key of keys) {
+    const remaining = new Set(keys)
+    const files = await tx.select({ path: wikiCards.filePath }).from(wikiCards)
+      .where(eq(wikiCards.userId, tenant.userId))
+      .unionAll(tx.select({ path: wikiCardVersions.filePath }).from(wikiCardVersions)
+        .where(eq(wikiCardVersions.userId, tenant.userId)))
+    for (const { path } of files) {
+      if (!remaining.size) return
+      const body = await deps.storage.getText(tenant.userId, path)
+      for (const key of remaining) if (body.includes(`asset://${key}`)) remaining.delete(key)
+    }
+    for (const key of remaining) {
       const match = `%asset://${key.replace(/[_%\\]/g, '\\$&')}%`
       const [reference] = await tx.select({ id: rawSources.id }).from(rawSources).where(and(
         eq(rawSources.userId, tenant.userId),
         or(like(rawSources.standardMarkdown, match), like(sql`${rawSources.frontmatterJson}::text`, match)),
       )).unionAll(tx.select({ id: wikiCards.id }).from(wikiCards).where(and(
-        eq(wikiCards.userId, tenant.userId), or(like(wikiCards.bodyMarkdown, match), like(sql`${wikiCards.sourceRefsJson}::text`, match)),
-      ))).unionAll(tx.select({ id: wikiCardVersions.id }).from(wikiCardVersions).where(and(
-        eq(wikiCardVersions.userId, tenant.userId), like(wikiCardVersions.bodyMarkdown, match),
+        eq(wikiCards.userId, tenant.userId), like(sql`${wikiCards.sourceRefsJson}::text`, match),
       ))).limit(1)
       if (!reference) await deps.storage.delete(tenant.userId, key)
     }
@@ -151,7 +160,7 @@ export function createSourceRoutes(deps: ServerDependencies) {
       },
     })
     if (runNow) {
-      const job = await deps.jobs.runNextForTenant(tenant, jobId)
+      const job = await deps.jobs.runNextForTenant(tenant, jobId) ?? await deps.jobs.getByIdForTenant(tenant, jobId)
       return c.json({ jobId, pluginId: plugin.pluginId, preflight, job }, 200)
     }
     return c.json({ jobId, pluginId: plugin.pluginId, preflight, status: 'queued' }, 202)
@@ -200,6 +209,20 @@ export function createSourceRoutes(deps: ServerDependencies) {
     return c.json({ sources: sources.map(source => ({ ...source, todoId: todoBySource.get(source.id) })) })
   })
 
+  routes.get('/sources/pending', async (c) => {
+    const tenant = c.get('tenant')
+    const sources = await withTenant(deps.dbHandle, tenant, db => db.select({
+      id: rawSources.id,
+      title: rawSources.title,
+      hasGuide: sql<boolean>`${rawSources.frontmatterJson}->>'readingGuide' is not null`,
+    }).from(rawSources).where(and(
+      eq(rawSources.userId, tenant.userId), eq(rawSources.disposition, 'wiki_card'),
+      sql`exists (select 1 from jsonb_array_elements(${rawSources.frontmatterJson}->'wikiCardDrafts') draft
+        where draft->>'savedCardId' is null)`,
+    )).orderBy(desc(rawSources.updatedAt)))
+    return c.json({ sources })
+  })
+
   routes.get('/sources/:id', async (c) => {
     const id = parseInput(RawSourceIdSchema, c.req.param('id'), '来源 ID 无效')
     const source = await deps.ingestPipeline.getSourceByTenant(c.get('tenant'), id)
@@ -213,7 +236,9 @@ export function createSourceRoutes(deps: ServerDependencies) {
     return c.json(await updateSource(deps, c.get('tenant'), id, input))
   })
 
-  routes.get('/jobs', async c => c.json({ jobs: await deps.jobs.listByTenant(c.get('tenant')) }))
+  routes.get('/jobs', async c => c.json({
+    jobs: await deps.jobs.listByTenant(c.get('tenant'), c.req.query('view') === 'progress' ? 'progress' : 'full'),
+  }))
   routes.get('/jobs/:id', async (c) => {
     const id = parseInput(SourceJobIdSchema, c.req.param('id'), '任务 ID 无效')
     const job = await deps.jobs.getByIdForTenant(c.get('tenant'), id)

@@ -1,0 +1,92 @@
+.map-layout {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(276px, var(--zz-layout-rail));
+  gap: var(--zz-layout-gutter);
+  flex: 1;
+  min-height: 470px;
+}
+.map-empty { justify-items: center; }
+.map-empty .btn { margin-top: var(--zz-spacing-md); }
+.map-status {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 8px;
+  color: var(--zz-text-color-secondary);
+}
+.map-canvas {
+  position: relative;
+  overflow: hidden;
+  min-height: 0;
+  touch-action: none;
+  cursor: grab;
+  border-radius: var(--zz-radius-sm);
+  background: var(--zz-map-gap-surface);
+}
+.map-canvas:active { cursor: grabbing; }
+.map-stage { position: absolute; top: 50%; left: 50%; width: 1000px; height: 540px; }
+.map-stage svg { position: absolute; inset: 0; pointer-events: none; }
+.map-line { stroke: var(--zz-map-edge); stroke-width: 2; opacity: .75; }
+.map-line.topic { stroke: var(--zz-map-membership); stroke-dasharray: 4 6; }
+.map-node {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 4px;
+  text-align: center;
+  position: absolute;
+  transform: translate(-50%, -50%);
+  width: 146px;
+  height: 146px;
+  padding: 14px;
+  border: 1px solid var(--zz-border-color-default);
+  border-radius: 50%;
+  background: var(--zz-bg-color-container);
+  box-shadow: var(--zz-shadow-card-glass);
+  font-size: 16px;
+  line-height: 1.4;
+  overflow-wrap: anywhere;
+}
+.map-node strong, .map-summary {
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 3;
+  overflow: hidden;
+}
+.map-node .caption { font-size: 13px; color: var(--zz-text-color-secondary); }
+.map-node.topic {
+  background: var(--zz-brand-color-light);
+  color: var(--zz-brand-color);
+  border-color: var(--zz-map-membership);
+}
+.map-center {
+  left: 50%;
+  top: 50%;
+  width: 176px;
+  height: 176px;
+  font-size: 19px;
+  background: var(--zz-brand-color);
+  color: var(--zz-text-color-anti);
+  outline: 4px solid var(--zz-brand-color-accent);
+  outline-offset: 5px;
+}
+.map-node:hover { outline: 3px solid var(--zz-brand-color-glow); outline-offset: 3px; }
+.map-node:focus-visible { outline: 3px solid var(--zz-brand-color-focus); outline-offset: 5px; }
+.map-controls { display: flex; position: absolute; z-index: 2; gap: 6px; bottom: 12px; left: 12px; }
+.map-controls .icon-btn { background: var(--zz-bg-color-container); }
+.map-detail { overflow-wrap: anywhere; }
+.map-detail > h2 { max-height: 6em; overflow: auto; }
+.map-detail > .btn { align-self: flex-start; }
+.map-detail .map-related { overflow: auto; max-height: clamp(200px, 100dvh - 508px, 580px); }
+.map-related .list-button { flex-shrink: 0; gap: 3px; }
+@media (max-width: 1049px) {
+  .map-layout { grid-template-columns: minmax(0, 1fr); }
+  .map-layout .map-canvas { min-height: clamp(320px, 49vw, 460px); }
+  .map-detail .map-related { overflow: visible; max-height: none; }
+}
+@media (max-width: 699px) {
+  .map-layout { min-height: 0; }
+  .map-layout .map-desktop { display: none; }
+  .map-detail .list-button { padding: 12px 14px; }
+}

@@ -1,32 +1,35 @@
 import { useState, type ReactElement } from 'react'
-import type { IngestSourceResponse, ZhizhiApiClient } from '@zhizhi/client-core'
+import { classifySource, type IngestSourceResponse, type ZhizhiApiClient } from '@zhizhi/client-core'
 import { MaxSourceUploadBytes, SourceDispositionSchema, type SourceDisposition } from '@zhizhi/contracts'
 import { Dialog, Feedback, PillButton, SegmentTab, TextField } from '../ui/index.tsx'
 import { errorMessage } from '../../format.ts'
 
-export function DispositionField({ value, onChange, disabled = false }: {
+export function DispositionField({ value, onChange, disabled = false, editing = false }: {
   readonly value: SourceDisposition
   readonly onChange: (value: SourceDisposition) => void
   readonly disabled?: boolean
+  readonly editing?: boolean
 }): ReactElement {
   return <label className="zz-field">资料去向
     <select className="zz-field-control" value={value} disabled={disabled}
       onChange={event => onChange(SourceDispositionSchema.parse(event.target.value))}>
-      <option value="wiki_card">生成知识卡草稿</option>
+      <option value="wiki_card">{editing ? '知识卡素材' : '生成导读与候选卡'}</option>
       <option value="archive_only">仅归档</option>
       <option value="todo_queue">加入待学</option>
     </select>
   </label>
 }
 
-export function SourceImportDialog({ api, token, onClose, onImported }: {
+export function SourceImportDialog({ api, token, onClose, onImported, initialText = '', initialMode = 'link' }: {
+  readonly initialText?: string
+  readonly initialMode?: 'link' | 'file' | 'text'
   readonly api: ZhizhiApiClient
   readonly token: string
   readonly onClose: () => void
   readonly onImported: (response: IngestSourceResponse) => void
 }): ReactElement {
-  const [mode, setMode] = useState<'link' | 'file'>('link')
-  const [rawText, setRawText] = useState('')
+  const [mode, setMode] = useState<'link' | 'file' | 'text'>(initialMode)
+  const [rawText, setRawText] = useState(initialText)
   const [titleHint, setTitleHint] = useState('')
   const [maxKeyframes, setMaxKeyframes] = useState('8')
   const [disposition, setDisposition] = useState<SourceDisposition>('wiki_card')
@@ -34,11 +37,15 @@ export function SourceImportDialog({ api, token, onClose, onImported }: {
   const [file, setFile] = useState<File | null>(null)
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState<string | null>(null)
-  const isBilibili = /bilibili\.com|b23\.tv|\bBV[0-9a-z]{10}\b|\bav\d+\b/i.test(rawText)
-  const isDouyin = /douyin\.com|iesdouyin\.com|抖音/.test(rawText)
+  const material = mode === 'text' ? { rawText: rawText.trim(), sourceType: 'chat_excerpt' as const } : classifySource(rawText)
 
   function chooseFile(next: File | undefined): void {
+    setFile(null)
     if (!next) return
+    if (!next.size) {
+      setError('文档为空，请重新选择。')
+      return
+    }
     if (!/\.(md|txt|pdf|docx)$/i.test(next.name)) {
       setError('请选择 Markdown、TXT、PDF 或 DOCX 文档。')
       return
@@ -52,22 +59,25 @@ export function SourceImportDialog({ api, token, onClose, onImported }: {
   }
 
   async function submit(): Promise<void> {
+    if (busy) return
     setError(null)
+    if (mode !== 'file' && !rawText.trim()) {
+      setError('请粘贴链接、分享口令或正文。')
+      return
+    }
     if (mode === 'file' && !file) {
       setError('请先选择文档。')
       return
     }
     setBusy(true)
     try {
-      const common = { disposition, splitCards, ...(titleHint.trim() ? { titleHint: titleHint.trim() } : {}) }
+      const common = { disposition, splitCards: disposition === 'wiki_card' && splitCards, ...(titleHint.trim() ? { titleHint: titleHint.trim() } : {}) }
       const response = mode === 'file' && file
         ? await api.uploadSourceFile(token, { ...common, file, fileName: file.name })
         : await api.ingestSource(token, {
           ...common,
-          rawText: rawText.trim(),
-          sourceType: 'video_note',
-          maxKeyframes: Number(maxKeyframes),
-          ...(isBilibili ? { pluginId: 'bilibili' } : isDouyin ? { pluginId: 'douyin' } : {}),
+          ...material,
+          ...(material.sourceType === 'video_note' ? { maxKeyframes: Number(maxKeyframes) } : {}),
         })
       onImported(response)
       onClose()
@@ -79,18 +89,27 @@ export function SourceImportDialog({ api, token, onClose, onImported }: {
   }
 
   return <Dialog open onClose={() => { if (!busy) onClose() }} title="导入资料">
-    <SegmentTab label="导入方式" active={mode} onChange={(next) => { if (!busy) setMode(next) }}
-      items={[{ id: 'link', label: '链接 / 口令' }, { id: 'file', label: '上传文档' }]}>
-      <form className="zz-stack" onSubmit={(event) => { event.preventDefault(); void submit() }}>
+    <SegmentTab label="导入方式" active={mode} onChange={(next) => {
+      if (busy) return
+      setError(null)
+      setMode(next)
+    }}
+    items={[{ id: 'link', label: '链接或口令' }, { id: 'text', label: '粘贴正文' }, { id: 'file', label: '上传文档' }]}>
+      <form className="zz-stack" onSubmit={(event) => {
+        event.preventDefault()
+        void submit()
+      }}>
         {error && <Feedback tone="error">{error}</Feedback>}
-        {mode === 'link' ? <>
-          <label className="zz-field">分享链接或口令
+        {mode !== 'file' ? <>
+          <label className="zz-field">{mode === 'text' ? '文章、工作笔记或对话摘录' : '分享链接、口令或正文'}
             <textarea className="zz-field-control" value={rawText} onChange={event => setRawText(event.target.value)}
-              required maxLength={10_000} disabled={busy} placeholder="粘贴抖音分享口令、B 站 BV / av 编号、短链或图文链接" rows={4} />
+              required maxLength={100_000} disabled={busy} rows={4}
+              placeholder={mode === 'text' ? '直接粘贴原文，文中的链接不会被单独抓取' : '粘贴视频分享口令、公开网页地址或文字摘录'} />
           </label>
-          <p className="zz-small zz-muted">{isBilibili ? '已识别 B 站来源' : isDouyin ? '已识别抖音来源' : '提交后自动识别来源'}</p>
-          <TextField label="最大截帧数" type="number" min={1} max={8} step={1} required value={maxKeyframes}
-            disabled={busy} onChange={event => setMaxKeyframes(event.target.value)} />
+          <p className="zz-small zz-muted">{!rawText.trim() && mode !== 'text' ? '自动识别来源' : material.sourceType === 'video_note'
+            ? '视频与图文' : material.sourceType === 'web_article' ? '公开网页' : '文字摘录'}</p>
+          {material.sourceType === 'video_note' && <TextField label="最大截帧数" type="number" min={1} max={8} step={1} required value={maxKeyframes}
+            disabled={busy} onChange={event => setMaxKeyframes(event.target.value)} />}
         </> : <div className="zz-dropzone zz-stack" onDragOver={(event) => { event.preventDefault() }} onDrop={(event) => {
           event.preventDefault()
           if (!busy) chooseFile(event.dataTransfer.files[0])
