@@ -84,6 +84,7 @@ export function SettingsPanel({ settings, onSave }: SettingsProps): ReactElement
           <legend>知枝服务</legend>
           <label>API 地址 <span className="hint">（可选）</span><input value={draft.apiUrl} maxLength={1024} placeholder="https://zhizhi.example" onChange={event => setDraft({ ...draft, apiUrl: event.currentTarget.value })} /></label>
           <label>网页地址 <span className="hint">（与 API 地址不同时填写）</span><input value={draft.siteUrl} maxLength={1024} placeholder="https://knowledge.example" onChange={event => setDraft({ ...draft, siteUrl: event.currentTarget.value })} /></label>
+          <p className="hint">远程地址须用 HTTPS；本机回环或私有局域网 IP 可用 HTTP，令牌与提交内容会明文传输，仅限可信网络。</p>
           <label className="check"><input type="checkbox" checked={draft.autoUpload} onChange={event => setDraft({ ...draft, autoUpload: event.currentTarget.checked })} /> 采集后自动上传 Git</label>
           <p className="hint">开启后可在 Git 页勾选多个仓库，点「采集并上传」，一次确认后逐个发送。不开机发送、不定时检查；收件箱资料不上传。</p>
         </fieldset>

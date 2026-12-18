@@ -217,6 +217,7 @@ describe('Git collector ingest and scoped PAT', () => {
     })
     const response = await apiRequest(GIT_SUMMARY_INGEST_PATH, token, 'POST', SAMPLE_INPUT)
     expect(response.status).toBe(503)
+    expect(await response.json()).toMatchObject({ error: { code: 'PLUGIN_UNAVAILABLE' } })
     expect(await (await apiRequest('/api/v1/sources', ownerJwt)).json()).toEqual(before)
   })
 
@@ -227,7 +228,9 @@ describe('Git collector ingest and scoped PAT', () => {
     summarize.mockRejectedValueOnce(new ZhizhiError({ code: 'LLM_PROVIDER_ERROR', message: SAMPLE_INPUT.filteredDiff }))
     const failure = await apiRequest(GIT_SUMMARY_INGEST_PATH, token, 'POST', SAMPLE_INPUT)
     expect(failure.status).toBe(502)
-    expect(await failure.text()).not.toContain('syntheticSourceFixture')
+    const failureText = await failure.text()
+    expect(failureText).not.toContain('syntheticSourceFixture')
+    expect(JSON.parse(failureText)).toMatchObject({ error: { code: 'LLM_PROVIDER_ERROR' } })
     summarize.mockResolvedValueOnce({
       text: JSON.stringify({ ...MODEL_DRAFT, decision: 'const syntheticSourceFixture = 737' }),
       modelId: 'fixture', provider: 'test', tokensUsed: 42, isFaux: false,

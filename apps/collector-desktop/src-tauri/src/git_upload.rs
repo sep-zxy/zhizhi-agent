@@ -5,6 +5,10 @@ use std::time::Duration;
 const PATH: &str = "/api/v1/ingest/git-summary";
 const MAX_RESPONSE_BYTES: usize = 4 * 1024;
 const UNKNOWN: &str = "无法确认是否已生成草稿。请先到知枝来源页核对，不要直接重发。";
+const NO_PROVIDER: &str = "知枝尚未配置解析模型，未生成草稿。请先在知枝服务端配置解析模型。";
+const MODEL_FAILED: &str = "知枝的解析模型请求失败，未生成草稿。请稍后重试。";
+const TIMED_OUT: &str = "知枝生成摘要超时，未生成草稿。请稍后重试或缩小提交范围。";
+const SERVER_FAILED: &str = "知枝处理请求失败，未生成草稿。请稍后重试。";
 
 pub(crate) fn authorization(token: &str) -> Result<header::HeaderValue, String> {
     let valid = token.strip_prefix("zzpat_").is_some_and(|suffix| {
@@ -88,6 +92,30 @@ struct DraftResult {
     source_id: String,
 }
 
+#[derive(Deserialize)]
+struct ErrorEnvelope {
+    error: ErrorDetail,
+}
+
+#[derive(Deserialize)]
+struct ErrorDetail {
+    code: String,
+}
+
+fn server_failure(status: StatusCode, bytes: &[u8]) -> Delivery {
+    let code = serde_json::from_slice::<ErrorEnvelope>(bytes)
+        .ok()
+        .map(|envelope| envelope.error.code);
+    let message = match (status, code.as_deref()) {
+        (StatusCode::SERVICE_UNAVAILABLE, Some("PLUGIN_UNAVAILABLE")) => NO_PROVIDER,
+        (StatusCode::BAD_GATEWAY, Some("LLM_PROVIDER_ERROR")) => MODEL_FAILED,
+        (StatusCode::GATEWAY_TIMEOUT, Some("LLM_PROVIDER_ERROR")) => TIMED_OUT,
+        (StatusCode::INTERNAL_SERVER_ERROR, Some("INTERNAL_ERROR")) => SERVER_FAILED,
+        _ => return Delivery::Unknown { message: UNKNOWN },
+    };
+    Delivery::Paused { message }
+}
+
 fn saved(bytes: &[u8]) -> Delivery {
     let result = serde_json::from_slice::<DraftResult>(bytes).ok();
     match result {
@@ -121,6 +149,19 @@ fn request(
         .build()
 }
 
+async fn read_body(reply: &mut reqwest::Response) -> Option<Vec<u8>> {
+    let mut bytes = Vec::new();
+    loop {
+        match reply.chunk().await {
+            Ok(None) => return Some(bytes),
+            Ok(Some(part)) if part.len() <= MAX_RESPONSE_BYTES - bytes.len() => {
+                bytes.extend_from_slice(&part)
+            }
+            _ => return None,
+        }
+    }
+}
+
 // The endpoint and authorization are derived only from the saved, confirmed API origin.
 pub(crate) async fn send(
     client: &Client,
@@ -136,19 +177,26 @@ pub(crate) async fn send(
     let Ok(mut reply) = client.execute(request).await else {
         return Delivery::Unknown { message: UNKNOWN };
     };
-    if reply.status() != StatusCode::CREATED {
-        return rejected(reply.status());
+    let status = reply.status();
+    if status == StatusCode::CREATED {
+        return match read_body(&mut reply).await {
+            Some(bytes) => saved(&bytes),
+            None => Delivery::Unknown { message: UNKNOWN },
+        };
     }
-    let mut bytes = Vec::new();
-    loop {
-        match reply.chunk().await {
-            Ok(None) => return saved(&bytes),
-            Ok(Some(part)) if part.len() <= MAX_RESPONSE_BYTES - bytes.len() => {
-                bytes.extend_from_slice(&part)
-            }
-            _ => return Delivery::Unknown { message: UNKNOWN },
-        }
+    if matches!(
+        status,
+        StatusCode::INTERNAL_SERVER_ERROR
+            | StatusCode::BAD_GATEWAY
+            | StatusCode::SERVICE_UNAVAILABLE
+            | StatusCode::GATEWAY_TIMEOUT
+    ) {
+        return match read_body(&mut reply).await {
+            Some(bytes) => server_failure(status, &bytes),
+            None => Delivery::Unknown { message: UNKNOWN },
+        };
     }
+    rejected(status)
 }
 
 #[cfg(test)]
@@ -197,5 +245,50 @@ mod tests {
             saved(br#"{"sourceId":"not-a-source-id"}"#),
             Delivery::Unknown { .. }
         ));
+    }
+
+    #[test]
+    fn recognizes_structured_server_failures_but_not_ambiguous_errors() {
+        let envelope =
+            |code: &str| format!(r#"{{"error":{{"code":"{code}","message":"hidden"}}}}"#);
+        assert!(matches!(
+            server_failure(StatusCode::SERVICE_UNAVAILABLE, envelope("PLUGIN_UNAVAILABLE").as_bytes()),
+            Delivery::Paused { message } if message == NO_PROVIDER
+        ));
+        assert!(matches!(
+            server_failure(StatusCode::BAD_GATEWAY, envelope("LLM_PROVIDER_ERROR").as_bytes()),
+            Delivery::Paused { message } if message == MODEL_FAILED
+        ));
+        assert!(matches!(
+            server_failure(StatusCode::GATEWAY_TIMEOUT, envelope("LLM_PROVIDER_ERROR").as_bytes()),
+            Delivery::Paused { message } if message == TIMED_OUT
+        ));
+        assert!(matches!(
+            server_failure(StatusCode::INTERNAL_SERVER_ERROR, envelope("INTERNAL_ERROR").as_bytes()),
+            Delivery::Paused { message } if message == SERVER_FAILED
+        ));
+        for (status, body) in [
+            (
+                StatusCode::BAD_GATEWAY,
+                br#"<html>bad gateway</html>"#.as_slice(),
+            ),
+            (
+                StatusCode::SERVICE_UNAVAILABLE,
+                br#"{"error":{"code":"INTERNAL_ERROR"}}"#.as_slice(),
+            ),
+            (
+                StatusCode::GATEWAY_TIMEOUT,
+                br#"{"error":{"code":"PLUGIN_UNAVAILABLE"}}"#.as_slice(),
+            ),
+            (
+                StatusCode::INTERNAL_SERVER_ERROR,
+                br#"{"error":{"code":"LLM_PROVIDER_ERROR"}}"#.as_slice(),
+            ),
+        ] {
+            assert!(matches!(
+                server_failure(status, body),
+                Delivery::Unknown { .. }
+            ));
+        }
     }
 }

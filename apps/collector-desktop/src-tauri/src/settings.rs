@@ -72,9 +72,32 @@ pub fn validate(mut input: SettingsInput) -> Result<SettingsInput, String> {
     Ok(input)
 }
 
+fn is_private_network(addr: IpAddr) -> bool {
+    match addr {
+        IpAddr::V4(v4) => {
+            let [a, b, _, _] = v4.octets();
+            v4.is_loopback()
+                || a == 10
+                || (a == 172 && (16..=31).contains(&b))
+                || (a == 192 && b == 168)
+                || (a == 169 && b == 254)
+                || (a == 100 && (64..=127).contains(&b))
+        }
+        IpAddr::V6(v6) => {
+            let [first, ..] = v6.segments();
+            v6.is_loopback()
+                || (first & 0xfe00) == 0xfc00
+                || (first & 0xffc0) == 0xfe80
+                || v6
+                    .to_ipv4_mapped()
+                    .is_some_and(|v4| is_private_network(IpAddr::V4(v4)))
+        }
+    }
+}
+
 pub fn origin(value: &str) -> Result<Url, String> {
     let help = || {
-        "请输入 HTTPS 服务地址，不带路径、账号、查询参数或锚点。本机开发可使用回环 HTTP 地址。"
+        "请输入 HTTPS 服务地址，不带路径、账号、查询参数或锚点。本机回环或私有局域网 IP 可使用 HTTP（明文，仅限可信网络）。"
             .to_owned()
     };
     if value.len() > 1024 || value.chars().any(char::is_control) {
@@ -94,10 +117,10 @@ pub fn origin(value: &str) -> Result<Url, String> {
         Some(ipv6) => ipv6.split_once(']').map(|(host, _)| host),
         None => authority.split(':').next(),
     };
-    let loopback = host
+    let local_network = host
         .and_then(|host| host.parse::<IpAddr>().ok())
-        .is_some_and(|addr| addr.is_loopback());
-    if !(url.scheme() == "https" || (url.scheme() == "http" && loopback)) {
+        .is_some_and(is_private_network);
+    if !(url.scheme() == "https" || (url.scheme() == "http" && local_network)) {
         return Err(help());
     }
     Ok(url)
@@ -129,19 +152,32 @@ mod tests {
     }
 
     #[test]
-    fn service_addresses_are_origins_and_only_loopback_may_use_http() {
+    fn service_addresses_are_origins_and_http_is_limited_to_local_networks() {
         for valid in [
             "https://example.invalid/",
             "http://127.0.0.1:3080",
             "http://[::1]:3080",
+            "http://192.168.1.10:3080",
+            "http://10.0.0.5:3080",
+            "http://172.20.1.2:3080",
+            "http://169.254.10.1:3080",
+            "http://100.64.0.1:3080",
+            "http://[fd00::1]:3080",
+            "http://[fe80::1]:3080",
+            "http://[::ffff:192.168.1.10]:3080",
         ] {
-            assert!(origin(valid).is_ok());
+            assert!(origin(valid).is_ok(), "{valid}");
         }
         for invalid in [
             "http://example.invalid",
             "http://localhost:3080",
             "http://127.1:3080",
             "http://0x7f000001:3080",
+            "http://8.8.8.8:3080",
+            "http://172.32.0.1:3080",
+            "http://192.169.0.1:3080",
+            "http://100.128.0.1:3080",
+            "http://[2001:db8::1]:3080",
             "file:///notes.txt",
             "https://user@example.invalid",
             "https://@example.invalid",
@@ -149,7 +185,7 @@ mod tests {
             "https://example.invalid/./",
             "https://example.invalid/?token=mock",
         ] {
-            assert!(origin(invalid).is_err());
+            assert!(origin(invalid).is_err(), "{invalid}");
         }
     }
 }
