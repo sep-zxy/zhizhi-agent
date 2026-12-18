@@ -317,6 +317,8 @@ export class CloudflareWhisperProvider extends WhisperProvider {
       body: JSON.stringify({
         audio: Buffer.from(bytes.buffer, bytes.byteOffset, bytes.byteLength).toString('base64'),
         language: request.languageHint,
+        vad_filter: true,
+        condition_on_previous_text: false,
         initial_prompt: request.context && whisperPrompt(request.context),
       }),
     }

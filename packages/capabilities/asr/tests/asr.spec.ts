@@ -139,6 +139,7 @@ describe('CloudflareWhisperProvider', () => {
         headers: { Authorization: 'Bearer test-key', 'cf-aig-gateway-id': 'test-asr', 'Content-Type': 'application/json' },
         body: JSON.stringify({
           audio: Buffer.from(audioBytes).toString('base64'), language: 'zh',
+          vad_filter: true, condition_on_previous_text: false,
           initial_prompt: '接口设计, HTTP, 缓存, ETag, Cache-Control, curl, 缓存命中',
         }),
       }))
