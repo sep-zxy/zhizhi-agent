@@ -10,6 +10,7 @@
   },
   "scripts": {
     "dev": "pnpm --parallel --filter @zhizhi/server --filter @zhizhi/web run dev",
+    "preview:live": "pnpm --parallel --filter @zhizhi/server --filter @zhizhi/web run preview:live",
     "preview:local": "pnpm --parallel --filter @zhizhi/server --filter @zhizhi/web run preview:local",
     "dev:server": "pnpm --filter @zhizhi/server run dev",
     "dev:web": "pnpm --filter @zhizhi/web run dev",

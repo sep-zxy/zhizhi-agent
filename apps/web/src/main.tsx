@@ -4,6 +4,7 @@ import { BrowserRouter } from 'react-router'
 import { App } from './App.tsx'
 import '../../../Design/zhizhi-tokens.css'
 import './index.css'
+import './grove.css'
 
 const container = document.getElementById('root')
 if (!container) {

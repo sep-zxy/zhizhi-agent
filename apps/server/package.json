@@ -6,6 +6,7 @@
   "scripts": {
     "dev": "tsx watch src/main.ts",
     "start": "tsx src/main.ts",
+    "preview:live": "tsx src/main.ts --live-preview",
     "preview:local": "tsx src/main.ts --preview"
   },
   "dependencies": {

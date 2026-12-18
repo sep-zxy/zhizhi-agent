@@ -550,7 +550,10 @@ export function createDefaultDependencies(
   const wikiDeps = { ...wikiOverrides, dbHandle, storage, decryptSecret: secrets.decrypt, embeddingProvider }
   registerSummaryJobHandler(jobs, wikiDeps)
   registerAutoLinkJobHandler(jobs, wikiDeps)
-  const quizDeps = { ...quizOverrides, dbHandle, storage, decryptSecret: secrets.decrypt }
+  const quizDeps = {
+    ...(env['DEEPSEEK_API_KEY']?.trim() ? { runSubLoop: runPiSubLoopTask } : {}),
+    ...quizOverrides, dbHandle, storage, decryptSecret: secrets.decrypt,
+  }
   registerAutoQuizJobHandler(jobs, quizDeps)
   registerDiffQuizJobHandler(jobs, quizDeps)
 

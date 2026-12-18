@@ -1,10 +1,10 @@
-import { useEffect, useState, type ReactElement, type ReactNode } from 'react'
+import { useEffect, useLayoutEffect, useRef, useState, type ReactElement, type ReactNode } from 'react'
 import { Link } from 'react-router'
 import type { ClientSourceItem, ZhizhiApiClient } from '@zhizhi/client-core'
 import { WIKI_CARD_HARD_MAX_CHARS, type SourceDisposition, type WikiCardDetail, type WikiCardDraftItem, type WikiCardSummary } from '@zhizhi/contracts'
 import { DispositionField } from './SourceImportDialog.tsx'
 import { MarkdownPreview, SourceImage } from './MarkdownPreview.tsx'
-import { Feedback, PillButton, StatusTag, TextButton, TextField } from '../ui/index.tsx'
+import { Feedback, Icon, PillButton, StatusTag, TextButton, TextField } from '../ui/index.tsx'
 import { errorMessage, formatDate } from '../../format.ts'
 import { CardStack, type StackPage } from '../../CardStack.tsx'
 
@@ -33,6 +33,41 @@ function sourceDrafts(source: ClientSourceItem): EditableDraft[] {
   return [{ key: `${source.id}-source`, title: source.title, bodyMarkdown: source.standardMarkdown, selected: true }]
 }
 
+function ReadingGuide({ markdown, api, token }: {
+  readonly markdown: string
+  readonly api: ZhizhiApiClient
+  readonly token: string
+}): ReactElement {
+  const article = useRef<HTMLDivElement>(null)
+  const [chapters, setChapters] = useState<string[]>([])
+  const nextSection = markdown.indexOf('\n## ')
+  const foldInfo = /^## 视频基本信息\s*\n/.test(markdown) && nextSection > 0
+  const content = foldInfo ? markdown.slice(nextSection + 1) : markdown
+  useLayoutEffect(() => {
+    const headings = article.current?.querySelectorAll('h2')
+    if (headings) setChapters(Array.from(headings, heading => heading.innerText))
+  }, [content])
+  return <>
+    <div className="guide-tools">
+      {chapters.length > 1 && <select aria-label="跳转到导读章节" value="" onChange={(event) => {
+        const heading = article.current?.querySelectorAll('h2')[Number(event.currentTarget.value)]
+        if (!heading) return
+        heading.tabIndex = -1
+        heading.focus({ preventScroll: true })
+        heading.scrollIntoView({ block: 'start' })
+      }}>
+        <option value="" disabled>跳转章节 · {chapters.length} 节</option>
+        {chapters.map((title, index) => <option value={index} key={index}>{title}</option>)}
+      </select>}
+      {foldInfo && <details>
+        <summary>视频信息</summary>
+        <MarkdownPreview markdown={markdown.slice(0, nextSection)} token={token} api={api} />
+      </details>}
+    </div>
+    <div ref={article}><MarkdownPreview markdown={content} token={token} api={api} /></div>
+  </>
+}
+
 function SavedCard({ api, token, card }: {
   readonly api: ZhizhiApiClient
   readonly token: string
@@ -53,7 +88,7 @@ function SavedCard({ api, token, card }: {
   return <div className="stack">
     <div className="wrap">
       <span className="tag">已保存 · v{card.currentVersionNo}</span>
-      <Link className="zz-inline-link small" to={`/wiki/cards/${card.id}`}>查看已保存知识卡</Link>
+      <span className="small muted">{formatDate(card.updatedAt)} 更新</span>
     </div>
     {error ? <Feedback tone="error">{error}</Feedback> : body
       ? <MarkdownPreview markdown={body} token={token} api={api} />
@@ -73,6 +108,9 @@ export function SourceWorkbench({ source, api, token, onUpdated, onSaved, savedC
 }): ReactElement {
   const guide = source.frontmatterJson.readingGuide
   const [selected, setSelected] = useState<string>(guide ? 'guide' : 'original')
+  const [editingDraft, setEditingDraft] = useState<string | null>(null)
+  const readingPositions = useRef(new Map<string, number>())
+  const body = useRef<HTMLDivElement>(null)
   const [related, setRelated] = useState<WikiCardSummary[]>([])
   const [relatedError, setRelatedError] = useState<string | null>(null)
   useEffect(() => {
@@ -189,14 +227,12 @@ export function SourceWorkbench({ source, api, token, onUpdated, onSaved, savedC
 
   const firstDraft = pending[0]
   const firstCard = related[0]
-  const sourceInfo = <div className="wrap caption muted">
-    <span>{origin.label} · {formatDate(source.createdAt)}</span>
+  const sourceInfo = <div className="wrap source-credit muted">
+    <span>{origin.label}</span><time dateTime={source.createdAt}>{formatDate(source.createdAt)}</time>
     {originUrl && <a className="zz-inline-link" href={originUrl} target="_blank" rel="noreferrer">查看原始来源 ↗</a>}
   </div>
   const repeatedHeading = `# ${source.title}\n`
   const original = markdown.startsWith(repeatedHeading) ? markdown.slice(repeatedHeading.length) : markdown
-  const chooseDrafts = firstDraft && <button type="button" className="btn green compact"
-    onClick={() => setSelected(firstDraft.key)}>查看 {pending.length} 张候选卡</button>
   const pages: [StackPage, ...StackPage[]] = [{
     id: 'original', label: `原文：${source.title}`, title: source.title, eyebrow: 'SOURCE / 原文', faceClass: 'source-paper',
     content: <div className="stack">
@@ -205,7 +241,6 @@ export function SourceWorkbench({ source, api, token, onUpdated, onSaved, savedC
         暂无 AI 导读，以下为原文。<Link className="zz-inline-link" to="/settings">检查模型设置</Link>
       </p>}
       <MarkdownPreview markdown={original} token={token} api={api} />
-      {chooseDrafts && <div>{chooseDrafts}</div>}
       <hr />
       <details className="source-options">
         <summary>{changed ? '编辑来源 · 有未保存的修改' : '编辑来源与配图'}</summary>
@@ -259,14 +294,13 @@ export function SourceWorkbench({ source, api, token, onUpdated, onSaved, savedC
       </details>
     </div>,
   }]
+  const heading = guide?.match(/^# ([^\n]+)\n+/)
   if (guide) pages.push({
-    id: 'guide', label: `导读：${source.title}`, title: source.title, eyebrow: 'GUIDE / 整篇导读', faceClass: 'source-paper',
+    id: 'guide', label: `导读：${source.title}`, title: heading?.[1] ?? source.title, eyebrow: 'GUIDE / 整篇导读', faceClass: 'source-paper',
     content: <div className="stack">
       {sourceInfo}
-      <MarkdownPreview markdown={guide} token={token} api={api} />
-      <hr />
-      <p className="small muted">导读和原文已保留在知识来源，只有确认保存的卡片才会进入知识库。</p>
-      {chooseDrafts && <div>{chooseDrafts}</div>}
+      <ReadingGuide markdown={heading ? guide.slice(heading[0].length) : guide} token={token} api={api} />
+      <p className="small muted source-postscript">导读由 AI 根据原文生成，重要术语和数字请核对原文。{firstDraft && '只保存你想留下的知识卡，导读可随时回看。'}</p>
     </div>,
   })
 
@@ -275,7 +309,8 @@ export function SourceWorkbench({ source, api, token, onUpdated, onSaved, savedC
       id: draft.key, label: `候选卡：${draft.title}`, title: draft.title || '未命名知识卡',
       eyebrow: `DRAFT / 候选卡 ${index + 1} · 共 ${pending.length} 张`,
       content: selected === draft.key && <div className="stack">
-        {pending.length > 1 && <div className="stack source-selection">
+        {pending.length > 1 && <details className="source-options source-selection">
+          <summary>批量选卡 · 已选 {selectedDrafts.length} / {pending.length} 张</summary>
           {pending.map(item => <div className="wrap" key={item.key}>
             <label className="zz-check small">
               <input type="checkbox" checked={item.selected} disabled={busy !== null}
@@ -295,24 +330,20 @@ export function SourceWorkbench({ source, api, token, onUpdated, onSaved, savedC
             <button type="button" className="btn compact dark" disabled={busy !== null || !selectedDrafts.length}
               onClick={() => void saveDrafts(selectedDrafts)}>保存已选（{selectedDrafts.length} 张）</button>
           </div>
-        </div>}
-        {draft.excerpt && <blockquote className="source-quote small">{draft.excerpt}</blockquote>}
-        <MarkdownPreview markdown={draft.bodyMarkdown} token={token} api={api} />
-        {draft.appendTarget && <Link className="zz-inline-link small" to={`/wiki/cards/${draft.appendTarget}`}>查看建议补入的旧卡（保存将新建）</Link>}
-        <details className="source-options">
-          <summary>编辑这张卡</summary>
-          <div className="stack">
-            <TextField label="知识卡标题" value={draft.title} disabled={busy !== null}
-              onChange={event => editDraft(draft.key, { title: event.target.value })} />
-            <label className="zz-field">知识卡正文
-              <textarea className="zz-field-control zz-editor" value={draft.bodyMarkdown} disabled={busy !== null}
-                onChange={event => editDraft(draft.key, { bodyMarkdown: event.target.value })} />
-              <span className="caption muted">{draft.bodyMarkdown.length} / {WIKI_CARD_HARD_MAX_CHARS} 字</span>
-            </label>
-          </div>
-        </details>
-        <div><button type="button" className="btn green" disabled={busy !== null}
-          onClick={() => void saveDrafts([draft])}>{busy === 'drafts' ? '正在保存…' : '保存此卡'}</button></div>
+        </details>}
+        {editingDraft === draft.key ? <div className="stack">
+          <TextField label="知识卡标题" value={draft.title} disabled={busy !== null}
+            onChange={event => editDraft(draft.key, { title: event.target.value })} />
+          <label className="zz-field">知识卡正文
+            <textarea className="zz-field-control zz-editor" value={draft.bodyMarkdown} disabled={busy !== null}
+              onChange={event => editDraft(draft.key, { bodyMarkdown: event.target.value })} />
+            <span className="caption muted">{draft.bodyMarkdown.length} / {WIKI_CARD_HARD_MAX_CHARS} 字</span>
+          </label>
+        </div> : <>
+          {draft.excerpt && <blockquote className="source-quote small">{draft.excerpt}</blockquote>}
+          <MarkdownPreview markdown={draft.bodyMarkdown} token={token} api={api} />
+          {draft.appendTarget && <Link className="zz-inline-link small" to={`/wiki/cards/${draft.appendTarget}`}>查看建议补入的旧卡（保存将新建）</Link>}
+        </>}
       </div>,
     })
   }
@@ -323,22 +354,60 @@ export function SourceWorkbench({ source, api, token, onUpdated, onSaved, savedC
   })
 
   const active = pages.find(page => page.id === selected) ?? pages[0]
+  const activeDraft = pending.find(item => item.key === active.id)
+  const activeCard = related.find(card => `card-${card.id}` === active.id)
+  const editing = activeDraft && editingDraft === activeDraft.key
+  const draftIndex = pending.findIndex(item => item.key === active.id)
+  const nextDraft = pending[draftIndex + 1] ?? firstDraft
+
+  const readingKey = editing ? `edit-${active.id}` : active.id
+  useLayoutEffect(() => {
+    if (body.current) body.current.scrollTop = readingPositions.current.get(readingKey) ?? 0
+  }, [readingKey])
+
   active.content = <>
     <div className="wrap source-face-links" role="group" aria-label="来源内容视图">
       {guide && <button type="button" className="filter" aria-pressed={active.id === 'guide'} onClick={() => setSelected('guide')}>导读</button>}
       <button type="button" className="filter" aria-pressed={active.id === 'original'} onClick={() => setSelected('original')}>原文</button>
-      {firstDraft && <button type="button" className="filter" aria-pressed={pending.some(item => item.key === active.id)}
+      {firstDraft && <button type="button" className="filter" aria-pressed={Boolean(activeDraft)}
         onClick={() => setSelected(firstDraft.key)}>候选卡 · {pending.length}</button>}
-      {firstCard && <button type="button" className="filter" aria-pressed={active.id.startsWith('card-')}
+      {firstCard && <button type="button" className="filter" aria-pressed={Boolean(activeCard)}
         onClick={() => setSelected(`card-${firstCard.id}`)}>已保存 · {related.length}</button>}
     </div>
     {error && <Feedback tone="error">{error}</Feedback>}
-    <div className="source-stack-body grow">
+    <div className="source-stack-body grow" ref={body} key={readingKey}
+      onScroll={event => readingPositions.current.set(readingKey, event.currentTarget.scrollTop)}>
       {relatedError && <Feedback tone="error" title="关联知识卡读取失败">{relatedError}</Feedback>}
       {active.content}
       {source.disposition === 'wiki_card' && !drafts.length && !firstCard &&
         <p className="small muted">本次没有生成候选卡，已保留原始资料。可到后台任务查看详情。</p>}
     </div>
+    <footer className="source-next">
+      {activeDraft ? <>
+        <button type="button" className="source-minor" disabled={busy !== null}
+          onClick={() => setEditingDraft(editing ? null : activeDraft.key)}>
+          {editing ? '预览修改' : '编辑这张卡'}
+        </button>
+        {nextDraft && nextDraft !== activeDraft && <button type="button" className="source-minor" disabled={busy !== null}
+          onClick={() => setSelected(nextDraft.key)}>下一张</button>}
+        <button type="button" className="btn green" disabled={busy !== null}
+          onClick={() => void saveDrafts([activeDraft])}>
+          <Icon name="plus" />{busy === 'drafts' ? '正在保存…' : '保存此卡'}
+        </button>
+      </> : activeCard ? <>
+        {firstDraft && <button type="button" className="source-minor" onClick={() => setSelected(firstDraft.key)}>继续选卡</button>}
+        <Link className="btn green" to={`/wiki/cards/${activeCard.id}`}>查看已保存知识卡<Icon name="arrow" /></Link>
+      </> : <>
+        {guide && <button type="button" className="source-minor" onClick={() => setSelected(active.id === 'guide' ? 'original' : 'guide')}>
+          <Icon name="wiki" />{active.id === 'guide' ? '核对原文' : '返回导读'}
+        </button>}
+        {firstDraft ? <button type="button" className="btn green" onClick={() => setSelected(firstDraft.key)}>
+          查看 {pending.length} 张候选卡<Icon name="arrow" />
+        </button> : firstCard && <button type="button" className="btn green" onClick={() => setSelected(`card-${firstCard.id}`)}>
+          查看已保存知识卡<Icon name="arrow" />
+        </button>}
+      </>}
+    </footer>
   </>
   return <CardStack pages={pages} selected={active.id} onSelect={setSelected} paginator />
 }

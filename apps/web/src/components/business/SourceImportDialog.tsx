@@ -1,7 +1,7 @@
 import { useState, type ReactElement } from 'react'
 import { classifySource, type IngestSourceResponse, type ZhizhiApiClient } from '@zhizhi/client-core'
 import { MaxSourceUploadBytes, SourceDispositionSchema, type SourceDisposition } from '@zhizhi/contracts'
-import { Dialog, Feedback, PillButton, SegmentTab, TextField } from '../ui/index.tsx'
+import { Dialog, Feedback, Icon, PillButton, SegmentTab, TextField } from '../ui/index.tsx'
 import { errorMessage } from '../../format.ts'
 
 export function DispositionField({ value, onChange, disabled = false, editing = false }: {
@@ -95,7 +95,7 @@ export function SourceImportDialog({ api, token, onClose, onImported, initialTex
       setMode(next)
     }}
     items={[{ id: 'link', label: '链接或口令' }, { id: 'text', label: '粘贴正文' }, { id: 'file', label: '上传文档' }]}>
-      <form className="zz-stack" onSubmit={(event) => {
+      <form className="zz-stack source-import-form" onSubmit={(event) => {
         event.preventDefault()
         void submit()
       }}>
@@ -114,7 +114,9 @@ export function SourceImportDialog({ api, token, onClose, onImported, initialTex
           event.preventDefault()
           if (!busy) chooseFile(event.dataTransfer.files[0])
         }}>
-          <label className="zz-field">拖拽文档到此处，或选择文件
+          <label className="zz-field">
+            <Icon name="file" />
+            {file ? '重新选择文档' : '点选或拖入文档'}
             <input type="file" accept=".md,.txt,.pdf,.docx" disabled={busy}
               onChange={event => chooseFile(event.target.files?.[0])} />
           </label>
@@ -127,7 +129,7 @@ export function SourceImportDialog({ api, token, onClose, onImported, initialTex
           <input type="checkbox" checked={splitCards} disabled={busy} onChange={event => setSplitCards(event.target.checked)} />
           按知识点拆分多张候选卡
         </label>}
-        <PillButton type="submit" loadingLabel={busy ? '提交中…' : undefined}>开始整理</PillButton>
+        <PillButton type="submit" variant="accent" loadingLabel={busy ? '提交中…' : undefined}>开始整理</PillButton>
       </form>
     </SegmentTab>
   </Dialog>

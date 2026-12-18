@@ -4,6 +4,7 @@ import type { WikiCardSummary, WikiTopic } from '@zhizhi/contracts'
 import { KnowledgeCard } from './WikiCardPage.tsx'
 import { PracticeHistory } from './WikiPractice.tsx'
 import { cardUrl, LibraryTabs, LoginPrompt, ReadingStatus, useAction, useReading, type LibraryAccess, type WikiProps } from './WikiShared.tsx'
+import { Icon } from '../components/ui/index.tsx'
 import { MarkdownPreview } from '../components/business/MarkdownPreview.tsx'
 
 function TopicEditor({ api, token, topics, topic, done }: LibraryAccess & {
@@ -46,7 +47,7 @@ function Organize({ api, token }: LibraryAccess) {
   const check = useReading('lint', () => api.lintWiki(token))
   if (!check.data) return <ReadingStatus state={check}/>
   const report = check.data
-  return <section className="glass stack search-panel">
+  return <section className="glass stack search-panel wiki-report">
     <div className="row-between"><h2>知识库体检</h2><button className="btn compact" onClick={check.refresh}>重新检查</button></div>
     <p className="small muted">已检查 {report.scannedCardCount} 张知识卡</p>
     <h3>内容相似 · {report.duplicatePairs.length}</h3>
@@ -101,27 +102,37 @@ function Directory({ api, token, topics, refreshTopics, todos }: LibraryAccess &
     cards.refresh()
     stats.refresh()
   }
-  const [expanded, setExpanded] = useState(!selectedId)
+  const [expanded, setExpanded] = useState(false)
+  const showList = expanded || (!selected && !selectedId)
+  const heading = todos ? '待学清单' : '知识目录'
   return <div className="workspace-grid wiki-workspace">
-    <aside className={`glass stack wiki-sidebar ${expanded ? 'expanded' : ''}`}>
-      <div className="row-between">
-        <h2>{todos ? '待学清单' : '知识目录'}</h2>
-        <span className="caption muted">{list.length} 张</span>
-        <button className="btn compact wiki-mobile" onClick={() => setExpanded(!expanded)}>
-          {expanded ? '收起' : '展开目录'}
+    <aside className={`glass stack wiki-sidebar ${showList ? 'expanded' : ''}`}>
+      <div className="row-between wiki-directory-title">
+        <h2><Icon name="wiki"/>{heading} <span>{list.length}</span></h2>
+        {selected && <button className="btn compact wiki-mobile" aria-expanded={showList} onClick={() => setExpanded(!expanded)}>
+          {showList ? '收起' : '展开目录'}
+        </button>}
+        <button className="wiki-refresh" aria-label="刷新" title="刷新" onClick={refresh}>
+          <svg aria-hidden="true" viewBox="0 0 24 24" width="18" fill="none" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round">
+            <path d="M20 10A8.2 8.2 0 1 0 19 16M20 4v6h-6"/>
+          </svg>
         </button>
       </div>
       <div className="stack wiki-directory">
-        <input type="search" className="input" aria-label="在知识库中查找" placeholder="搜索标题或正文…" value={query}
-          onChange={event => setQuery(event.target.value)}/>
+        <div className="wiki-query">
+          <Icon name="search"/>
+          <input type="search" aria-label="在知识库中查找" placeholder="搜索标题或正文…" value={query}
+            onChange={(event) => {
+              setQuery(event.target.value)
+              setExpanded(true)
+            }}/>
+        </div>
         <div className="wrap wiki-topic-list">
           <button className="filter" aria-pressed={!topic && !uncategorized} onClick={() => filterBy()}>全部</button>
           {topics.map(t => <button className="filter" key={t.id} aria-pressed={t === topic}
             onClick={() => filterBy(t.id)}>{t.title}</button>)}
           <button className="filter" aria-pressed={uncategorized} onClick={() => filterBy('none')}>未分类</button>
-        </div>
-        <div className="wrap">
-          <button className="text-btn" onClick={() => setEditor(editor === 'create' ? undefined : 'create')}>
+          <button className="text-btn wiki-add-topic" onClick={() => setEditor(editor === 'create' ? undefined : 'create')}>
             {editor === 'create' ? '取消' : '＋ 新建主题'}</button>
           {topic && <button className="text-btn" onClick={() => setEditor(editor === 'edit' ? undefined : 'edit')}>
             {editor === 'edit' ? '取消编辑' : '编辑主题'}</button>}
@@ -135,23 +146,29 @@ function Directory({ api, token, topics, refreshTopics, todos }: LibraryAccess &
         {topic?.guideMarkdown && <details><summary className="text-btn">查看主题导读</summary>
           <MarkdownPreview api={api} token={token} markdown={topic.guideMarkdown}/></details>}
         {(!cards.data || !stats.data) && <ReadingStatus state={!cards.data ? cards : stats}/>}
-        <div className="stack directory">{list.map(card =>
+        <div className="stack directory">{list.map((card, index) =>
           <button key={card.id} className={`list-button ${selected?.id === card.id ? 'selected' : ''}`}
             aria-pressed={selected?.id === card.id} onClick={() => {
               const next = new URLSearchParams(params)
               next.set('card', card.id)
+              next.delete('question')
               if (todos) next.set('face', 'practice')
               else next.delete('face')
               void setParams(next)
               setExpanded(false)
             }}>
-            {card.title}
-            <span className="caption muted">v{card.currentVersionNo} · {card.questionCount} 道练习{stats.data && ' · ' + status(card)}</span>
+            <span className="wiki-index" aria-hidden="true">{String(index + 1).padStart(2, '0')}</span>
+            <span className="wiki-entry">
+              <strong>{card.title}</strong>
+              <span className="caption muted">
+                {card.questionCount ? `${card.questionCount} 道练习` : `第 ${card.currentVersionNo} 版`}
+                {stats.data && ' · ' + status(card)}
+              </span>
+            </span>
           </button>)}</div>
-        <div className="wrap">
-          <Link className="btn compact" to="/map">知识地图 ↗</Link>
-          <Link className="btn compact" to="/sources">收集来源 ↗</Link>
-          <button className="text-btn" onClick={refresh}>刷新</button>
+        <div className="wrap wiki-rail-links">
+          <Link to="/sources"><Icon name="plus"/>收集来源</Link>
+          <Link to="/map"><Icon name="map"/>知识地图</Link>
         </div>
       </div>
     </aside>
@@ -162,10 +179,13 @@ function Directory({ api, token, topics, refreshTopics, todos }: LibraryAccess &
     deleted={() => {
       refresh()
       filterBy(topic?.id)
-    }}/> : cards.data && stats.data && <section className="glass empty">
+    }}/> : cards.data && stats.data && <section className="glass wiki-welcome">
+      <img src="/brand/avatar.svg" width="68" height="68" alt="知枝"/>
       <h2>{todos ? '暂无待学的知识卡' : query || topic || uncategorized ? '没有匹配的知识卡' : '还没有知识卡'}</h2>
-      <p>{todos ? '有未练习的知识卡或未归档的错题时，会在这里显示。' : '在对话中分享一段材料，或从来源导读中挑选知识卡。'}</p>
-      <Link className="btn dark" to="/chat">去对话 →</Link>
+      <p>{todos ? '有未练习的知识卡或未归档的错题时，会在这里显示。'
+        : query ? '试试全局搜索，也能查到导读和原文。' : '在对话中分享一段材料，或从来源导读中挑选知识卡。'}</p>
+      {query ? <Link className="btn dark" to={'/search?q=' + encodeURIComponent(query)}>全局搜索 →</Link>
+        : <Link className="btn dark" to={todos ? '/wiki' : '/chat'}>{todos ? '返回知识卡' : '去对话'} →</Link>}
     </section>}
   </div>
 }
@@ -177,7 +197,7 @@ function Library({ api, token }: LibraryAccess) {
   const history = useReading(tab === 'history' ? 'history' : '', async () => tab === 'history' ? api.listWikiCards(token) : [])
   return <>
     <LibraryTabs active={tab === 'todos' ? '待学' : tab === 'history' ? '练习记录' : tab === 'organize' ? '整理' : '全部知识卡'}/>
-    {tab === 'history' ? <section className="glass stack search-panel">
+    {tab === 'history' ? <section className="glass stack search-panel wiki-report">
       {history.data ? <PracticeHistory api={api} token={token} cards={history.data}/> : <ReadingStatus state={history}/>}
     </section> : tab === 'organize' ? <Organize api={api} token={token}/>
       : topics.data ? <Directory api={api} token={token} key={tab} topics={topics.data} refreshTopics={topics.refresh} todos={tab === 'todos'}/>

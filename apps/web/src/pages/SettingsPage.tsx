@@ -2,8 +2,10 @@ import { useEffect, useState, type ReactElement } from 'react'
 import QRCode from 'qrcode'
 import type { AuthSession, ZhizhiApiClient } from '@zhizhi/client-core'
 import type { ApiKeySummary, BilibiliPoll, BilibiliStatus, ModelKeyInput, ModelKeyScene } from '@zhizhi/contracts'
-import { Feedback, GlassPanel, PillButton, SegmentTab, StatusTag, TextButton, TextField } from '../components/ui/index.tsx'
+import { Feedback, GlassPanel, Icon, PillButton, SegmentTab, StatusTag, TextButton, TextField } from '../components/ui/index.tsx'
 import { errorMessage } from '../format.ts'
+import { Mascot } from '../Mascot.tsx'
+import './settings.css'
 
 interface SettingsProps {
   readonly api: ZhizhiApiClient
@@ -11,15 +13,38 @@ interface SettingsProps {
   readonly onSessionChange: (session: AuthSession | null) => void
 }
 
-function AccountPanel({ api, session, onSessionChange }: SettingsProps): ReactElement {
+const lineIcons = {
+  model: 'M7.5 5.5h9a2 2 0 0 1 2 2v9a2 2 0 0 1-2 2h-9a2 2 0 0 1-2-2v-9a2 2 0 0 1 2-2ZM9 2v3.5M15 2v3.5M9 18.5V22m6-3.5V22M2 9h3.5M2 15h3.5M18.5 9H22m-3.5 6H22M9.5 9.5h5v5h-5z',
+  quiz: 'M8 4H6a2 2 0 0 0-2 2v13a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V6a2 2 0 0 0-2-2h-2M8 3h8v4H8zM8.5 14l2.5 2.5 5-6',
+  bili: 'M4.5 7h15A2.5 2.5 0 0 1 22 9.5v8a2.5 2.5 0 0 1-2.5 2.5h-15A2.5 2.5 0 0 1 2 17.5v-8A2.5 2.5 0 0 1 4.5 7ZM7 3l3.5 4M17 3l-3.5 4M8 12v3m8-3v3',
+  exit: 'M10 4H5a2 2 0 0 0-2 2v12a2 2 0 0 0 2 2h5M9 12h12m-5-5 5 5-5 5',
+  refresh: 'M20 9a8.2 8.2 0 1 0-.8 8M20 4v5h-5',
+  show: 'M2 12S6 5 12 5s10 7 10 7-4 7-10 7S2 12 2 12ZM15 12a3 3 0 1 1-6 0 3 3 0 1 1 6 0Z',
+  hide: 'M3 3l18 18M9 5.5A10 10 0 0 1 12 5c6 0 10 7 10 7a20 20 0 0 1-3 4M6 7.2A22 22 0 0 0 2 12s4 7 10 7a10 10 0 0 0 5-1.4M10 10a3 3 0 0 0 4 4',
+}
+
+function SettingsIcon({ name }: { readonly name: keyof typeof lineIcons }) {
+  return <svg width="20" height="20" viewBox="0 0 24 24" fill="none" aria-hidden="true"
+    stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round">
+    <path d={lineIcons[name]} />
+  </svg>
+}
+
+function AccountPanel({ api, onSessionChange }: SettingsProps): ReactElement {
   const [mode, setMode] = useState<'login' | 'register'>('login')
   const [email, setEmail] = useState('')
   const [password, setPassword] = useState('')
+  const [showPassword, setShowPassword] = useState(false)
   const [displayName, setDisplayName] = useState('')
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState<string | null>(null)
 
   async function submit(): Promise<void> {
+    if (busy) return
+    if (mode === 'register' && !displayName.trim()) {
+      setError('请输入显示名称。')
+      return
+    }
     setBusy(true)
     setError(null)
     try {
@@ -35,31 +60,62 @@ function AccountPanel({ api, session, onSessionChange }: SettingsProps): ReactEl
     }
   }
 
-  return <GlassPanel className="zz-stack">
-    <h2>账号与会话</h2>
-    {session ? <>
-      <div className="zz-unit zz-stack"><h3>{session.user.displayName}</h3><StatusTag status="review">已登录</StatusTag></div>
-      <p className="zz-muted zz-small">你的知识卡、资料和任务按账号保存。</p>
-      <div><PillButton variant="ghost" onClick={() => onSessionChange(null)}>退出登录</PillButton></div>
-    </> : <SegmentTab label="账号操作" active={mode} onChange={setMode}
-      items={[{ id: 'login', label: '登录' }, { id: 'register', label: '注册账号' }]}>
-      <form className="zz-stack" onSubmit={(event) => { event.preventDefault(); void submit() }}>
-        {error && <Feedback tone="error">{error}</Feedback>}
-        <TextField label="邮箱" type="email" autoComplete="username" value={email}
-          onChange={event => setEmail(event.target.value)} required disabled={busy} />
-        {mode === 'register' && <TextField label="显示名称" autoComplete="nickname" value={displayName}
-          onChange={event => setDisplayName(event.target.value)} required maxLength={60} disabled={busy} />}
-        <TextField label="密码" type="password" autoComplete={mode === 'register' ? 'new-password' : 'current-password'}
-          value={password} onChange={event => setPassword(event.target.value)} required minLength={mode === 'register' ? 8 : 1}
-          maxLength={mode === 'register' ? 128 : undefined} disabled={busy} />
-        <PillButton type="submit" loadingLabel={busy ? '正在提交…' : undefined}>{mode === 'login' ? '登录' : '创建账号'}</PillButton>
-      </form>
-    </SegmentTab>}
-  </GlassPanel>
+  const registering = mode === 'register'
+  return <section className="settings-page settings-auth" aria-labelledby="account-heading">
+    <div className="auth-sheet">
+      <div className="auth-picture" aria-hidden="true">
+        <div className="auth-figure"><Mascot /></div>
+      </div>
+      <div className="auth-form">
+        <div className="eyebrow">ZHIZHI / 知枝</div>
+        <h1 id="account-heading">{registering ? '创建知枝账号' : '欢迎回来'}</h1>
+        <p className="muted">{registering ? '把读到的内容整理成知识卡。' : '登录后查看你的资料和知识卡。'}</p>
+        <SegmentTab label="账号操作" active={mode} onChange={(next) => {
+          if (busy || next === mode) return
+          setError(null)
+          setShowPassword(false)
+          setPassword('')
+          setMode(next)
+        }}
+        items={[{ id: 'login', label: '登录' }, { id: 'register', label: '注册账号' }]}>
+          <form className="zz-stack" onSubmit={(event) => {
+            event.preventDefault()
+            void submit()
+          }}>
+            <TextField label="邮箱" type="email" autoComplete="username" value={email} placeholder="请输入邮箱地址"
+              onChange={event => setEmail(event.target.value)} required disabled={busy} />
+            {registering && <TextField label="显示名称" autoComplete="nickname" value={displayName} placeholder="希望知枝怎么称呼你？"
+              onChange={event => setDisplayName(event.target.value)} required maxLength={60} disabled={busy} />}
+            <div className="auth-password">
+              <TextField label="密码" type={showPassword ? 'text' : 'password'} autoComplete={registering ? 'new-password' : 'current-password'}
+                value={password} onChange={event => setPassword(event.target.value)} required minLength={registering ? 8 : 1}
+                placeholder={registering ? '8 到 128 个字符' : '请输入密码'} maxLength={registering ? 128 : undefined} disabled={busy} />
+              <button type="button" className="settings-icon-action" aria-label={showPassword ? '隐藏密码' : '显示密码'}
+                onClick={() => setShowPassword(value => !value)}>
+                <SettingsIcon name={showPassword ? 'hide' : 'show'} />
+              </button>
+            </div>
+            {error && <Feedback tone="error">{error}</Feedback>}
+            <PillButton type="submit" loadingLabel={busy ? '正在提交…' : undefined}>
+              {registering ? '创建账号' : '登录'}<Icon name="arrow" />
+            </PillButton>
+          </form>
+        </SegmentTab>
+      </div>
+    </div>
+  </section>
 }
 
-const sceneLabels: Record<ModelKeyScene, string> = { main_loop: '主对话模型', sub_loop: '资料整理模型', quiz_gen: '练习生成模型' }
-const modelScenes = ['main_loop', 'sub_loop', 'quiz_gen'] as const
+const modelScenes = [
+  { id: 'main_loop', label: '主对话' },
+  { id: 'sub_loop', label: '资料整理' },
+  { id: 'quiz_gen', label: '练习生成' },
+] as const
+const sceneDescriptions: Record<ModelKeyScene, string> = {
+  main_loop: '在对话里回答问题，查找和引用你的知识卡。',
+  sub_loop: '整理原文，生成完整导读和候选知识卡。',
+  quiz_gen: '根据知识卡生成练习题，帮助你巩固理解。',
+}
 
 function ModelPanel({ api, token }: { readonly api: ZhizhiApiClient; readonly token: string }): ReactElement {
   const [entries, setEntries] = useState<ApiKeySummary[]>([])
@@ -73,6 +129,8 @@ function ModelPanel({ api, token }: { readonly api: ZhizhiApiClient; readonly to
   const [error, setError] = useState<string | null>(null)
   const [notice, setNotice] = useState<string | null>(null)
   const [refreshVersion, setRefreshVersion] = useState(0)
+  const [confirmDelete, setConfirmDelete] = useState(false)
+  const [loadFailure, setLoadFailure] = useState<string | null>(null)
   const current = entries.find(entry => entry.scene === scene)
 
   useEffect(() => {
@@ -80,24 +138,20 @@ function ModelPanel({ api, token }: { readonly api: ZhizhiApiClient; readonly to
     void api.listApiKeys(token).then((result) => {
       if (active) {
         setEntries(result)
-        const initial = result.find(entry => entry.scene === 'main_loop')
-        if (initial) {
-          setProvider(initial.provider)
-          setModelId(initial.modelId)
-          setBaseUrl(initial.baseUrl ?? '')
-        }
-        setError(null)
+        selectScene('main_loop', result)
+        setLoadFailure(null)
       }
     }).catch((reason: unknown) => {
-      if (active) setError(errorMessage(reason))
+      if (active) setLoadFailure(errorMessage(reason))
     }).finally(() => {
       if (active) setLoading(false)
     })
     return () => { active = false }
   }, [api, token, refreshVersion])
 
-  function selectScene(next: ModelKeyScene): void {
-    const entry = entries.find(item => item.scene === next)
+  function selectScene(next: ModelKeyScene, options: readonly ApiKeySummary[] = entries): void {
+    const entry = options.find(item => item.scene === next)
+    setConfirmDelete(false)
     setScene(next)
     setProvider(entry?.provider ?? 'deepseek')
     setModelId(entry?.modelId ?? 'deepseek-chat')
@@ -108,14 +162,16 @@ function ModelPanel({ api, token }: { readonly api: ZhizhiApiClient; readonly to
   }
 
   async function perform(operation: 'save' | 'test' | 'delete'): Promise<void> {
+    if (busy || loading || loadFailure) return
     setBusy(operation)
+    setConfirmDelete(false)
     setError(null)
     setNotice(null)
     try {
       if (operation === 'delete') {
         await api.deleteApiKey(token, scene)
         setEntries(items => items.filter(item => item.scene !== scene))
-        setApiKey('')
+        selectScene(scene, [])
         setNotice('已清除这个场景的模型配置。')
       } else {
         const input: ModelKeyInput = {
@@ -139,42 +195,69 @@ function ModelPanel({ api, token }: { readonly api: ZhizhiApiClient; readonly to
     }
   }
 
-  return <GlassPanel className="zz-stack"><h2>服务与模型连接</h2>
-    {error && <Feedback tone="error">{error}</Feedback>}
-    {notice && <Feedback tone="success">{notice}</Feedback>}
-    {loading && <p className="zz-muted zz-small">正在读取模型配置…</p>}
-    <form className="zz-stack" onSubmit={(event) => { event.preventDefault(); void perform('save') }}>
-      <label className="zz-field">模型场景
-        <select className="zz-field-control" value={scene} disabled={loading || busy !== null}
-          onChange={event => selectScene(modelScenes.find(item => item === event.target.value) ?? 'main_loop')}>
-          {modelScenes.map(item => <option key={item} value={item}>{sceneLabels[item]}</option>)}
-        </select>
-      </label>
-      <div><StatusTag status={current ? 'review' : 'neutral'}>{current ? '已配置' : '使用服务默认配置'}</StatusTag></div>
-      <TextField label="模型提供商" value={provider} onChange={event => setProvider(event.target.value)}
-        placeholder="deepseek / openai" required pattern="[a-zA-Z0-9_-]{1,50}" disabled={loading || busy !== null} />
-      <TextField label="模型 ID" value={modelId} onChange={event => setModelId(event.target.value)} required
-        disabled={loading || busy !== null} />
-      <TextField label="自定义服务地址（可选）" type="url" value={baseUrl} onChange={event => setBaseUrl(event.target.value)}
-        description="自定义地址需由管理员在 ZHIZHI_MODEL_BASE_URLS 中登记域名。"
-        disabled={loading || busy !== null} />
-      <TextField label="API Key" type="password" autoComplete="off" value={apiKey} onChange={event => setApiKey(event.target.value)}
-        description={current ? '更新配置或测试连接时，请重新输入密钥。' : '密钥由服务端加密保存。'}
-        required disabled={loading || busy !== null} />
-      <div className="zz-row">
-        <PillButton type="submit" disabled={loading || busy !== null} loadingLabel={busy === 'save' ? '保存中…' : undefined}>保存配置</PillButton>
-        <PillButton variant="ghost" disabled={loading || busy !== null || !apiKey.trim() || !provider.trim() || !modelId.trim()}
-          onClick={() => void perform('test')}>{busy === 'test' ? '测试中…' : '测试连接'}</PillButton>
-      </div>
-      {current && <TextButton disabled={loading || busy !== null} onClick={() => void perform('delete')}>
-        {busy === 'delete' ? '清除中…' : '清除当前配置'}
-      </TextButton>}
-    </form>
-    <TextButton disabled={loading || busy !== null} onClick={() => {
-      setLoading(true)
-      selectScene('main_loop')
-      setRefreshVersion(value => value + 1)
-    }}>重新读取配置</TextButton>
+  const locked = busy !== null || loading
+  function reload(): void {
+    setLoading(true)
+    setLoadFailure(null)
+    selectScene('main_loop')
+    setRefreshVersion(value => value + 1)
+  }
+
+  return <GlassPanel className="settings-panel settings-model">
+    <div className="settings-section-head">
+      <h2><SettingsIcon name="model" />服务与模型连接</h2>
+      <button type="button" className="settings-icon-action" disabled={locked} aria-label="重新读取配置" title="重新读取配置" onClick={reload}>
+        <SettingsIcon name="refresh" />
+      </button>
+    </div>
+    {loading ? <p className="muted small" role="status">正在读取模型配置…</p>
+      : loadFailure ? <Feedback tone="error">{loadFailure}<TextButton onClick={reload}>重试</TextButton></Feedback>
+        : <SegmentTab label="模型场景" items={modelScenes} active={scene} onChange={(next) => {
+          if (!locked && next !== scene) selectScene(next)
+        }}>
+          <form className="settings-model-form" onChange={() => {
+            setNotice(null)
+            setError(null)
+            setConfirmDelete(false)
+          }} onSubmit={(event) => {
+            event.preventDefault()
+            if (!confirmDelete) void perform('save')
+          }}>
+            <div className="settings-scene-note">
+              <StatusTag status={current ? 'review' : 'neutral'}>{current ? '已配置' : '服务默认'}</StatusTag>
+              <p className="small muted">{sceneDescriptions[scene]}</p>
+            </div>
+            <div className="settings-model-pair">
+              <TextField label="模型提供商" value={provider} onChange={event => setProvider(event.target.value)}
+                placeholder="deepseek / openai" required pattern="[a-zA-Z0-9_\-]{1,50}" disabled={locked} />
+              <TextField label="模型 ID" value={modelId} onChange={event => setModelId(event.target.value)}
+                required maxLength={150} disabled={locked} />
+            </div>
+            <TextField label="API Key" type="password" autoComplete="off" value={apiKey} onChange={event => setApiKey(event.target.value)}
+              placeholder={current ? '已保存，输入新密钥可更新' : '请输入模型服务的密钥'}
+              description={current ? '更新配置或测试连接时，请重新输入密钥。' : '密钥由服务端加密保存。'}
+              maxLength={4096} required disabled={locked} />
+            <details className="settings-endpoint" key={scene} open={Boolean(current?.baseUrl)}>
+              <summary>自定义服务地址{baseUrl.trim() ? '' : '（可选）'}</summary>
+              <TextField label="服务地址" type="url" value={baseUrl} onChange={event => setBaseUrl(event.target.value)}
+                placeholder="留空使用提供商地址" description="自定义地址的域名需由管理员预先登记。" maxLength={500} disabled={locked} />
+            </details>
+            {error && <Feedback tone="error">{error}</Feedback>}
+            {notice && <div role="status"><Feedback tone="success">{notice}</Feedback></div>}
+            {confirmDelete ? <div className="settings-inline-confirm">
+              <p className="small">清除后，这个场景将使用服务默认配置。</p>
+              <TextButton onClick={() => setConfirmDelete(false)}>取消</TextButton>
+              <TextButton className="settings-remove" onClick={() => void perform('delete')}>确认清除</TextButton>
+            </div> : <div className="settings-actions">
+              <PillButton type="submit" disabled={locked} loadingLabel={busy === 'save' ? '保存中…' : undefined}>保存配置</PillButton>
+              <PillButton variant="ghost" disabled={locked || !apiKey.trim() || !provider.trim() || !modelId.trim()}
+                onClick={() => void perform('test')}>{busy === 'test' ? '测试中…' : '测试连接'}</PillButton>
+              {current && <TextButton className="settings-remove" disabled={locked} onClick={() => setConfirmDelete(true)}>
+                {busy === 'delete' ? '清除中…' : '清除当前配置'}
+              </TextButton>}
+            </div>}
+          </form>
+        </SegmentTab>}
   </GlassPanel>
 }
 
@@ -187,6 +270,7 @@ const qrLabels: Record<BilibiliPoll['status'], string> = {
 
 function BilibiliPanel({ api, token }: { readonly api: ZhizhiApiClient; readonly token: string }): ReactElement {
   const [status, setStatus] = useState<BilibiliStatus | null>(null)
+  const [confirmDisconnect, setConfirmDisconnect] = useState(false)
   const [qr, setQr] = useState<{ readonly key: string; readonly image: string } | null>(null)
   const [pollStatus, setPollStatus] = useState<BilibiliPoll['status']>('waiting')
   const [error, setError] = useState<string | null>(null)
@@ -246,6 +330,7 @@ function BilibiliPanel({ api, token }: { readonly api: ZhizhiApiClient; readonly
   }
 
   async function disconnect(): Promise<void> {
+    setConfirmDisconnect(false)
     setBusy(true)
     setError(null)
     setQr(null)
@@ -259,22 +344,29 @@ function BilibiliPanel({ api, token }: { readonly api: ZhizhiApiClient; readonly
     }
   }
 
-  return <GlassPanel className="zz-stack"><h2>B 站账号绑定</h2>
-    <p className="zz-muted zz-small">扫码绑定后，可使用当前账号获取视频字幕。</p>
+  return <GlassPanel className="settings-panel settings-bili">
+    <div className="settings-section-head">
+      <h2><SettingsIcon name="bili" />B 站账号绑定</h2>
+      {status && <StatusTag status={status.connected ? 'review' : 'neutral'}>{status.connected ? '已绑定' : '未绑定'}</StatusTag>}
+    </div>
+    <p className="zz-muted zz-small">{status?.connected ? '导入视频时，知枝会使用已绑定的账号获取可用字幕。' : '用哔哩哔哩 App 扫码绑定，方便导入视频时获取字幕。'}</p>
+    {!status && !error && <p role="status" className="small muted">正在读取绑定状态…</p>}
     {error && <Feedback tone="error">{error}</Feedback>}
-    <div><StatusTag status={status?.connected ? 'review' : 'neutral'}>
-      {status ? status.connected ? '已绑定' : '未绑定' : '正在读取绑定状态…'}
-    </StatusTag></div>
     {status?.dedeUserId && <p className="zz-small zz-muted">账号 UID {status.dedeUserId}</p>}
     {qr && <>
       <img className="zz-qr" src={qr.image} alt="使用哔哩哔哩 App 扫描此二维码绑定账号" />
       <p className="zz-small" role="status">{qrLabels[pollStatus]}</p>
     </>}
     <div className="zz-row">
-      {status?.connected ? <PillButton variant="ghost" disabled={busy} onClick={() => void disconnect()}>解除绑定</PillButton>
-        : <PillButton disabled={busy} loadingLabel={busy ? '生成中…' : undefined} onClick={() => void generate()}>
-          {qr ? '重新生成二维码' : '扫码绑定'}
-        </PillButton>}
+      {status?.connected && (confirmDisconnect ? <>
+        <TextButton onClick={() => setConfirmDisconnect(false)}>取消</TextButton>
+        <TextButton className="settings-remove" onClick={() => void disconnect()}>确认解除绑定</TextButton>
+      </> : <PillButton variant="ghost" disabled={busy} onClick={() => setConfirmDisconnect(true)}>
+        {busy ? '解除中…' : '解除绑定'}
+      </PillButton>)}
+      {status && !status.connected && <PillButton variant="ghost" disabled={busy} loadingLabel={busy ? '生成中…' : undefined} onClick={() => void generate()}>
+        <Icon name="link" />{qr ? '重新生成二维码' : '扫码绑定'}
+      </PillButton>}
       {qr && <TextButton onClick={() => setQr(null)}>停止扫码</TextButton>}
       {!status && error && <TextButton onClick={() => {
         setError(null)
@@ -288,6 +380,7 @@ function QuizPreferences({ api, token }: { readonly api: ZhizhiApiClient; readon
   const [enabled, setEnabled] = useState<boolean>()
   const [busy, setBusy] = useState(false)
   const [failure, setFailure] = useState('')
+  const [refreshVersion, setRefreshVersion] = useState(0)
   useEffect(() => {
     let active = true
     void api.getQuizSettings(token).then((settings) => {
@@ -296,34 +389,56 @@ function QuizPreferences({ api, token }: { readonly api: ZhizhiApiClient; readon
       if (active) setFailure(errorMessage(reason))
     })
     return () => { active = false }
-  }, [api, token])
-  return <GlassPanel className="zz-stack">
-    <h2>练习偏好</h2>
-    <label className="zz-row">
-      <input type="checkbox" checked={enabled === true} disabled={busy || enabled === undefined} onChange={(event) => {
-        setBusy(true)
-        setFailure('')
-        void api.updateQuizSettings(token, event.target.checked).then(settings => setEnabled(settings.autoQuizOnSave))
-          .catch((reason: unknown) => setFailure(errorMessage(reason))).finally(() => setBusy(false))
-      }} />保存知识卡时自动出题
+  }, [api, token, refreshVersion])
+  return <GlassPanel className="settings-panel settings-practice">
+    <div className="settings-section-head">
+      <h2><SettingsIcon name="quiz" />练习偏好</h2>
+    </div>
+    <label className="settings-toggle">
+      <span>保存知识卡时自动出题</span>
+      <input type="checkbox" role="switch" checked={enabled === true} disabled={busy || enabled === undefined}
+        onChange={(event) => {
+          setBusy(true)
+          setFailure('')
+          void api.updateQuizSettings(token, event.target.checked).then(settings => setEnabled(settings.autoQuizOnSave))
+            .catch((reason: unknown) => setFailure(errorMessage(reason))).finally(() => setBusy(false))
+        }} />
     </label>
-    <p className="zz-small zz-muted">新卡默认生成两道选择题，分别练习理解和应用。也可以在卡片里手动出题。</p>
-    {failure && <Feedback tone="error">{failure}</Feedback>}
+    <p className="zz-small zz-muted">每张新卡生成两道选择题，分别练习理解和应用。关闭后仍可在卡片中手动出题。</p>
+    {failure && <Feedback tone="error">{failure}
+      {enabled === undefined && <TextButton onClick={() => {
+        setFailure('')
+        setRefreshVersion(value => value + 1)
+      }}>重试</TextButton>}
+    </Feedback>}
   </GlassPanel>
 }
 
 export function SettingsPage(props: SettingsProps): ReactElement {
-  return <div className="zz-page">
-    <header className="hero"><div><div className="eyebrow">SETTINGS / 知枝</div><h1>账号与设置</h1></div></header>
-    <div className="zz-settings">
-      <div className="zz-stack">
-        <AccountPanel {...props} />
-        {props.session && <QuizPreferences api={props.api} token={props.session.accessToken} />}
+  const { session, api, onSessionChange } = props
+  if (!session) return <AccountPanel {...props} />
+  return <div className="settings-page settings-dashboard">
+    <header className="settings-heading">
+      <div className="eyebrow">SETTINGS / 知枝</div>
+      <h1>账号与设置</h1>
+    </header>
+    <GlassPanel className="settings-profile">
+      <div className="settings-profile-figure"><Mascot /></div>
+      <div className="settings-identity">
+        <div className="zz-row">
+          <h2>{session.user.displayName}</h2>
+          <StatusTag status="review">已登录</StatusTag>
+        </div>
+        <p className="small muted">资料、知识卡和练习记录保存在当前账号下。</p>
       </div>
-      {props.session ? <>
-        <ModelPanel api={props.api} token={props.session.accessToken} />
-        <BilibiliPanel api={props.api} token={props.session.accessToken} />
-      </> : <GlassPanel className="zz-stack"><h2>模型与来源连接</h2><Feedback>登录后可配置模型并绑定 B 站账号。</Feedback></GlassPanel>}
+      <PillButton variant="ghost" onClick={() => onSessionChange(null)}><SettingsIcon name="exit" />退出登录</PillButton>
+    </GlassPanel>
+    <div className="settings-body">
+      <ModelPanel api={api} token={session.accessToken} />
+      <div className="settings-aside">
+        <QuizPreferences api={api} token={session.accessToken} />
+        <BilibiliPanel api={api} token={session.accessToken} />
+      </div>
     </div>
   </div>
 }

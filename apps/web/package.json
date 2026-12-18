@@ -5,6 +5,7 @@
   "type": "module",
   "scripts": {
     "dev": "vite",
+    "preview:live": "vite --mode live --port 15355 --strictPort",
     "preview:local": "vite --mode sandbox --port 15345 --strictPort",
     "build": "vite build",
     "preview": "vite preview"

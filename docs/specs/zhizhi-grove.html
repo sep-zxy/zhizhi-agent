@@ -1,0 +1,230 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>知枝 · 从一段视频到一次复习</title>
+<link rel="stylesheet" href="../../Design/zhizhi-tokens.css">
+<style>
+* { box-sizing: border-box }
+body { margin:0; background:#f3f5ef; font:15px/1.7 var(--zz-font-ui, sans-serif); color:#243e30; --pine:var(--zz-brand-color) }
+header,footer,.row,nav,.buttons,.steps,.options button { display:flex; align-items:center; gap:10px }
+header,footer,.row { justify-content:space-between }
+header { background:#fff; padding:18px 4vw; border-bottom:1px solid #dae5d9 }
+.brand { display:flex; align-items:center; gap:10px; font-size:21px; color:var(--pine) }
+.brand img { width:40px }
+small,.eyebrow { font-size:13px; line-height:1.6; color:#516957 }
+.eyebrow { letter-spacing:.08em; font-weight:600; color:var(--pine) }
+a,button { font:inherit; cursor:pointer; color:var(--pine); border:0; text-decoration:none; background:transparent; border-radius:24px; padding:9px 16px; font-size:14px; font-weight:550; transition:background .2s }
+button:hover,a:hover,.soft { background:#e3efdb }
+button[aria-pressed=true],button.primary { color:#fff; background:var(--pine) }
+button.primary:hover { background:#153e2b }
+.buttons { border-radius:26px; background:#eff3eb; padding:4px; gap:0 }
+.shell { max-width:1360px; margin:36px auto; padding:0 4vw; display:grid; grid-template-columns:210px 1fr; gap:4vw }
+h1,h2,h3,p { margin:0 }
+h1 { font-size:27px; letter-spacing:.015em; line-height:1.45; margin:12px 0 }
+h2 { line-height:1.38; font-size:26px; margin:12px 0 18px }
+h3 { margin:24px 0 8px; font-size:17px }
+nav { flex-direction:column; align-items:stretch; margin:32px 0; gap:6px }
+nav button { text-align:left; display:flex; gap:15px; align-items:center; padding:13px 17px }
+nav button span { font:13px monospace; opacity:.75 }
+main { min-width:0 }
+.stage { container-type:inline-size; margin:auto; background:linear-gradient(156deg,#f7fbf2,#eaf1e5); border:1px solid #fff; border-radius:36px; box-shadow:0 22px 70px #16372710; overflow:hidden }
+.stage.phone { max-width:390px; box-shadow:0 0 0 6px #203c2e,0 20px 65px #203c2e33 }
+.hero { position:relative; isolation:isolate; padding:42px 6% 99px; overflow:hidden; background:#e9f3dd }
+.art { width:825px; height:287px; position:absolute; right:-40px; bottom:0; z-index:-1; background:url('../../apps/web/public/brand/grove.svg') right bottom/100% auto no-repeat; mask-image:linear-gradient(90deg,transparent 5%,black 44%) }
+.friend { width:10.75%; aspect-ratio:541.935/880; position:absolute; left:61.5%; top:14% }
+.friend img { position:absolute }
+.hero h2 { color:#194c35; font-size:clamp(26px,4.6cqw,44px); margin:10px 0 }
+article { background:#fff; margin:4%; padding:5%; border-radius:26px; box-shadow:0 6px 22px #183d2508 }
+article.compose { position:relative; margin-top:-64px; padding:24px }
+.compose p { padding:27px 4px 46px; font-size:17px; overflow-wrap:anywhere }
+.split { display:grid; grid-template-columns:1fr 1fr; margin:4%; gap:16px }
+.split button,.result { text-align:left; display:block; width:100%; padding:22px; background:#ffffffcb; border-radius:21px }
+.split button:hover,.result:hover { background:#ebf6e4 }
+.split strong,.result strong { display:block; margin-top:9px; font-size:16px }
+p { line-height:1.95 }
+.line,.result { border-top:1px solid #e1e9df; padding-top:18px; margin-top:22px }
+.steps { margin-top:22px; flex-wrap:wrap }
+.steps button:last-child { margin-left:auto }
+.note { background:#f2f7eb; padding:19px; margin:22px 0; border-radius:18px }
+details summary { cursor:pointer; color:var(--pine); font-weight:550 }
+.options button { width:100%; background:#f6f8f3; padding:16px; margin:12px 0; border-radius:16px }
+.options button:hover,.options button[data-right] { background:#dfefcf }
+.options button[data-wrong] { background:#fbe9df }
+footer { padding:16px 10px; margin-top:8px }
+[hidden] { display:none!important }
+@container (max-width:760px) {
+  .art { width:636px; height:221px; right:-75px; mask-image:linear-gradient(90deg,transparent 29%, black 59%) }
+  .hero { padding:30px 6% 78px }
+  .split { grid-template-columns:1fr }
+  .compose { margin-inline:3% }
+  .row { flex-wrap:wrap }
+  h2 { font-size:21px }
+}
+@container (max-width:530px) {
+  .hero { padding:28px 5% 70px }
+  .hero h2 { font-size:clamp(18px,5.6cqw,24px) }
+  .art { width:538px; height:187px; right:-105px; mask-image:linear-gradient(90deg,transparent 48%, black 63%) }
+  article.compose { padding:16px; margin-top:-45px }
+  .compose p { font-size:15px }
+  .compose .row small { font-size:12px }
+  .hide { display:none }
+  .stage button { font-size:13px; padding:10px 12px }
+  .steps { gap:4px }
+}
+@media(max-width:930px) {
+  .shell { display:block; margin:20px auto }
+  aside h1,aside small,aside .eyebrow,.brand small { display:none }
+  nav { flex-direction:row; overflow:auto; margin:0 0 24px; gap:0; justify-content:space-between }
+  nav button { flex-shrink:0; padding:10px 2vw; gap:5px; font-size:13px }
+  nav button span { display:none }
+  footer { align-items:flex-start; flex-direction:column }
+}
+</style>
+</head>
+<body>
+<header>
+  <div class="brand"><img src="../../apps/web/public/brand/navigation.svg" alt=""><b>知枝</b><small>　/　交互设计稿</small></div>
+  <div class="buttons"><button aria-pressed="true" data-width="web">桌面</button><button aria-pressed="false" data-width="phone">手机</button></div>
+</header>
+<div class="shell">
+<aside>
+  <div class="eyebrow">ZHIZHI　/　01 — 06</div>
+  <h1>从一段视频<br>到一次复习</h1>
+  <small>思学堂 · TCP 三次握手<br>03:28　/　87 段转写</small>
+  <nav aria-label="体验步骤">
+    <button data-step="0"><span>01</span>收集</button>
+    <button data-step="1"><span>02</span>导读</button>
+    <button data-step="2"><span>03</span>选卡</button>
+    <button data-step="3"><span>04</span>检索</button>
+    <button data-step="4"><span>05</span>问答</button>
+    <button data-step="5"><span>06</span>练习</button>
+  </nav>
+  <small>本稿节选并校订了实测内容。点击操作只切换示例，不会写入知识库或调用模型。</small>
+</aside>
+<main>
+<div class="stage">
+  <section>
+    <div class="hero">
+      <div class="art" aria-hidden="true">
+        <div class="friend">
+          <img alt="" src="../../apps/web/public/brand/shadow.svg" style="left:10.951%;top:92.852%;width:78.095%;height:6.452%">
+          <img alt="" src="../../apps/web/public/brand/body.png" style="left:0.000%;top:40.762%;width:100.000%;height:56.745%">
+          <img alt="" src="../../apps/web/public/brand/crown.png" style="left:4.525%;top:0.000%;width:95.714%;height:49.707%">
+          <img alt="" src="../../apps/web/public/brand/left-blush.svg" style="left:20.715%;top:63.783%;width:12.143%;height:5.132%">
+          <img alt="" src="../../apps/web/public/brand/right-blush.svg" style="left:66.905%;top:63.783%;width:12.381%;height:5.132%">
+          <img alt="" src="../../apps/web/public/brand/left-eye.svg" style="left:27.858%;top:56.451%;width:11.190%;height:8.358%">
+          <img alt="" src="../../apps/web/public/brand/right-eye.svg" style="left:60.714%;top:56.451%;width:11.190%;height:8.358%">
+          <img alt="" src="../../apps/web/public/brand/smile.svg" style="left:41.667%;top:62.756%;width:16.667%;height:4.545%">
+        </div>
+      </div>
+      <div class="eyebrow">●　星期五 · 知枝</div>
+      <h2>今天想记住什么？</h2>
+      <small>先读导读，再选卡保存。</small>
+    </div>
+    <article class="compose">
+      <div class="row">
+        <div class="buttons"><button data-step="0" aria-pressed="true">收资料</button><button data-step="4">问知识库</button></div>
+        <small class="hide">支持 B 站、抖音、网页和文档</small>
+      </div>
+      <p>https://www.bilibili.com/video/BV1w14y187c3</p>
+      <div class="row line"><small>已识别 B 站视频</small><button class="primary" data-step="1">开始整理　→</button></div>
+    </article>
+    <div class="split">
+      <button data-step="1"><small>最近收集　/　B 站</small><strong>3 分钟彻底记住 TCP 三次握手过程　↗</strong></button>
+      <button data-step="3"><small>最近保存　/　知识库</small><strong>三次握手的字段、状态与报文取值　↗</strong></button>
+    </div>
+  </section>
+  <section hidden><article>
+    <div class="eyebrow">GUIDE　/　整篇导读 · 节选</div>
+    <h2>TCP 为什么要握三次手？</h2>
+    <small>思学堂　·　B 站　·　03:28</small>
+    <h3>00:00　两个人都听到对方了吗？</h3>
+    <p>视频先用恋人之间的交流作比喻。你发出邀请，对方回复同意。现在你知道双方都能收到消息，可对方怎么知道你收到了这句「同意」？</p>
+    <h3>01:13　把对话换成报文</h3>
+    <p>客户端先发送带初始序号 X 的 SYN。服务端回一个 SYN 和 ACK 都置位的报文，确认号是 X + 1，同时给出自己的初始序号 Y。客户端最后用 Y + 1 确认收到服务端的 SYN。</p>
+    <details class="note"><summary>核对原文 · 转写说明</summary>原始视频转写保留 87 个时间段，导读沿用其中部分口语。对应的标准状态名为 SYN-SENT，卡片已校注。完整转写可在运行版的「原文」中查看。</details>
+    <div class="steps line"><button data-step="0">回首页</button><button class="primary" data-step="2">查看 2 张候选卡　→</button></div>
+  </article></section>
+  <section hidden><article>
+    <div class="eyebrow">DRAFT　/　候选卡 · 校订示例</div>
+    <h2>三次握手的字段、状态与报文取值</h2>
+    <p>不携带数据的握手中，SYN 消耗一个序号，纯 ACK 不消耗序号。</p>
+    <div class="note">
+      <b>客户端　→　服务端</b><p>SYN　·　SEQ = X</p>
+      <b>服务端　→　客户端</b><p>SYN + ACK　·　SEQ = Y　·　ack = X + 1</p>
+      <b>客户端　→　服务端</b><p>ACK　·　SEQ = X + 1　·　ack = Y + 1</p>
+    </div>
+    <details><summary>另一张候选卡 · 三次报文分别确认了什么</summary><p>第二个报文到达客户端后，服务端仍不知道自己的 SYN 是否已送达。第三个报文补上这次确认。</p></details>
+    <div class="steps line"><button data-step="1">回看导读</button><button data-step="3" class="primary">保存两张并检索　→</button></div>
+  </article></section>
+  <section hidden><article>
+    <div class="eyebrow">SEARCH　/　知识检索</div>
+    <h2>三次握手</h2>
+    <small>找到 2 张卡片</small>
+    <button class="result" data-step="2"><small>01　字段与计算</small><strong>三次握手的字段、状态与报文取值　↗</strong><p>确认号指向接收端期待的下一个序号。</p></button>
+    <button class="result" data-step="4"><small>02　工作原理</small><strong>TCP 三次握手：三次报文分别确认了什么　↗</strong><p>从双方的视角理解第三次确认的必要性。</p></button>
+    <div class="steps line"><button data-step="5">开始练习</button><button data-step="4" class="primary">继续追问　→</button></div>
+  </article></section>
+  <section hidden><article>
+    <div class="eyebrow">CHAT　/　知识库问答 · 追问节选</div>
+    <h2>第二次握手后，谁还缺哪条信息？</h2>
+    <div class="note">第二个报文到达客户端后，服务端还不知道自己的 SYN 是否送达。客户端发来的第三个 ACK 正是这份回执。</div>
+    <h3>数据传输时，确认号也只加一吗？</h3>
+    <p>确认号表示期待收到的下一个序号。从 SEQ = 101 开始连续收到 50 字节，且没有 SYN 或 FIN，下一字节就是 151。</p>
+    <div class="steps"><button class="soft" data-step="2">引用 1 · 字段与计算</button><button class="soft" data-step="3">查看 2 条检索结果</button></div>
+    <div class="steps line"><button data-step="1">核对来源</button><button class="primary" data-step="5">做一道题　→</button></div>
+  </article></section>
+  <section hidden><article>
+    <div class="eyebrow">PRACTICE　/　情境应用 · 改编</div>
+    <h2>第三次握手该填什么？</h2>
+    <p>客户端初始序号 X = 200，服务端初始序号 Y = 500。双方握手期间均不携带数据，客户端发出的第三个报文中，序号和确认号分别是多少？</p>
+    <div class="options">
+      <button>A　SEQ = 200，ack = 501</button>
+      <button>B　SEQ = 201，ack = 501</button>
+      <button>C　SEQ = 501，ack = 201</button>
+      <button>D　SEQ = 201，ack = 500</button>
+    </div>
+    <p role="status"></p>
+    <div class="steps line"><button data-step="2">回看知识卡</button><button class="primary" data-step="0">回到首页　↗</button></div>
+  </article></section>
+</div>
+<footer><small id="caption"></small><a target="_blank" rel="noreferrer" href="http://127.0.0.1:15355/">打开本机运行版 ↗</a></footer>
+</main>
+</div>
+<script>
+const scenes = document.querySelectorAll('section')
+const captions = [
+  '在同一个输入区收资料或提问。点击「开始整理」体验离线示例。',
+  '先读完整导读。即使没有保存知识卡，也能随时回看来源。',
+  '核对并选择值得复用的内容，确认保存后再生成练习。',
+  '搜索能直接打开卡片，也能接着问。',
+  '从回答返回引用卡片，核对原文和适用条件。',
+  '点击任一选项看解析，随时回到对应的知识卡。'
+]
+function show(step) {
+  scenes.forEach((scene, i) => { scene.hidden = i !== step })
+  document.querySelectorAll('nav button').forEach((button, i) => button.setAttribute('aria-pressed', i === step))
+  document.querySelector('#caption').textContent = captions[step]
+  window.scrollTo(0, 0)
+}
+document.querySelectorAll('[data-step]').forEach(button => button.onclick = () => show(Number(button.dataset.step)))
+const devices = document.querySelectorAll('[data-width]')
+devices.forEach(button => button.onclick = () => {
+  document.querySelector('.stage').classList.toggle('phone', button.dataset.width === 'phone')
+  devices.forEach(item => item.setAttribute('aria-pressed', item === button))
+})
+const options = document.querySelectorAll('.options button')
+options.forEach((button, i) => button.onclick = () => {
+  options.forEach(item => item.removeAttribute('data-wrong'))
+  options[1].setAttribute('data-right', '')
+  if (i !== 1) button.setAttribute('data-wrong', '')
+  const result = document.querySelector('[role=status]')
+  result.className = 'note'
+  result.textContent = (i === 1 ? '答对了。' : '正确选项是 B。') + '双方的 SYN 各占一个序号。客户端下一个序号为 201，期待服务端发来的下一个序号为 501。'
+})
+show(0)
+</script>
+</body>
+</html>

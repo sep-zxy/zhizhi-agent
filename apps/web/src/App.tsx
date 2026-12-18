@@ -3,7 +3,7 @@ import { Link, NavLink, Navigate, Route, Routes, useLocation, useNavigate } from
 import { ZhizhiApiClient, type AuthSession, type ClientJobItem } from '@zhizhi/client-core'
 import { ChatWorkbench, type GuestDraft } from './components/business/ChatWorkbench.tsx'
 import { isActiveJob, TaskCenter } from './components/business/TaskCenter.tsx'
-import { Feedback } from './components/ui/index.tsx'
+import { Feedback, Icon } from './components/ui/index.tsx'
 import { errorMessage } from './format.ts'
 import { useSession } from './useSession.ts'
 import { FloatingAssistant } from './FloatingAssistant.tsx'
@@ -19,10 +19,10 @@ const SearchPage = lazy(() => import('./KnowledgePages.tsx').then(module => ({ d
 const WrongBookPage = lazy(() => import('./KnowledgePages.tsx').then(module => ({ default: module.WrongBookPage })))
 
 const pages = [
-  { to: '/', label: '首页', short: '首页' },
-  { to: '/sources', label: '知识来源', short: '来源' },
-  { to: '/wiki', label: '知识库', short: '知识库' },
-  { to: '/map', label: '知识地图', short: '地图' },
+  { to: '/', label: '首页', icon: 'home' as const, short: '首页' },
+  { to: '/sources', label: '知识来源', icon: 'sources' as const, short: '来源' },
+  { to: '/wiki', label: '知识库', icon: 'wiki' as const, short: '知识库' },
+  { to: '/map', label: '知识地图', icon: 'map' as const, short: '地图' },
 ]
 
 function Navigation({ mobile = false }: { mobile?: boolean }) {
@@ -31,7 +31,7 @@ function Navigation({ mobile = false }: { mobile?: boolean }) {
     {pages.map(page => <Link key={page.to} className="nav-pill" to={page.to}
       aria-current={(page.to === pathname || (page.to === '/' && pathname === '/chat') ||
         (page.to === '/wiki' && (pathname === '/wrong-book' || pathname.startsWith('/wiki/')))) ? 'page' : undefined}>
-      {mobile ? page.short : page.label}
+      <Icon name={page.icon}/>{mobile ? page.short : page.label}
     </Link>)}
   </nav>
 }
@@ -146,17 +146,22 @@ function Workspace({ session, onSessionChange, guestDraft, onGuestDraft }: {
     <div className="app-shell" data-bottom-nav={bottomNav || undefined}>
       <header className="topbar">
         <Link to="/" className="brand" aria-label="知枝，返回首页">
-          <img className="logo" src="/brand/navigation.svg" width="32" height="32" alt=""/>
+          <img className="logo" src="/brand/navigation.svg" width="32" height="32" alt=""/><span>知枝</span>
         </Link>
         <div className="nav-slot" ref={navSlot}><Navigation/></div>
         <div className="top-actions">
-          {location.pathname === '/chat' && <button className="assistant-orb" aria-label="聚焦提问输入框"
-            onClick={() => main.current?.querySelector('textarea')?.focus()}/>}
           <NavLink className="icon-btn" to="/search" aria-label="全局搜索" title="全局搜索（Ctrl / ⌘ K）">
             <svg width="18" height="18" viewBox="0 0 24 24" aria-hidden="true"><circle cx="10.8" cy="10.8" r="6.8"/><path d="m16 16 4.5 4.5"/></svg>
           </NavLink>
-          <Link className="btn jobs-btn" to={`?${jobsParams}`}><span aria-hidden="true" className="task-dot"/>后台任务{activeCount > 0 && ` · ${activeCount}`}</Link>
-          <NavLink className="btn compact settings-link" to="/settings">{session ? '设置' : '登录'}</NavLink>
+          <Link className="btn jobs-btn" to={`?${jobsParams}`} aria-label={`后台任务，${activeCount} 个进行中`}>
+            <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round">
+              <path d="M10 5h11m-11 7h11m-11 7h11M2 5l2 2 3-4M2 12l2 2 3-4"/><circle cx="4.5" cy="19" r="1" />
+            </svg>
+            <span>后台任务</span>{activeCount > 0 && <b>{activeCount}</b>}
+          </Link>
+          <NavLink className="btn compact settings-link" to="/settings" aria-label={session ? '账号与设置' : '登录'}>
+            {session ? <Icon name="settings"/> : '登录'}
+          </NavLink>
         </div>
       </header>
       <main id="main-content" tabIndex={-1} ref={main} aria-label="工作区">

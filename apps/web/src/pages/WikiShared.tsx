@@ -2,6 +2,7 @@ import { useEffect, useEffectEvent, useState } from 'react'
 import { Link } from 'react-router'
 import type { AuthSession, ZhizhiApiClient } from '@zhizhi/client-core'
 import type { WikiCardSummary } from '@zhizhi/contracts'
+import { Icon } from '../components/ui/index.tsx'
 import { errorMessage } from '../format.ts'
 
 export interface WikiProps {
@@ -17,9 +18,14 @@ export interface LibraryAccess {
 export const cardUrl = (id: WikiCardSummary['id']) => '/wiki/cards/' + encodeURIComponent(id)
 
 export function LoginPrompt() {
-  return <section className="glass empty">
-    <h2>登录后查看自己的知识库</h2>
-    <Link className="btn dark" to="/settings">登录或注册 →</Link>
+  return <section className="glass wiki-welcome">
+    <img src="/brand/avatar.svg" width="80" height="80" alt="知枝"/>
+    <h1>把读过的，留在枝头。</h1>
+    <p>登录后查看自己的知识库，回读来源、追问和练习。</p>
+    <div className="wrap">
+      <Link className="btn dark" to="/settings">登录或注册 <Icon name="arrow"/></Link>
+      <Link className="btn" to="/chat">先去对话</Link>
+    </div>
   </section>
 }
 
@@ -48,7 +54,7 @@ export function useReading<T>(key: string, load: () => Promise<T>, delay = 0) {
 export function ReadingStatus({ state }: { state: { error: string | undefined, refresh: () => void } }) {
   return state.error ? <div role="alert" className="unit error-text">
     {state.error}<button className="btn compact" onClick={state.refresh}>重新读取</button>
-  </div> : <p role="status" className="muted small">正在读取…</p>
+  </div> : <p role="status" className="muted small wiki-pending">正在读取…</p>
 }
 
 export function useAction() {

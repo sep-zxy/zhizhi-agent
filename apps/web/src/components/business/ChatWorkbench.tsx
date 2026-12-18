@@ -7,6 +7,7 @@ import {
 } from '@zhizhi/client-core'
 import { Exercise } from '../../pages/WikiPractice.tsx'
 import { DrawnQuestionSchema, UiSwitchStateSchema, type CanvasSlotState, type ChatHistory, type Citation, type WikiCardSummary } from '@zhizhi/contracts'
+import { Mascot } from '../../Mascot.tsx'
 import { errorMessage } from '../../format.ts'
 import { Feedback, GlassPanel, Icon, PillButton, TextButton } from '../ui/index.tsx'
 import { SourceImportDialog } from './SourceImportDialog.tsx'
@@ -200,25 +201,44 @@ export function ChatWorkbench({
 
   const messages = pending.length ? [...(history?.messages ?? []), ...pending] : history?.messages
   const metrics = [
-    { label: '知识卡片', count: cards.length, to: '/wiki' },
-    { label: '待确认来源', count: waiting.length, to: '/sources?filter=drafts' },
+    { label: '知识卡', count: cards.length, to: '/wiki' },
+    { label: '待练习', count: study.length, to: '/wiki?tab=todos' },
     { label: '待复习错题', count: wrongCount, to: '/wrong-book' },
   ]
-  return <div className={compact ? 'zz-chat-compact' : 'zz-page zz-home'}>
-    {!compact && <header className="hero">
-      <div><div className="eyebrow">TODAY / 知枝</div><h1>今天想记住什么？</h1></div>
-      {token && !recentError && <div className="metrics">{metrics.map(item => <Link key={item.to} className="metric" to={item.to}>
-        <span className="metric-value">{String(item.count).padStart(2, '0')}</span>
-        <span className="metric-label">{item.label}</span>
-      </Link>)}</div>}
+  const recent = jobs.slice().reverse().flatMap(job => job.jobType === 'ingest_sub_loop'
+    && job.status === 'succeeded' && job.result?.sourceId && job.result.title
+    ? [{ id: job.result.sourceId, title: job.result.title, plugin: job.payload['pluginId'] }] : [])
+  const reading = [...waiting, ...recent.filter(source => !waiting.some(item => item.id === source.id))].slice(0, 3)
+  const date = new Intl.DateTimeFormat('zh-CN', { month: 'long', day: 'numeric', weekday: 'long' }).format(new Date())
+  const asking = mode === 'ask'
+  const chatting = asking && !!messages?.length
+  const focusMode = (next: 'collect' | 'ask') => {
+    setChoice(next)
+    field.current?.focus()
+  }
+  return <div className={compact ? 'zz-chat-compact' : 'zz-page zz-home'} data-chatting={chatting || undefined}>
+    {!compact && !chatting && <header className="grove">
+      <div className="grove-art"><div className="grove-friend"><Mascot /></div></div>
+      <div className="grove-copy">
+        <div className="grove-date"><span aria-hidden="true"/>{date}</div>
+        <h1>{asking ? '想找回哪条经验？' : '今天想记住什么？'}</h1>
+        {token && !recentError
+          ? <div className="grove-stats">{metrics.map(item => <Link key={item.to} to={item.to}>
+            <strong>{item.count}</strong>{item.label}
+          </Link>)}</div>
+          : <p>先读导读，再选卡保存。</p>}
+      </div>
     </header>}
     <div className={compact ? 'zz-stack' : 'zz-home-layout'}>
-      <div className="zz-stack">
+      <div className="zz-stack home-entry">
         <GlassPanel className="zz-stack zz-composer">
-          {!compact && <div className="zz-row">
-            <img width="48" height="48" src="/brand/avatar.svg" alt="知枝助手" />
-            <p className="zz-welcome">{mode === 'collect' ? '发来资料，先读导读，再选卡保存。' : messages?.length ? '继续上次的对话' : '想找回哪条经验？'}</p>
-          </div>}
+          <div className="capture-bar">
+            <div className="capture-tabs">
+              <button aria-pressed={!asking} disabled={busy} onClick={() => focusMode('collect')}><Icon name="sources" />收资料</button>
+              <button aria-pressed={asking} disabled={busy} onClick={() => focusMode('ask')}><Icon name="chat" />问知识库</button>
+            </div>
+            {!compact && <span className="capture-caption">{asking ? '回答附知识卡引用' : '支持 B 站、抖音、网页和文档'}</span>}
+          </div>
           {mode === 'ask' && token && messages && messages.length > 0 && <Conversation api={api} token={token} messages={messages}
             onClip={(text) => {
               setChoice('collect')
@@ -258,12 +278,6 @@ export function ChatWorkbench({
           {historyError && <Feedback tone="error">{historyError}</Feedback>}
           {failure && <Feedback tone="error">{failure}</Feedback>}
           <form className="zz-stack" onSubmit={(event) => { event.preventDefault(); void submit() }}>
-            <div className="zz-row">
-              <PillButton variant={mode === 'collect' ? 'accent' : 'ghost'} aria-pressed={mode === 'collect'}
-                disabled={busy} onClick={() => setChoice('collect')}><Icon name="sources" />收资料</PillButton>
-              <PillButton variant={mode === 'ask' ? 'accent' : 'ghost'} aria-pressed={mode === 'ask'}
-                disabled={busy} onClick={() => setChoice('ask')}><Icon name="chat" />问知识库</PillButton>
-            </div>
             {mode === 'ask' && token && <details className="chat-tools"><summary>技能与题型</summary>
               <div className="wrap">
                 <button type="button" className="filter" disabled={busy} aria-pressed={switches.skillGenCard}
@@ -274,6 +288,12 @@ export function ChatWorkbench({
               </div>
             </details>}
             <textarea ref={field} className="zz-field-control" aria-label="输入资料或问题" rows={4}
+              onKeyDown={(event) => {
+                if (event.key === 'Enter' && (event.metaKey || event.ctrlKey) && !event.nativeEvent.isComposing && token) {
+                  event.preventDefault()
+                  if (mode === 'collect' || (history && draft.length <= 8000)) void submit()
+                }
+              }}
               value={draft} required disabled={busy} maxLength={mode === 'ask' ? 8000 : 100_000}
               onChange={(event) => {
                 setDraft(event.target.value)
@@ -285,15 +305,16 @@ export function ChatWorkbench({
               {materials.sourceType === 'video_note' ? '将读取视频或图文' : materials.sourceType === 'web_article' ? '将提取公开网页正文' : '将按文字摘录整理'}
               {token && materials.sourceType !== 'chat_excerpt' && <TextButton onClick={() => setImportMode('text')}>改贴正文</TextButton>}
             </small>}
-            <div className="zz-row zz-spread">
+            <div className="zz-row zz-spread capture-foot">
               {token ? <>
                 <TextButton disabled={busy} onClick={() => setImportMode('file')}><Icon name="file" />上传文档</TextButton>
+                <span className="capture-key">Ctrl / ⌘ + Enter</span>
                 <PillButton type="submit" loadingLabel={busy ? '发送中…' : undefined}
                   disabled={!draft.trim() || (mode === 'ask' && (!history || draft.length > 8000))}>
                   {mode === 'ask' ? '提问' : '开始整理'}<Icon name="arrow" />
                 </PillButton>
               </> : <Link className="zz-pill zz-pill--primary" to="/settings"
-                onClick={() => onGuestDraft({ text: draft, mode })}>登录或注册后使用<Icon name="arrow" /></Link>}
+                onClick={() => onGuestDraft({ text: draft, mode })}>登录或注册<Icon name="arrow" /></Link>}
             </div>
           </form>
           {mode === 'ask' && draft.length > 8000 && <Feedback tone="error">问题需在 8000 字以内。</Feedback>}
@@ -310,28 +331,44 @@ export function ChatWorkbench({
             <Link className="zz-inline-link" to={`/sources?source=${job.result.sourceId}`}>查看整理结果</Link>}
         </div>)}
       </div>
-      {!compact && <aside className="zz-stack zz-recent">
+      {!compact && <aside className="home-desk">
         {recentError && <Feedback tone="error">{recentError}</Feedback>}
-        <GlassPanel className="zz-stack">
-          <div className="zz-row zz-spread"><h2>待确认{waiting.length > 0 && ` · ${waiting.length}`}</h2>
-            <Link className="zz-small zz-inline-link" to="/sources?filter=drafts">查看全部</Link></div>
-          {waiting.length ? waiting.slice(0, 3).map(source => <Link key={source.id} className="zz-list-choice zz-unit"
-            to={`/sources?source=${source.id}`}><strong>{source.title}</strong>
-            <span className="zz-small zz-muted">{source.hasGuide ? '阅读导读' : '查看原文'} · 选择知识卡</span></Link>)
-            : <p className="zz-muted">整理好的资料会出现在这里。可以先读，稍后再保存。</p>}
-        </GlassPanel>
-        <GlassPanel className="zz-stack">
-          <div className="zz-row zz-spread"><h2>最近保存</h2><Link className="zz-small zz-inline-link" to="/wiki">知识库</Link></div>
-          {cards.length ? cards.slice(0, 3).map(card => <Link className="zz-citation" key={card.id}
-            to={`/wiki/cards/${card.id}`}><Icon name="wiki" />{card.title}<Icon name="arrow" /></Link>)
-            : <p className="zz-muted">保存后，用标题或正文里的关键词就能找回来。</p>}
-        </GlassPanel>
-        {study.length > 0 && <GlassPanel className="zz-stack">
-          <div className="zz-row zz-spread"><h2>待学清单</h2><Link className="zz-small zz-inline-link" to="/wiki?tab=todos">全部待学</Link></div>
-          {study.slice(0, 3).map(card => <Link className="knowledge-row" key={card.id} to={`/wiki/cards/${card.id}?face=practice`}>
-            <span>{card.title}</span><span className="tag">开始练习 ↗</span>
-          </Link>)}
-        </GlassPanel>}
+        <section className="home-tray">
+          <div className="tray-heading">
+            <h2>最近收集</h2>
+            <Link to="/sources">全部来源 <Icon name="arrow"/></Link>
+          </div>
+          {reading.map((source) => {
+            const pendingSource = waiting.find(item => item.id === source.id)
+            const plugin = recent.find(item => item.id === source.id)?.plugin
+            const video = plugin === 'bilibili' || plugin === 'douyin'
+            return <Link key={source.id} className="tray-row" to={`/sources?source=${source.id}`}>
+              <span className={video ? 'tray-symbol is-video' : 'tray-symbol'}><Icon name={video ? 'video' : 'file'} /></span>
+              <span><strong>{source.title}</strong>
+                <small>{plugin === 'bilibili' ? 'B 站视频' : plugin === 'douyin' ? '抖音' : '知识来源'}
+                  <i/>{pendingSource ? pendingSource.hasGuide ? '阅读导读 · 待选卡' : '查看原文 · 待选卡' : '回看资料'}</small>
+              </span>
+              <Icon name="arrow" />
+            </Link>
+          })}
+          {!reading.length && <div className="tray-empty"><Icon name="sources"/>
+            <p>粘贴第一条链接，导读会留在这里。</p>
+          </div>}
+        </section>
+        <section className="home-tray">
+          <div className="tray-heading"><h2>最近保存</h2><Link to="/wiki">知识库 <Icon name="arrow"/></Link></div>
+          {cards.slice(0, 3).map(card => <div className="tray-card" key={card.id}>
+            <Link className="tray-row" to={`/wiki/cards/${card.id}`}>
+              <span className="tray-symbol is-book"><Icon name="wiki" /></span>
+              <span><strong>{card.title}</strong><small>知识卡<i/>{card.questionCount ? `${card.questionCount} 道练习` : '查看正文'}</small></span>
+            </Link>
+            {card.questionCount > 0 && <Link to={`/wiki/cards/${card.id}?face=practice`} className="practice-shortcut"
+              aria-label={`练习：${card.title}`}>练习 <Icon name="arrow"/></Link>}
+          </div>)}
+          {!cards.length && <div className="tray-empty"><Icon name="wiki"/>
+            <p>从导读中选卡保存，就能在这里复习。</p>
+          </div>}
+        </section>
       </aside>}
     </div>
     {token && importMode && <SourceImportDialog api={api} token={token} initialMode={importMode}

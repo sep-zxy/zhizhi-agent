@@ -21,7 +21,8 @@ export default defineConfig(({ mode }) => ({
     port: Number(process.env['WEB_PORT'] ?? '5300'),
     strictPort: false,
     proxy: {
-      '/api': mode === 'sandbox' ? 'http://127.0.0.1:15346' : process.env['ZHIZHI_DEV_API_ORIGIN'] ?? 'http://127.0.0.1:3080',
+      '/api': mode === 'live' ? 'http://127.0.0.1:15356'
+        : mode === 'sandbox' ? 'http://127.0.0.1:15346' : process.env['ZHIZHI_DEV_API_ORIGIN'] ?? 'http://127.0.0.1:3080',
     },
   },
 }))
