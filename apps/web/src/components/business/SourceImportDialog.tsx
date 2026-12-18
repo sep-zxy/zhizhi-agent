@@ -33,7 +33,6 @@ export function SourceImportDialog({ api, token, onClose, onImported, initialTex
   const [mode, setMode] = useState<'link' | 'file' | 'text'>(localDemo ? 'text' : initialMode)
   const [rawText, setRawText] = useState(initialText)
   const [titleHint, setTitleHint] = useState('')
-  const [maxKeyframes, setMaxKeyframes] = useState('8')
   const [disposition, setDisposition] = useState<SourceDisposition>('wiki_card')
   const [splitCards, setSplitCards] = useState(false)
   const [file, setFile] = useState<File | null>(null)
@@ -82,7 +81,6 @@ export function SourceImportDialog({ api, token, onClose, onImported, initialTex
         : await api.ingestSource(token, {
           ...common,
           ...material,
-          ...(material.sourceType === 'video_note' ? { maxKeyframes: Number(maxKeyframes) } : {}),
         })
       onImported(response)
       onClose()
@@ -131,9 +129,6 @@ export function SourceImportDialog({ api, token, onClose, onImported, initialTex
       <div className="zz-stack">
         <TextField label="标题提示（可选）" value={titleHint} maxLength={200} disabled={busy}
           onChange={event => setTitleHint(event.target.value)} />
-        {mode !== 'file' && material.sourceType === 'video_note' &&
-          <TextField label="最大截帧数" type="number" min={1} max={8} step={1} required value={maxKeyframes}
-            disabled={busy} onChange={event => setMaxKeyframes(event.target.value)} />}
         {disposition === 'wiki_card' && <label className="zz-check zz-small">
           <input type="checkbox" checked={splitCards} disabled={busy} onChange={event => setSplitCards(event.target.checked)} />
           按知识点拆分多张候选卡

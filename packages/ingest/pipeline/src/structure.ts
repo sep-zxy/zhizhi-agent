@@ -53,7 +53,7 @@ export function formatAssetMarkdown(assets: readonly StandardAssetRef[]): string
   return assets.map((asset) => {
     const caption = (asset.caption || '来源附件').replace(/([\\[\]])/g, '\\$1').replace(/\s+/g, ' ')
     return `![${caption}](${asset.url})`
-  }).join('\n')
+  }).join('\n\n')
 }
 
 function sliceText(text: string, limit: number): string[] {
@@ -170,6 +170,7 @@ export async function writeReadingGuide(
         '直接从内容开篇。界面已显示来源标题和链接，省略视频基本信息、互动统计和重复的总标题。',
         '用二级小标题划分段落。交代问题背景，讲清各主要观点、推理过程、具体案例、操作步骤、关键数字、限制和结论。保留原作者的不确定性。',
         '段落旁保留材料中已有的时间点或页码，不能编造。不要自行补充事实，不要附图，省去口头重复。短内容按实际信息量写。',
+        '若有带时间戳的逐字稿，每个二级标题必须以该节第一行的真实起始时间开头（## MM:SS 标题，超过一小时用 HH:MM:SS），按时间递增，以便系统插入对应截图。不要复述图片地址。术语优先参考标题和简介，不确定的命令或数字注明待核对。',
         `这是连续材料的第 ${index + 1}/${batches.length} 部分，覆盖本段全部要点，不推断缺失部分。`,
       ].join('\n'),
     })

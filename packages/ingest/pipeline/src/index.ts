@@ -29,6 +29,7 @@ import {
 } from '@zhizhi/plugin-sdk'
 import type { StorageProvider, StoredAsset } from '@zhizhi/storage'
 import { INGEST_TO_CARDS, createIngestToCardsSpec, type IngestToCardsOutput } from './ingest-to-cards.ts'
+import { illustrateGuide, planVideoFrames } from './video-frames.ts'
 import { archiveSource, buildSourceSections, cleanAssetReferences, formatAssetMarkdown, formatSpeech, structureSource, summarizeSourceSections, writeReadingGuide, type StructuredSource } from './structure.ts'
 
 export { createIngestToCardsSpec } from './ingest-to-cards.ts'
@@ -170,26 +171,44 @@ export class IngestPipelineService {
         const health = await this.asr.healthcheck()
         signal?.throwIfAborted()
         if (health.ok) {
-          const result = await this.asr.transcribe({ media: extracted.mediaRef, ...abortOptions })
+          const result = await this.asr.transcribe({
+            media: extracted.mediaRef,
+            context: { title: extracted.title, rawBody: extracted.rawBody, topics: extracted.candidateTopics ?? [] },
+            ...abortOptions,
+          })
           transcript = result.segments
           transcribedText = result.fullText.trim()
           if (!transcript.length && !transcribedText) warnings.push('ASR 未返回可用文案')
         } else {
           warnings.push('ASR 未配置或不可用，保留原有文案')
         }
-      } catch (_error) {
+      } catch (error) {
         signal?.throwIfAborted()
-        warnings.push('ASR 转写失败，保留原有文案')
+        const status = error instanceof ZhizhiError ? error.details?.['status'] : undefined
+        const reason = typeof status === 'number' ? `（HTTP ${status}）` : ''
+        warnings.push(`ASR 转写失败${reason}，保留原有文案`)
       }
     }
     signal?.throwIfAborted()
 
+    const modelRoute = plugin.needsSubLoop ? await this.resolveSubLoopModelRoute(tenant) : undefined
+    const modelOptions = { ...abortOptions, ...(modelRoute !== undefined ? { modelRoute } : {}) }
+    let frameTokens = 0
     const binaryAssets = [...(extracted.binaryAssets ?? [])]
     if (extracted.needsKeyframes) {
       await onProgress?.('extracting_frames', 80)
       try {
         const frameMedia = extracted.frameMediaRef ?? extracted.mediaRef
+        const plan = frameMedia?.kind === 'video' && transcript?.length && plugin.needsSubLoop && !resolvePiModelTarget(modelRoute).isFaux
+          ? await planVideoFrames(extracted.title, transcript, this.subLoopRunner, modelOptions)
+          : undefined
+        if (plan) {
+          frameTokens = plan.tokensUsed
+          await onProgress?.('extracting_frames', 82, `AI 已选取 ${plan.targets.length} 个画面`)
+        }
         const frames = await this.keyframes.extractKeyframes({
+          ...(plan ? { targets: plan.targets } : {}),
+          onWarning: message => warnings.push(message),
           ...(frameMedia !== undefined ? { media: frameMedia } : {}),
           ...(transcript !== undefined ? { transcript } : {}),
           ...(extracted.fallbackCoverUrl !== undefined ? { fallbackCoverUrl: extracted.fallbackCoverUrl } : {}),
@@ -197,10 +216,14 @@ export class IngestPipelineService {
           ...(params.maxKeyframes !== undefined ? { maxFrames: params.maxKeyframes } : {}),
           ...abortOptions,
         })
+        if (frames.some(frame => frame.strategy === 'L3_cover_fallback')) {
+          warnings.push('未取得视频截图，仅保存了封面')
+        }
         binaryAssets.push(...frames)
-      } catch (_error) {
+      } catch (error) {
         signal?.throwIfAborted()
-        warnings.push('关键帧提取失败，保留原有文案和附件')
+        const detail = error instanceof ZhizhiError && error.message.startsWith('截图计划') ? error.message : '关键帧提取失败'
+        warnings.push(`${detail}，保留原有文案和附件`)
       }
     }
     signal?.throwIfAborted()
@@ -241,8 +264,6 @@ export class IngestPipelineService {
     const assetMarkdown = formatAssetMarkdown(assets.filter(asset => !sourceText.includes(asset.url)))
     const archive = { bundle, sourceText, assetMarkdown, author: input.metadata?.['author'] }
     const synthesize = plugin.needsSubLoop && disposition === 'wiki_card'
-    const modelRoute = plugin.needsSubLoop ? await this.resolveSubLoopModelRoute(tenant) : undefined
-    const modelOptions = { ...abortOptions, ...(modelRoute !== undefined ? { modelRoute } : {}) }
     let structured: StructuredSource = { bodyMarkdown: archiveSource(archive), tokensUsed: 0 }
     if (!plugin.needsSubLoop) {
       structured = { bodyMarkdown: [`# ${bundle.title}`, sourceText, assetMarkdown].filter(Boolean).join('\n\n'), tokensUsed: 0 }
@@ -266,18 +287,20 @@ export class IngestPipelineService {
       bodyMarkdown,
       assets,
       ...(structured.subLoopModel !== undefined ? { subLoopModel: structured.subLoopModel } : {}),
-      tokensUsed: structured.tokensUsed,
+      tokensUsed: structured.tokensUsed + frameTokens,
     })
     let readingGuide: string | undefined
     let guideTokens = 0
     let candidates: IngestToCardsOutput['drafts']
     if (synthesize) {
       const sections = buildSourceSections(bundle, sourceText, speech)
-      await onProgress?.('sub_loop', 80)
+      await onProgress?.('sub_loop', 87)
       try {
         if (!coverage && !resolvePiModelTarget(modelRoute).isFaux) {
           const guide = await writeReadingGuide(sections, this.subLoopRunner, modelOptions)
-          readingGuide = clean(guide.markdown)
+          readingGuide = extracted.needsKeyframes
+            ? illustrateGuide(clean(guide.markdown), assets)
+            : clean(guide.markdown)
           guideTokens = guide.tokensUsed
         }
         await onProgress?.('sub_loop', 90)
@@ -294,7 +317,10 @@ export class IngestPipelineService {
           ...document,
           frontmatter: {
             ...document.frontmatter,
-            parseTrace: { ...document.frontmatter.parseTrace, subLoopModel: result.modelId, tokensUsed: result.tokensUsed + guideTokens },
+            parseTrace: {
+              ...document.frontmatter.parseTrace, subLoopModel: result.modelId,
+              tokensUsed: result.tokensUsed + guideTokens + frameTokens,
+            },
           },
         }
       } catch (error) {

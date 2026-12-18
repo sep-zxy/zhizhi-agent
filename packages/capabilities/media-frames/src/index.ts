@@ -29,6 +29,7 @@ export interface KeyframeExtractionRequest {
   readonly fallbackCoverUrl?: string
   readonly fallbackCoverHeaders?: Readonly<Record<string, string>>
   readonly maxFrames?: number
+  readonly onWarning?: (message: string) => void
   readonly signal?: AbortSignal
 }
 
@@ -187,7 +188,8 @@ export class FfmpegKeyframeExtractor implements KeyframeExtractor {
   }
 
   async extractKeyframes(request: KeyframeExtractionRequest): Promise<ExtractedKeyframeAsset[]> {
-    const maxFrames = request.maxFrames ?? 4
+    if (request.targets?.length === 0) return []
+    const maxFrames = request.maxFrames ?? request.targets?.length ?? 4
     const media = request.media
 
     if (media && media.kind === 'video' && (media.localPath || media.remoteUrl)) {
@@ -208,9 +210,16 @@ export class FfmpegKeyframeExtractor implements KeyframeExtractor {
         l1Targets.length > 0 ? 'L1_timestamp' : 'L2_uniform'
 
       if (targets.length > 0) {
-        const frames = await this.captureTargetsWithFfmpeg(media, targets, strategy, request.signal)
-        if (frames.length > 0) {
-          return frames
+        try {
+          const frames = await this.captureTargetsWithFfmpeg(media, targets, strategy, request.signal)
+          if (frames.length > 0) {
+            if (frames.length < targets.length) request.onWarning?.(`已取得 ${frames.length} 张截图，另有 ${targets.length - frames.length} 张解码失败`)
+            return frames
+          }
+        } catch (error) {
+          request.signal?.throwIfAborted()
+          if (!request.fallbackCoverUrl) throw error
+          request.onWarning?.(error instanceof ZhizhiError ? error.message : '视频获取失败，无法截图')
         }
       }
     }
@@ -232,17 +241,26 @@ export class FfmpegKeyframeExtractor implements KeyframeExtractor {
     strategy: 'L1_timestamp' | 'L2_uniform',
     signal?: AbortSignal,
   ): Promise<ExtractedKeyframeAsset[]> {
-    const inputSource = media.localPath ?? media.remoteUrl
-    if (!inputSource) return []
-    if (!media.localPath) {
-      const remote = URL.parse(inputSource)
-      if (!remote || !['http:', 'https:'].includes(remote.protocol) || remote.username || remote.password) return []
-    }
-
     const tmpDir = await fs.mkdtemp(path.join(os.tmpdir(), 'zhizhi-frames-'))
     const results: ExtractedKeyframeAsset[] = []
 
     try {
+      // 只让受控下载器访问远端。FFmpeg 只读本地视频，不接收带签名的 URL 或请求头。
+      const inputSource = media.localPath ?? path.join(tmpDir, 'input.mp4')
+      if (!media.localPath && media.remoteUrl) {
+        const deadline = AbortSignal.timeout(180_000)
+        const downloadSignal = signal ? AbortSignal.any([signal, deadline]) : deadline
+        const response = await fetchRemoteMedia(media.remoteUrl, this.fetchImpl, {
+          ...(media.downloadHeaders ? { headers: media.downloadHeaders } : {}),
+          signal: downloadSignal,
+        })
+        if (!response.ok || !response.body) {
+          await response.body?.cancel()
+          throw new ZhizhiError({ code: 'PLUGIN_UNAVAILABLE', message: `截图视频下载失败（HTTP ${response.status}）` })
+        }
+        await fs.writeFile(inputSource, limitedVideo(response.body), { signal: downloadSignal })
+      }
+      let failure: unknown
       for (let i = 0; i < targets.length; i += 1) {
         if (signal?.aborted) {
           throw new ZhizhiError({ code: 'JOB_FAILED', message: 'Keyframe extraction aborted' })
@@ -253,20 +271,10 @@ export class FfmpegKeyframeExtractor implements KeyframeExtractor {
         const outFile = path.join(tmpDir, `frame_${i + 1}.jpg`)
         const args: string[] = ['-hide_banner', '-loglevel', 'error', '-y']
 
-        if (media.localPath) {
-          args.push('-protocol_whitelist', 'file')
-        } else {
-          // FFmpeg cannot validate each Location header before following it.
-          args.push('-protocol_whitelist', 'http,https,tcp,tls', '-max_redirects', '0')
-          if (media.downloadHeaders && Object.keys(media.downloadHeaders).length > 0) {
-            const headerLines = Object.entries(media.downloadHeaders)
-              .map(([k, v]) => `${k}: ${v}`)
-              .join('\r\n')
-            args.push('-headers', `${headerLines}\r\n`)
-          }
-        }
-
         args.push(
+          '-protocol_whitelist', 'file',
+          '-format_whitelist', 'mov,mp4,m4a,3gp,3g2,mj2,matroska,webm,flv,mpegts,avi',
+          '-threads', '2',
           '-ss',
           String(Math.max(0, target.timestampSec)),
           '-i',
@@ -294,9 +302,14 @@ export class FfmpegKeyframeExtractor implements KeyframeExtractor {
               strategy,
             })
           }
-        } catch (_err) {
-          // Single-frame FFmpeg error falls through so remaining frames or L3 cover fallback can succeed.
+        } catch (error) {
+          signal?.throwIfAborted()
+          failure = error
+          if (error instanceof Error && 'code' in error && error.code === 'ENOENT' && 'syscall' in error && String(error.syscall).startsWith('spawn')) break
         }
+      }
+      if (!results.length) {
+        throw new ZhizhiError({ code: 'PLUGIN_UNAVAILABLE', message: 'FFmpeg 未能解码选中的视频画面', cause: failure })
       }
       return results
     } finally {
@@ -328,9 +341,20 @@ export class FfmpegKeyframeExtractor implements KeyframeExtractor {
         strategy: 'L3_cover_fallback',
       }
     } catch (_err) {
-      // Cover download failure is non-fatal for text-only ingest degradation.
+      signal?.throwIfAborted()
       return null
     }
+  }
+}
+
+async function* limitedVideo(body: ReadableStream<Uint8Array>): AsyncGenerator<Uint8Array> {
+  let bytes = 0
+  for await (const chunk of body) {
+    bytes += chunk.byteLength
+    if (bytes > 1024 ** 3) {
+      throw new ZhizhiError({ code: 'PLUGIN_UNAVAILABLE', message: '截图视频超过 1 GiB 临时磁盘预算' })
+    }
+    yield chunk
   }
 }
 

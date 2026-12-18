@@ -39,7 +39,9 @@ function fetchFixture(options: { readonly subtitles?: boolean; readonly lowVideo
       ] } })
       : api({ need_login_subtitle: true, subtitle: { subtitles: [] } })
     if (url.pathname === '/x/player/wbi/playurl') return url.searchParams.get('fnval') === '16'
-      ? api({ dash: { audio: [{ baseUrl: 'https://audio.bilivideo.com/high.m4s', bandwidth: 256 }, { base_url: audioCdn, bandwidth: 64 }] } })
+      ? api({ dash: { ...(options.subtitles && options.lowVideo ? { video: [
+        { height: 360, baseUrl: 'https://video.bilivideo.com/low.m4s' }, { height: 480, baseUrl: frameCdn },
+      ] } : {}), audio: [{ baseUrl: 'https://audio.bilivideo.com/high.m4s', bandwidth: 256 }, { base_url: audioCdn, bandwidth: 64 }] } })
       : api(options.lowVideo ? { durl: [{ url: frameCdn }] } : {})
     return new Response(null, { status: 404 })
   })
@@ -96,7 +98,7 @@ describe('B 站采集插件', () => {
     expect(result.needsAsr).toBe(false)
     expect(result.frameMediaRef).toMatchObject({ kind: 'video', remoteUrl: frameCdn, durationSec: 12 })
     expect(result.fallbackCoverUrl).toBe(coverCdn)
-    expect(fetchImpl.mock.calls.some(([url]) => String(url).includes('fnval=16'))).toBe(false)
+    expect(fetchImpl.mock.calls.some(([url]) => String(url).includes('fnval=1&'))).toBe(false)
   })
 
   it('字幕需登录时选择最小 DASH 音频并保留视频截帧与封面兜底', async () => {

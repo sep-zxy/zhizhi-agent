@@ -183,8 +183,12 @@ describe('IngestPipelineService', () => {
     expect(preflight).toHaveBeenCalledWith(videoInput, tenant)
     expect(extract).toHaveBeenCalledWith(videoInput, tenant, { signal, onProgress, capabilities: { asr, keyframes } })
     expect(asr.healthcheck).toHaveBeenCalledOnce()
-    expect(asr.transcribe).toHaveBeenCalledWith({ media: videoBundle.mediaRef, signal })
-    expect(keyframes.extractKeyframes).toHaveBeenCalledWith({
+    expect(asr.transcribe).toHaveBeenCalledWith({
+      media: videoBundle.mediaRef,
+      context: { title: videoBundle.title, rawBody: videoBundle.rawBody, topics: [] },
+      signal,
+    })
+    expect(vi.mocked(keyframes.extractKeyframes).mock.calls[0]?.[0]).toMatchObject({
       media: videoBundle.mediaRef,
       transcript: segments,
       fallbackCoverUrl: videoBundle.fallbackCoverUrl,
@@ -228,7 +232,7 @@ describe('IngestPipelineService', () => {
 
     expect(result.warnings).toEqual([expect.stringContaining('ASR')])
     expect(result.document.bodyMarkdown).toContain(videoBundle.rawBody)
-    expect(keyframes.extractKeyframes).toHaveBeenCalledWith({
+    expect(vi.mocked(keyframes.extractKeyframes).mock.calls[0]?.[0]).toMatchObject({
       media: videoBundle.mediaRef,
       fallbackCoverUrl: videoBundle.fallbackCoverUrl,
     })

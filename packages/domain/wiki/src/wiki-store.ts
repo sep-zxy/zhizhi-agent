@@ -29,6 +29,7 @@ import {
 } from '@zhizhi/db'
 import { isZhizhiError, ZhizhiError } from '@zhizhi/errors'
 import type { StorageProvider } from '@zhizhi/storage'
+import { cardKeywordQuery } from './keyword-query.ts'
 import { parseCardMarkdown, WIKI_MARKDOWN_CONTENT_TYPE } from './md-codec.ts'
 import { extractSearchTerms } from './search-terms.ts'
 import { parseTopicMarkdown } from './topic-md.ts'
@@ -388,15 +389,10 @@ export async function readCardList(db: WikiReader, tenant: TenantContext, query:
   const sourceFilter = sourceId === undefined ? undefined : sql`${wikiCards.sourceRefsJson} @> ${JSON.stringify([{ sourceId }])}::jsonb`
   const topicFilter = topicId === undefined ? undefined : cardTopicFilter(db, tenant, topicId)
   const kindFilter = cardKind === undefined ? undefined : eq(wikiCards.cardKind, cardKind)
-  const terms = q ? extractSearchTerms(q).split(' ').filter(Boolean) : []
-  const keywordFilter = q ? or(
-    sql`strpos(lower(${wikiCards.title}), lower(${q})) > 0`,
-    sql`strpos(lower(${wikiCards.summary}), lower(${q})) > 0`,
-    ...terms.map(term => sql`strpos(' ' || ${wikiCards.searchTerms} || ' ', ${` ${term} `}) > 0`),
-  ) : undefined
+  const keyword = q ? cardKeywordQuery(q) : undefined
   const rows = await db.select(summaryFields(db, tenant)).from(wikiCards)
-    .where(and(eq(wikiCards.userId, tenant.userId), topicFilter, kindFilter, keywordFilter, sourceFilter))
-    .orderBy(desc(wikiCards.updatedAt), asc(wikiCards.id))
+    .where(and(eq(wikiCards.userId, tenant.userId), topicFilter, kindFilter, keyword?.match, sourceFilter))
+    .orderBy(...(keyword ? [desc(keyword.score)] : []), desc(wikiCards.updatedAt), asc(wikiCards.id))
   return rows.map(toSummary)
 }
 

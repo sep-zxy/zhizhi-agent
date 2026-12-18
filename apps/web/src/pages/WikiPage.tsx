@@ -84,7 +84,7 @@ function Directory({ api, token, todos }: LibraryAccess & { todos: boolean }) {
   const uncategorized = params.get('topic') === 'none'
   const topicNames = new Map(topics.data?.map(t => [t.id, t.title]))
   const list = params.get('layout') === 'list'
-  const order = params.get('sort') || 'updated'
+  const order = params.get('sort') || (query.trim() ? 'relevance' : 'updated')
   const period = Number(params.get('recent'))
   const kind = params.get('kind')
   const progress = params.get('progress')
@@ -103,7 +103,7 @@ function Directory({ api, token, todos }: LibraryAccess & { todos: boolean }) {
     const stage = progressKey(card, state.get(card.id))
     return !progress || stage === progress
   })
-  visible.sort((a, b) => {
+  if (order !== 'relevance') visible.sort((a, b) => {
     if (order === 'title') return a.title.localeCompare(b.title, 'zh-CN')
     if (order === 'created') return b.createdAt.localeCompare(a.createdAt)
     if (order === 'wrong') {
@@ -181,7 +181,9 @@ function Directory({ api, token, todos }: LibraryAccess & { todos: boolean }) {
             aria-expanded={more} data-filtered={!!(kind || progress || period)} onClick={() => setMore(!more)}>
             <ShelfIcon name="filter"/><span>{more ? '收起' : '筛选'}</span>
           </button>
-          <MeadowSelect className="wiki-order" aria-label="排序" value={order} onChange={e => change('sort', e.target.value)}>
+          <MeadowSelect className="wiki-order" aria-label="排序" value={order}
+            onChange={e => change('sort', e.target.value === 'relevance' ? '' : e.target.value)}>
+            {query.trim() && <option value="relevance">相关性</option>}
             <option value="updated">最近更新</option><option value="created">最近收集</option>
             <option value="title">标题顺序</option><option value="wrong">错题优先</option>
           </MeadowSelect>

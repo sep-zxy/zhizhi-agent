@@ -109,11 +109,21 @@ export function createDeterministicFauxProvider(): FauxProviderHandle {
         return fauxAssistantMessage(`工具 ${last.toolName} 执行受限：${extractText(last.content)}`)
       }
       if (last.toolName === 'kb_search') {
-        const hits = z.array(z.object({ card: WikiCardDetailSchema })).parse(last.details && typeof last.details === 'object'
-          && 'hits' in last.details ? last.details.hits : undefined)
-        return fauxAssistantMessage(hits.length
-          ? '以下是知识库原文片段（未配置对话模型）。\n\n' + hits.map(({ card: hit }) => `**${hit.title}**\n\n${hit.bodyMarkdown.slice(0, 500)}`).join('\n\n')
-          : '知识库里没找到匹配的卡片。当前只做关键词检索，试试更短的关键词。')
+        const { hits } = z.object({
+          hits: z.array(z.object({ card: WikiCardDetailSchema.pick({ id: true }) })),
+        }).parse(last.details)
+        if (!hits.length) return fauxAssistantMessage('知识库里没找到匹配的卡片。当前只做关键词检索，试试更短的关键词。')
+        return fauxAssistantMessage(hits.map(({ card }) => fauxToolCall('kb_read_card', { cardId: card.id })))
+      }
+      if (last.toolName === 'kb_read_card') {
+        const excerpts: string[] = []
+        for (const message of [...context.messages].reverse()) {
+          if (message.role !== 'toolResult' || message.toolName !== 'kb_read_card') break
+          if (message.isError) continue
+          const { card } = z.object({ card: WikiCardDetailSchema }).parse(message.details)
+          excerpts.unshift(`**《${card.title}》**\n\n${card.bodyMarkdown.slice(0, 500)}`)
+        }
+        return fauxAssistantMessage('以下是知识库原文片段（未配置对话模型）。\n\n' + excerpts.join('\n\n'))
       }
       if (last.toolName === 'dispatch_ingest_subloop') return fauxAssistantMessage(`信源处理回执：${extractText(last.content)}`)
       return fauxAssistantMessage(`已完成工具 ${last.toolName} 调用，并同步更新了你的知识与画布状态。`)
@@ -167,7 +177,7 @@ export function createDeterministicFauxProvider(): FauxProviderHandle {
 
     return fauxAssistantMessage('对话已完成。')
   }
-  handle.setResponses([respond, respond])
+  handle.setResponses([respond, respond, respond])
 
   return handle
 }

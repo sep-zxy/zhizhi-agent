@@ -1,3 +1,4 @@
+import path from 'node:path'
 import { execFile } from 'node:child_process'
 import fs from 'node:fs/promises'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
@@ -23,6 +24,7 @@ vi.mock('node:child_process', () => ({
 vi.mock('node:fs/promises', () => ({
   default: {
     mkdtemp: vi.fn().mockResolvedValue('/virtual/zhizhi-frames-test'),
+    writeFile: vi.fn().mockResolvedValue(undefined),
     readFile: vi.fn().mockRejectedValue(new Error('No frame file was created')),
     rm: vi.fn().mockResolvedValue(undefined),
   },
@@ -147,6 +149,20 @@ describe('FfmpegKeyframeExtractor', () => {
     vi.clearAllMocks()
   })
 
+  it('downloads a remote video once and passes every AI selection to local FFmpeg', async () => {
+    const targets = Array.from({ length: 10 }, (_, i) => ({ timestampSec: i, caption: String(i) }))
+    const fetchImpl = vi.fn<typeof fetch>().mockResolvedValueOnce(new Response('test video'))
+    const extractor = new FfmpegKeyframeExtractor({ ffmpegPath, fetchImpl })
+    const media = { kind: 'video' as const, remoteUrl: 'https://media.example.test/video.mp4' }
+    expect(await extractor.extractKeyframes({ media, targets: [] })).toEqual([])
+    expect(fetchImpl).not.toHaveBeenCalled()
+    await expect(extractor.extractKeyframes({ media, targets })).rejects.toMatchObject({ code: 'PLUGIN_UNAVAILABLE' })
+    expect(fetchImpl).toHaveBeenCalledOnce()
+    expect(execFile).toHaveBeenCalledTimes(10)
+    expect(execFile).toHaveBeenLastCalledWith(ffmpegPath,
+      expect.arrayContaining(['-ss', '9', '-i', path.join('/virtual/zhizhi-frames-test', 'input.mp4')]), expect.any(Object), expect.any(Function))
+  })
+
   it('returns an L3 cover asset after FFmpeg is unavailable', async () => {
     const coverBytes = Uint8Array.of(0x89, 0x50, 0x4e, 0x47)
     const fetchImpl = vi.fn<typeof fetch>().mockResolvedValue(new Response(coverBytes, {
@@ -180,7 +196,7 @@ describe('FfmpegKeyframeExtractor', () => {
   it('disables remote video redirects and rejects a cover redirect to another origin', async () => {
     const videoUrl = 'https://media.example.test/video.mp4'
     const headers = { Referer: 'https://media.example.test/' }
-    const fetchImpl = vi.fn<typeof fetch>().mockResolvedValueOnce(new Response(null, {
+    const fetchImpl = vi.fn<typeof fetch>().mockImplementation(async () => new Response(null, {
       status: 302, headers: { location: 'https://other.example.test/cover.png' },
     }))
     const extractor = new FfmpegKeyframeExtractor({ ffmpegPath, fetchImpl })
@@ -190,15 +206,11 @@ describe('FfmpegKeyframeExtractor', () => {
       media: { kind: 'video', durationSec: 10, remoteUrl: videoUrl, downloadHeaders: headers },
       fallbackCoverHeaders: headers,
     })).resolves.toEqual([])
-    expect(execFile).toHaveBeenCalledExactlyOnceWith(
-      ffmpegPath,
-      ['-hide_banner', '-loglevel', 'error', '-y', '-protocol_whitelist', 'http,https,tcp,tls',
-        '-max_redirects', '0', '-headers', 'Referer: https://media.example.test/\r\n',
-        '-ss', '5', '-i', videoUrl, '-frames:v', '1', '-q:v', '4', expect.any(String)],
-      expect.any(Object),
-      expect.any(Function),
-    )
-    expect(fetchImpl).toHaveBeenCalledExactlyOnceWith(fallbackCoverUrl, { headers, redirect: 'manual' })
+    expect(execFile).not.toHaveBeenCalled()
+    expect(fetchImpl.mock.calls[0]?.[0]).toBe(videoUrl)
+    expect(fetchImpl.mock.calls[0]?.[1]).toMatchObject({ headers, redirect: 'manual' })
+    expect(fetchImpl.mock.calls[0]?.[1]?.signal).toBeInstanceOf(AbortSignal)
+    expect(fetchImpl).toHaveBeenNthCalledWith(2, fallbackCoverUrl, { headers, redirect: 'manual' })
   })
 
   it.each([

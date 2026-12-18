@@ -163,3 +163,12 @@ textarea.zz-editor { min-height: 18rem; font-family: var(--zz-font-mono); }
 @media (prefers-reduced-motion: reduce) {
   *, *::before, *::after { animation: none !important; transition: none !important; scroll-behavior: auto !important; }
 }
+
+
+.zz-markdown .zz-frame { display: block; width: 100%; border: 1px solid var(--zz-border-color-default); background: var(--zz-bg-color-page); color: var(--zz-text-color-primary); padding: 0; border-radius: var(--zz-radius-sm); cursor: zoom-in; overflow: hidden; }
+.zz-markdown .zz-frame img { display: block; margin: 0; border-radius: 0; }
+.zz-frame > span, .zz-frame-zoom form { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 8px 14px; font-size: 14px; text-align: left; }
+.zz-frame > span > span { font-size: 20px; }
+.zz-dialog.zz-frame-zoom { width: min(96vw, 1280px); max-width: 96vw; padding: 0; }
+.zz-frame-zoom button { width: 44px; height: 44px; flex: none; border: 0; border-radius: 50%; cursor: pointer; font-size: 24px; background: var(--zz-bg-color-emphasis); color: inherit; }
+.zz-frame-zoom img { display: block; width: 100%; max-height: 78svh; object-fit: contain; }

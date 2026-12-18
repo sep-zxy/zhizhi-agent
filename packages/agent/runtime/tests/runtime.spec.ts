@@ -18,7 +18,7 @@ import {
   type SubLoopSpec,
   type QuizToolProvider,
 } from '@zhizhi/agent-runtime'
-import { mintSessionId, mintSourceId, mintUserId } from '@zhizhi/brand'
+import { mintCardId, mintSessionId, mintSourceId, mintUserId } from '@zhizhi/brand'
 import type { ChatTurnRequest, SseEvent, TenantContext } from '@zhizhi/contracts'
 import { ZhizhiError } from '@zhizhi/errors'
 
@@ -60,6 +60,52 @@ describe('Pi Agent core runtime integration', () => {
         new Set(['slot_a']),
       ),
     ).toThrow(ZhizhiError)
+  })
+
+  it('检索只给候选，正文单独核实，引用仅关联本轮确实读过且在结论中点名的卡片', async () => {
+    const tenant = testTenant()
+    const events: SseEvent[] = []
+    const target = { id: mintCardId(), title: '温室复测', bodyMarkdown: '读数突变需更换仪表复测。' }
+    const other = { id: mintCardId(), title: '复测日志', bodyMarkdown: '登记两组读数。' }
+    const unread = { id: mintCardId(), title: '温室日志', bodyMarkdown: '只在候选列表出现。' }
+    const cards = [target, other, unread]
+    const registry = createDefaultToolRegistry({
+      kbSearch: {
+        async search() {
+          return { hits: cards.map(card => ({ card, snippet: card.title })) }
+        },
+        async browseIndex() { throw new Error('不应读取目录') },
+        async readCard(ctx, id) {
+          expect(ctx).toEqual(tenant)
+          return { card: cards.find(card => card.id === id) }
+        },
+      },
+    })
+    const faux = createDeterministicFauxProvider()
+    faux.setResponses([
+      fauxAssistantMessage([fauxToolCall('kb_search', { query: '复测' })]),
+      fauxAssistantMessage([
+        fauxToolCall('kb_read_card', { cardId: target.id }),
+        fauxToolCall('kb_read_card', { cardId: other.id }),
+      ]),
+      fauxAssistantMessage('《温室复测》要求更换仪表复测。《温室日志》未查证。'),
+    ])
+    const result = await runPiAgentTurn({
+      tenant, sessionId: mintSessionId(), registry, fauxProvider: faux,
+      request: {
+        pageScene: 'chat_qa', message: '温室读数突变怎么办？',
+        switches: { skillGenCard: false, quizTools: { mcq: false, tf: false, blank: false, qa: false } },
+        pinnedSlotIds: [], contextCardIds: [],
+      },
+      emit(event) { events.push(event) },
+    })
+    const search = result.turnMessages.find(m => m.role === 'toolResult' && m.toolName === 'kb_search')
+    expect(JSON.stringify(search)).toContain(unread.id)
+    expect(JSON.stringify(search)).not.toContain('bodyMarkdown')
+    expect(JSON.stringify(result.turnMessages)).toContain(target.bodyMarkdown)
+    expect(events.filter(event => event.type === 'citation')).toEqual([
+      { type: 'citation', citation: { kind: 'wiki_card', id: target.id, title: target.title, snippet: target.bodyMarkdown } },
+    ])
   })
 
   it('checks for an available quiz slot before generating a persisted question', async () => {

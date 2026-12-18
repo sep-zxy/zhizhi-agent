@@ -91,7 +91,10 @@ const StreamSchema = z.object({
   baseUrl: z.string().optional(), base_url: z.string().optional(), url: z.string().optional(), bandwidth: z.number().optional(),
 })
 const PlayUrlSchema = z.object({
-  dash: z.object({ audio: z.array(StreamSchema).nullish() }).optional(),
+  dash: z.object({
+    audio: z.array(StreamSchema).nullish(),
+    video: z.array(StreamSchema.extend({ height: z.number().optional() })).nullish(),
+  }).nullish(),
   durl: z.array(StreamSchema).optional(),
 })
 
@@ -197,10 +200,19 @@ export class BilibiliSourcePlugin implements SourcePlugin {
       this.readTranscript(params, cookie, signal),
       this.readTags(metadata, signal),
     ])
-    const audioUrl = transcript.length ? undefined : await this.playUrl({ ...params, fnval: '16' }, cookie, signal, true)
-    const frameUrl = await this.playUrl({ ...params, qn: '16', fnval: '1' }, cookie, signal, false)
+    const dash = (await this.playStreams({ ...params, fnval: '16' }, cookie, signal))?.dash
+    const audioUrl = transcript.length ? undefined : firstMediaUrl(
+      [...(dash?.audio ?? [])].sort((a, b) => (a.bandwidth ?? 0) - (b.bandwidth ?? 0)),
+    )
+    // 优先选清晰的独立视频轨，避免低清画面中读不清操作文字。
+    const videoUrl = firstMediaUrl((dash?.video ?? []).filter(item => item.height && item.height <= 720)
+      .sort((a, b) => (b.height ?? 0) - (a.height ?? 0) || (b.bandwidth ?? 0) - (a.bandwidth ?? 0)))
+    const muxedUrl = !videoUrl || (!audioUrl && !transcript.length)
+      ? firstMediaUrl((await this.playStreams({ ...params, qn: '16', fnval: '1' }, cookie, signal))?.durl ?? [])
+      : undefined
+    const frameUrl = videoUrl ?? muxedUrl
     const frameMediaRef = this.reference(frameUrl, 'video', durationSec)
-    const mediaRef = this.reference(audioUrl, 'audio', durationSec) ?? frameMediaRef
+    const mediaRef = this.reference(audioUrl, 'audio', durationSec) ?? this.reference(muxedUrl, 'video', durationSec)
     const counts = [
       ['播放', metadata.stat?.view], ['点赞', metadata.stat?.like], ['收藏', metadata.stat?.favorite], ['评论', metadata.stat?.reply],
     ].flatMap(([label, count]) => typeof count === 'number' ? [`${label} ${count}`] : [])
@@ -286,24 +298,25 @@ export class BilibiliSourcePlugin implements SourcePlugin {
     return []
   }
 
-  private async playUrl(
-    params: Record<string, string>, cookie: string | undefined, signal: AbortSignal | undefined, audioOnly: boolean,
-  ): Promise<string | undefined> {
+  private async playStreams(
+    params: Record<string, string>, cookie: string | undefined, signal: AbortSignal | undefined,
+  ): Promise<z.infer<typeof PlayUrlSchema> | undefined> {
     try {
-      const streams = await this.api.signed('/x/player/wbi/playurl', params, PlayUrlSchema, cookie, signal)
-      const items = audioOnly
-        ? [...(streams.dash?.audio ?? [])].sort((a, b) => (a.bandwidth ?? 0) - (b.bandwidth ?? 0))
-        : streams.durl ?? []
-      for (const item of items) {
-        const url = mediaUrl(item.baseUrl ?? item.base_url ?? item.url)
-        if (url) return url
-      }
+      return await this.api.signed('/x/player/wbi/playurl', params, PlayUrlSchema, cookie, signal)
     } catch (_error) {
       signal?.throwIfAborted()
       // 媒体接口失败时仍可用封面或简介完成降级采集。
     }
     return undefined
   }
+}
+
+function firstMediaUrl(streams: readonly z.infer<typeof StreamSchema>[]): string | undefined {
+  for (const item of streams) {
+    const url = mediaUrl(item.baseUrl ?? item.base_url ?? item.url)
+    if (url) return url
+  }
+  return undefined
 }
 
 export function createBilibiliPlugin(config?: BilibiliPluginConfig): BilibiliSourcePlugin {

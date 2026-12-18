@@ -9,7 +9,6 @@ import {
   QuizDimensionSchema,
   WIKI_AGENT_SEARCH_LIMIT,
   WikiCardIdSchema,
-  WikiCardDetailSchema,
 } from '@zhizhi/contracts'
 import type {
   CanvasOperation,
@@ -216,7 +215,7 @@ export function createDefaultToolRegistry({ kbSearch, quizGenerator, dispatchIng
     name: 'kb_search',
     label: '检索个人知识库',
     category: 'core',
-    description: '优先按当前 user_id 检索个人 LLM Wiki 知识库并返回相关卡片与出处；无命中时应调用 web_search。',
+    description: '按短关键词或完整术语检索当前用户的知识库。命中仅供选卡，使用 kb_read_card 核实正文后再作答。',
     parameters: {
       type: 'object',
       properties: {
@@ -230,16 +229,10 @@ export function createDefaultToolRegistry({ kbSearch, quizGenerator, dispatchIng
       const count = Math.min(limit, WIKI_AGENT_SEARCH_LIMIT)
       const result = await kbSearch?.search(ctx.tenant, query, count)
       const hits: unknown[] = Array.isArray(result?.['hits']) ? result['hits'].slice(0, count) : []
-      for (const hit of hits) {
-        const parsed = z.object({ card: WikiCardDetailSchema }).safeParse(hit)
-        if (!parsed.success) continue
-        const { id, title, bodyMarkdown } = parsed.data.card
-        ctx.emit({ type: 'citation', citation: { kind: 'wiki_card', id, title, snippet: bodyMarkdown.slice(0, 240) } })
-      }
       return {
         query,
         hits,
-        ...(hits.length === 0 ? { hint: '知识库暂无命中记录，如需要外部权威信息可调用 web_search。' } : {}),
+        ...(hits.length === 0 ? { hint: '未命中。可换用核心术语检索，仍未找到就告知用户缺少依据。仅在用户要求联网且 web_search 确有结果时引用外部资料。' } : {}),
       }
     },
   })
@@ -443,7 +436,7 @@ function registerWikiTools(registry: ZhizhiToolRegistry, kbSearch: KbSearchProvi
     name: 'kb_read_card',
     label: '读取知识卡',
     category: 'core',
-    description: '按卡片编号读取 Markdown 正文、出处、个人笔记和六组方向关系。',
+    description: '传入命中卡片的 id，核对正文和出处。只选与问题直接相关的卡，答复中用《完整卡名》注明实际依据。',
     parameters: { type: 'object', properties: { cardId: { type: 'string' } }, required: ['cardId'] },
     async execute(args, ctx) {
       const { cardId } = toolInput(KbReadCardToolInputSchema.safeParse(args))
