@@ -38,11 +38,24 @@ function AccountPanel({ api, onSessionChange }: SettingsProps): ReactElement {
   const [password, setPassword] = useState('')
   const [showPassword, setShowPassword] = useState(false)
   const [displayName, setDisplayName] = useState('')
+  const [inviteCode, setInviteCode] = useState('')
+  const [inviteRequired, setInviteRequired] = useState<boolean>()
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState<string | null>(null)
 
+  useEffect(() => {
+    if (mode !== 'register') return
+    let current = true
+    void api.registrationPolicy().then((policy) => {
+      if (current) setInviteRequired(policy.inviteRequired)
+    }).catch((reason: unknown) => {
+      if (current) setError(errorMessage(reason))
+    })
+    return () => { current = false }
+  }, [api, mode])
+
   async function submit(): Promise<void> {
-    if (busy) return
+    if (busy || (mode === 'register' && inviteRequired === undefined)) return
     if (mode === 'register' && !displayName.trim()) {
       setError('请输入显示名称。')
       return
@@ -52,7 +65,10 @@ function AccountPanel({ api, onSessionChange }: SettingsProps): ReactElement {
     try {
       const next = mode === 'login'
         ? await api.login({ email: email.trim(), password })
-        : await api.register({ email: email.trim(), password, displayName: displayName.trim() })
+        : await api.register({
+          email: email.trim(), password, displayName: displayName.trim(),
+          ...(inviteRequired ? { inviteCode: inviteCode.trim() } : {}),
+        })
       setPassword('')
       onSessionChange(next)
     } catch (reason) {
@@ -76,6 +92,8 @@ function AccountPanel({ api, onSessionChange }: SettingsProps): ReactElement {
           setError(null)
           setShowPassword(false)
           setPassword('')
+          setInviteCode('')
+          setInviteRequired(undefined)
           setMode(next)
         }}
         items={[{ id: 'login', label: '登录' }, { id: 'register', label: '注册账号' }]}>
@@ -87,6 +105,8 @@ function AccountPanel({ api, onSessionChange }: SettingsProps): ReactElement {
               onChange={event => setEmail(event.target.value)} required disabled={busy} />
             {registering && <TextField label="显示名称" autoComplete="nickname" value={displayName} placeholder="希望知枝怎么称呼你？"
               onChange={event => setDisplayName(event.target.value)} required maxLength={60} disabled={busy} />}
+            {registering && inviteRequired && <TextField label="邀请码" value={inviteCode} placeholder="请输入邀请码"
+              autoComplete="off" onChange={event => setInviteCode(event.target.value)} required maxLength={128} disabled={busy} />}
             <div className="auth-password">
               <TextField label="密码" type={showPassword ? 'text' : 'password'} autoComplete={registering ? 'new-password' : 'current-password'}
                 value={password} onChange={event => setPassword(event.target.value)} required minLength={registering ? 8 : 1}
@@ -97,7 +117,7 @@ function AccountPanel({ api, onSessionChange }: SettingsProps): ReactElement {
               </button>
             </div>
             {error && <Feedback tone="error">{error}</Feedback>}
-            <PillButton type="submit" loadingLabel={busy ? '正在提交…' : undefined}>
+            <PillButton type="submit" disabled={registering && inviteRequired === undefined} loadingLabel={busy ? '正在提交…' : undefined}>
               {registering ? '创建账号' : '登录'}<Icon name="arrow" />
             </PillButton>
           </form>

@@ -351,6 +351,8 @@
 }
 .settings-model .settings-scene-note { min-height: 30px; }
 .settings-model .zz-segment:hover { color: var(--zz-brand-color); }
+.auth-form:has(input[autocomplete=new-password]) .zz-stack { gap: 10px; }
+.auth-form:has(input[autocomplete=new-password]) .zz-segments { margin-block: 12px; }
 @media (max-width: 850px) {
   .settings-dashboard .settings-profile { padding: 0 6px; background: transparent; box-shadow: none; border: 0; }
   .settings-dashboard .settings-profile .zz-pill { background: transparent; border: 0; box-shadow: none; font-size: 13px; }

@@ -43,6 +43,22 @@ describe('server foundation: multi-tenant auth, canvas memory, SSE turn & jobs',
     expect(body.agentRuntime.piAgentAvailable).toBe(true)
   })
 
+  it('checks invitations before creating accounts and leaves login independent of invitations', async () => {
+    const code = crypto.getRandomValues(new Uint32Array(2)).join('')
+    const gated = createServerApp(createDefaultDependencies(dbHandle, new LocalFsStorageProvider(tempStorageDir),
+      'test-secret-key-32-bytes-minimum!!', { ZHIZHI_INVITE_CODE: code }))
+    const policy = await gated.request('/api/v1/auth/registration')
+    expect(await policy.json()).toEqual({ inviteRequired: true })
+    const account = { email: 'invited@example.test', displayName: 'Invited', password: 'example-password' }
+    const request = (path: string, inviteCode?: string) => gated.request('/api/v1/auth/' + path, {
+      method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ ...account, inviteCode }),
+    })
+    expect((await request('register')).status).toBe(403)
+    expect((await request('register', 'invalid')).status).toBe(403)
+    expect((await request('register', code)).status).toBe(201)
+    expect((await request('login')).status).toBe(200)
+  })
+
   it('enforces strict tenant isolation between two registered users', async () => {
     const regA = await app.request('/api/v1/auth/register', {
       method: 'POST',

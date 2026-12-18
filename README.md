@@ -100,6 +100,8 @@ pnpm dev
 
 在「知识来源」可导入抖音或 B 站链接，以及 20 MB 内的 MD、TXT、PDF 和 DOCX。候选知识卡在来源工作台确认后保存。B 站扫码绑定在「设置」中完成。无原生字幕时，配置 `ZHIZHI_ASR_BASE_URL` 与 `ZHIZHI_ASR_API_KEY` 才能启用音频转写。
 
+设置服务端环境变量 `ZHIZHI_INVITE_CODE` 可启用邀请码注册，未设置时允许公开注册。更换邀请码后重启服务，已注册账号仍可直接登录。
+
 生产环境需要设置独立随机的 `ZHIZHI_MASTER_KEY`，用于加密模型与 B 站凭证。本地开发缺少该变量时使用 `ZHIZHI_JWT_SECRET` 派生密钥。使用自定义模型服务时，通过 `ZHIZHI_MODEL_BASE_URLS` 设置以逗号分隔的允许源，例如 `https://model.example.com`。
 
 运行全套类型检查、Lint、5 条静态门禁与测试：

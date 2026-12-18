@@ -1,4 +1,5 @@
 import { Hono } from 'hono'
+import { createHash, timingSafeEqual } from 'node:crypto'
 import { join, posix } from 'node:path'
 import { cors } from 'hono/cors'
 import { streamSSE } from 'hono/streaming'
@@ -106,6 +107,7 @@ export interface ServerDependencies {
   readonly sessionHistory: SessionHistoryStore
   readonly runAgentTurn: typeof runPiAgentTurn
   readonly jwtSecret: string
+  readonly inviteCodeHash?: Buffer
   readonly secrets: SecretCipher
   readonly modelBaseOrigins: ReadonlySet<string>
   readonly testModelConnection: typeof runPiSubLoopTask
@@ -120,7 +122,10 @@ const RegisterBodySchema = z.object({
   email: z.string().email(),
   displayName: z.string().min(1).max(60),
   password: z.string().min(8).max(128),
+  inviteCode: z.string().trim().max(128).optional(),
 })
+
+const hashInvite = (code: string) => createHash('sha256').update(code).digest()
 
 const LoginBodySchema = z.object({
   email: z.string().email(),
@@ -196,7 +201,11 @@ export function createServerApp(deps: ServerDependencies): Hono<{ Variables: App
     })
   })
 
-  // V1 原生多人账号注册与登录
+  app.get('/api/v1/auth/registration', (c) => {
+    c.header('Cache-Control', 'no-store')
+    return c.json({ inviteRequired: Boolean(deps.inviteCodeHash) })
+  })
+
   app.post('/api/v1/auth/register', async (c) => {
     const raw: unknown = await c.req.json()
     const parsed = RegisterBodySchema.safeParse(raw)
@@ -207,7 +216,11 @@ export function createServerApp(deps: ServerDependencies): Hono<{ Variables: App
         details: { issues: parsed.error.issues },
       })
     }
-    const created = await registerUser(deps.dbHandle, parsed.data)
+    const { inviteCode, ...account } = parsed.data
+    if (deps.inviteCodeHash && (!inviteCode || !timingSafeEqual(hashInvite(inviteCode), deps.inviteCodeHash))) {
+      throw new ZhizhiError({ code: 'FORBIDDEN', message: '邀请码不正确，请核对后再试。' })
+    }
+    const created = await registerUser(deps.dbHandle, account)
     const token = await signAccessToken({ userId: created.userId, role: 'user' }, deps.jwtSecret)
     return c.json({ user: created, accessToken: token }, 201)
   })
@@ -519,6 +532,7 @@ export function createDefaultDependencies(
   quizOverrides: Omit<QuizDomainDeps, 'dbHandle' | 'storage'> = {},
 ): ServerDependencies {
   const jobs = new DbJobQueue(dbHandle)
+  const inviteCode = z.string().trim().min(1).max(128).optional().parse(env['ZHIZHI_INVITE_CODE'])
   const secrets = createSecretCipher(jwtSecret, env)
   const plugins = new SourcePluginRegistry()
   plugins.register(createDouyinPluginFromEnv(env))
@@ -608,6 +622,7 @@ export function createDefaultDependencies(
       dispatchIngest: (input, tenant, signal) => dispatchChatIngest(jobs, plugins, tenant, input, signal),
     }),
     jwtSecret,
+    ...(inviteCode ? { inviteCodeHash: hashInvite(inviteCode) } : {}),
     secrets,
     modelBaseOrigins: new Set(['https://api.openai.com', 'https://api.deepseek.com',
       ...(env['ZHIZHI_MODEL_BASE_URLS'] ?? '').split(',').map(value => value.trim()).filter(Boolean),

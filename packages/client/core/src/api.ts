@@ -219,9 +219,15 @@ export class ZhizhiApiClient {
     this.fetchImpl = config.fetchImpl ?? ((input, init) => globalThis.fetch(input, init))
   }
 
+  async registrationPolicy(): Promise<{ inviteRequired: boolean }> {
+    const raw = await this.requestJson('/api/v1/auth/registration', {})
+    return parseOrThrow(z.object({ inviteRequired: z.boolean() }), raw, 'Invalid registration policy')
+  }
+
   async register(params: {
     readonly email: string
     readonly displayName: string
+    readonly inviteCode?: string
     readonly password: string
   }): Promise<AuthSession> {
     const raw = await this.requestJson('/api/v1/auth/register', {
