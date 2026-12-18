@@ -9,7 +9,7 @@ import {
   index,
   vector,
 } from 'drizzle-orm/pg-core'
-import { WIKI_EMBEDDING_DIMENSIONS } from '@zhizhi/contracts'
+import { WIKI_EMBEDDING_DIMENSIONS, type WikiCardKind } from '@zhizhi/contracts'
 
 /**
  * 1. 账号与多租户基座（V1 原生多人隔离，本地单机复用单账号）
@@ -90,7 +90,11 @@ export const wikiCards = pgTable('wiki_cards', {
   id: text('id').primaryKey(),
   userId: text('user_id').notNull().references(() => users.id, { onDelete: 'cascade' }),
   title: text('title').notNull(),
-  bodyMarkdown: text('body_markdown').notNull(),
+  cardKind: text('card_kind').$type<WikiCardKind>().notNull().default('concept'),
+  filePath: text('file_path').notNull(),
+  contentHash: text('content_hash').notNull(),
+  charCount: integer('char_count').notNull().default(0),
+  searchTerms: text('search_terms').notNull().default(''),
   summary: text('summary').notNull().default(''),
   embedding: vector('embedding', { dimensions: WIKI_EMBEDDING_DIMENSIONS }),
   currentVersionNo: integer('current_version_no').notNull().default(1),
@@ -109,7 +113,7 @@ export const wikiCardVersions = pgTable('wiki_card_versions', {
   cardId: text('card_id').notNull().references(() => wikiCards.id, { onDelete: 'cascade' }),
   versionNo: integer('version_no').notNull(),
   title: text('title').notNull(),
-  bodyMarkdown: text('body_markdown').notNull(),
+  filePath: text('file_path').notNull(),
   changeSummary: text('change_summary'),
   createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
 }, t => [
@@ -122,7 +126,8 @@ export const wikiTopics = pgTable('wiki_topics', {
   userId: text('user_id').notNull().references(() => users.id, { onDelete: 'cascade' }),
   parentTopicId: text('parent_topic_id'),
   title: text('title').notNull(),
-  guideMarkdown: text('guide_markdown').notNull().default(''),
+  filePath: text('file_path').notNull(),
+  searchTerms: text('search_terms').notNull().default(''),
   embedding: vector('embedding', { dimensions: WIKI_EMBEDDING_DIMENSIONS }),
   createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
 }, t => [
@@ -144,7 +149,7 @@ export const wikiEdges = pgTable('wiki_edges', {
   userId: text('user_id').notNull().references(() => users.id, { onDelete: 'cascade' }),
   fromCardId: text('from_card_id').notNull().references(() => wikiCards.id, { onDelete: 'cascade' }),
   toCardId: text('to_card_id').notNull().references(() => wikiCards.id, { onDelete: 'cascade' }),
-  relationType: text('relation_type').notNull(), // prerequisite | contrast | supplement
+  relationType: text('relation_type').notNull(), // prerequisite | applies | contrast | supplement
   reason: text('reason').notNull(),
   createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
 }, t => [
@@ -172,6 +177,7 @@ export const cardQuestions = pgTable('card_questions', {
   cardId: text('card_id').notNull().references(() => wikiCards.id, { onDelete: 'cascade' }),
   cardVersionNo: integer('card_version_no').notNull(),
   sourceId: text('source_id'),
+  sourceWrongBookId: text('source_wrong_book_id'),
   toolType: text('tool_type').notNull(), // mcq | tf | blank | qa | code_predict
   dimension: text('dimension').notNull(), // understanding | scenario_prediction
   coverageSummary: text('coverage_summary').notNull(),
@@ -203,6 +209,7 @@ export const wrongBook = pgTable('wrong_book', {
   cardVersionNo: integer('card_version_no').notNull(),
   status: text('status').notNull().default('active'), // active | archived | deleted
   wrongCount: integer('wrong_count').notNull().default(1),
+  consecutiveCorrectCount: integer('consecutive_correct_count').notNull().default(0),
   lastWrongAt: timestamp('last_wrong_at', { withTimezone: true }).notNull().defaultNow(),
   archivedAt: timestamp('archived_at', { withTimezone: true }),
 }, t => [

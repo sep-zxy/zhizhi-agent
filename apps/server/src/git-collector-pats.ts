@@ -75,7 +75,7 @@ export async function revokeGitCollectorPat(dbHandle: DatabaseHandle, tenant: Te
         eq(gitCollectorPats.id, id),
         eq(gitCollectorPats.scope, GIT_COLLECTOR_PAT_SCOPE),
       ))
-      .returning({ id: gitCollectorPats.id })
+      .returning()
     if (!revoked) throw new ZhizhiError({ code: 'NOT_FOUND', message: 'Git collector token not found' })
   })
 }

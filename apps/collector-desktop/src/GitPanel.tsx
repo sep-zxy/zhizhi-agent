@@ -97,7 +97,7 @@ export function GitPanel({ settings, onSettings }: { readonly settings: Settings
     let unlisten: (() => void) | undefined
     void listen<RepoDelivery>('git-delivery', ({ payload }) => {
       if (active) setRepos(previous => previous.map(repo => repo.id === payload.repoId ? { ...repo, delivery: payload } : repo))
-    }, { target: 'main' }).then(stop => {
+    }, { target: 'main' }).then((stop) => {
       if (active) unlisten = stop
       else stop()
     }).catch(() => {
@@ -149,7 +149,7 @@ export function GitPanel({ settings, onSettings }: { readonly settings: Settings
   async function prepare(): Promise<void> {
     setConfirmation(null)
     const batch = await invoke<BatchReview>('prepare_git_batch', { inputs: selected.map(inputFor) })
-    setRepos(previous => previous.map(repo => {
+    setRepos(previous => previous.map((repo) => {
       const rejected = batch.rejected.find(item => item.repoId === repo.id)
       return rejected ? { ...repo, delivery: { status: 'rejected', message: rejected.message } } : repo
     }))
@@ -170,7 +170,7 @@ export function GitPanel({ settings, onSettings }: { readonly settings: Settings
     const ids = new Set(batch.rows.map(row => row.repoId))
     setRepos(previous => previous.map(repo => ids.has(repo.id) ? { ...repo, preview: null, delivery: null } : repo))
     const reports = await invoke<RepoDelivery[]>('upload_git_batch', { id: batch.id, target: confirmed.target })
-    setRepos(previous => previous.map(repo => {
+    setRepos(previous => previous.map((repo) => {
       const delivery = reports.find(report => report.repoId === repo.id)
       return delivery ? { ...repo, delivery } : repo
     }))
@@ -235,7 +235,7 @@ export function GitPanel({ settings, onSettings }: { readonly settings: Settings
           </div>
         </section>
       ) : null}
-      {repos.map(repo => {
+      {repos.map((repo) => {
         const current = repo.preview?.generation === generation && repo.preview.target === target ? repo.preview : null
         return (
           <section key={repo.id} className="stack settings-sheet" aria-label={`Git 仓库 ${repo.path}`}>

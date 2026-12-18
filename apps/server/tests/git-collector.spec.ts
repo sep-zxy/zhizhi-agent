@@ -1,4 +1,7 @@
 import { createHash } from 'node:crypto'
+import fs from 'node:fs/promises'
+import os from 'node:os'
+import path from 'node:path'
 import { eq } from 'drizzle-orm'
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest'
 import type { runPiSubLoopTask } from '@zhizhi/agent-runtime'
@@ -15,6 +18,7 @@ import { createDatabase, gitCollectorPats, type DatabaseHandle } from '@zhizhi/d
 import { ZhizhiError } from '@zhizhi/errors'
 import { IngestPipelineService } from '@zhizhi/ingest-pipeline'
 import type { StorageProvider } from '@zhizhi/storage'
+import { LocalFsStorageProvider } from '@zhizhi/storage'
 import { createDefaultDependencies, createServerApp } from '../src/app.ts'
 
 const SAMPLE_INPUT: GitSummaryIngestPayload = {
@@ -39,10 +43,15 @@ const nonWritingStorage: StorageProvider = {
   async put() { throw new Error('Git ingest must not write to storage') },
   async get() { throw new Error('Unexpected storage read') },
   async delete() { throw new Error('Unexpected storage delete') },
+  async putAtKey() { throw new Error('Git ingest must not write to storage') },
+  async getText() { throw new Error('Unexpected storage read') },
+  async moveKey() { throw new Error('Unexpected storage write') },
+  async deletePrefix() { throw new Error('Unexpected storage delete') },
 }
 
 describe('Git collector ingest and scoped PAT', () => {
   let dbHandle: DatabaseHandle
+  let tempStorageDir: string
   let app: ReturnType<typeof createServerApp>
   let ownerJwt: string
   let otherJwt: string
@@ -80,7 +89,9 @@ describe('Git collector ingest and scoped PAT', () => {
   beforeAll(async () => {
     dbHandle = await createDatabase({ databaseUrl: 'memory://' })
     await dbHandle.bootstrap()
-    const deps = createDefaultDependencies(dbHandle, nonWritingStorage, 'git-collector-tests-only-jwt-key', {})
+    tempStorageDir = await fs.mkdtemp(path.join(os.tmpdir(), 'zhizhi-git-collector-storage-'))
+    const storage = new LocalFsStorageProvider(tempStorageDir)
+    const deps = createDefaultDependencies(dbHandle, storage, 'git-collector-tests-only-jwt-key', {})
     const ingestPipeline = new IngestPipelineService({
       dbHandle,
       storage: nonWritingStorage,
@@ -94,6 +105,7 @@ describe('Git collector ingest and scoped PAT', () => {
 
   afterAll(async () => {
     await dbHandle.close()
+    await fs.rm(tempStorageDir, { recursive: true, force: true })
   })
 
   it('shows the PAT only once, persists its hash, and scopes metadata and revocation to its owner', async () => {
@@ -174,6 +186,7 @@ describe('Git collector ingest and scoped PAT', () => {
 
   it('rejects legacy and oversized bodies or the generic persistent ingest route before running the model', async () => {
     summarize.mockClear()
+    const beforeJobs: unknown = await (await apiRequest('/api/v1/jobs', ownerJwt)).json()
     const { token } = await issueToken('Bounded input token')
     const legacy = { repoLabel: 'sample', commitRange: SAMPLE_INPUT.commitRange, archSummaryMarkdown: 'Already summarized' }
     expect((await apiRequest(GIT_SUMMARY_INGEST_PATH, token, 'POST', legacy)).status).toBe(400)
@@ -192,7 +205,7 @@ describe('Git collector ingest and scoped PAT', () => {
     expect(misleadingLength.status).toBe(413)
     const queued = { sourceType: 'git_summary', rawText: SAMPLE_INPUT.filteredDiff, runNow: true }
     expect((await apiRequest('/api/v1/sources/ingest', ownerJwt, 'POST', queued)).status).toBe(400)
-    expect(await (await apiRequest('/api/v1/jobs', ownerJwt)).json()).toEqual({ jobs: [] })
+    expect(await (await apiRequest('/api/v1/jobs', ownerJwt)).json()).toEqual(beforeJobs)
     expect(summarize).not.toHaveBeenCalled()
   })
 
@@ -210,6 +223,7 @@ describe('Git collector ingest and scoped PAT', () => {
   it('does not persist or echo provider failures or a model that reproduces source lines', async () => {
     const { token } = await issueToken('Synthetic failure token')
     const before: unknown = await (await apiRequest('/api/v1/sources', ownerJwt)).json()
+    const beforeJobs: unknown = await (await apiRequest('/api/v1/jobs', ownerJwt)).json()
     summarize.mockRejectedValueOnce(new ZhizhiError({ code: 'LLM_PROVIDER_ERROR', message: SAMPLE_INPUT.filteredDiff }))
     const failure = await apiRequest(GIT_SUMMARY_INGEST_PATH, token, 'POST', SAMPLE_INPUT)
     expect(failure.status).toBe(502)
@@ -222,6 +236,6 @@ describe('Git collector ingest and scoped PAT', () => {
     expect(echoed.status).toBe(422)
     expect(await echoed.text()).not.toContain('syntheticSourceFixture')
     expect(await (await apiRequest('/api/v1/sources', ownerJwt)).json()).toEqual(before)
-    expect(await (await apiRequest('/api/v1/jobs', ownerJwt)).json()).toEqual({ jobs: [] })
+    expect(await (await apiRequest('/api/v1/jobs', ownerJwt)).json()).toEqual(beforeJobs)
   })
 })

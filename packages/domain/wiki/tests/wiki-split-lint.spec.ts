@@ -1,40 +1,68 @@
+import fs from 'node:fs/promises'
+import os from 'node:os'
+import path from 'node:path'
 import { and, eq, sql } from 'drizzle-orm'
 import { afterAll, beforeAll, expect, it, vi } from 'vitest'
 import type { SubLoopTaskParams } from '@zhizhi/agent-runtime'
-import { mintAttemptId, mintCardId, mintQuestionId, mintTopicId, mintWrongBookId, type CardId } from '@zhizhi/brand'
+import { mintAttemptId, mintCardId, mintQuestionId, mintWrongBookId, type CardId } from '@zhizhi/brand'
 import { DisabledEmbeddingProvider, type EmbeddingProvider } from '@zhizhi/cap-embedding'
 import {
   SplitPreviewResultSchema, WIKI_CARD_HARD_MAX_CHARS, WIKI_EMBEDDING_DIMENSIONS, WikiLintResultSchema,
+  WikiSourceRefSchema,
   type ConfirmSplitCardInput, type TenantContext,
 } from '@zhizhi/contracts'
 import {
-  cardQuestions, createDatabase, quizAttempts, userApiKeys, userMemories, wikiCards, wikiCardTopics, wikiTopics, withTenant, wrongBook,
+  cardQuestions, createDatabase, quizAttempts, userApiKeys, userMemories, wikiCards, withTenant, wrongBook,
   type DatabaseHandle,
 } from '@zhizhi/db'
 import { DbJobQueue } from '@zhizhi/jobs'
-import { WikiLintService, WikiService } from '../src/index.ts'
+import { LocalFsStorageProvider } from '@zhizhi/storage'
+import {
+  buildCardFilePath, buildVersionHistoryFilePath, extractSearchTerms, hashMarkdown, serializeCardMarkdown,
+  WIKI_MARKDOWN_CONTENT_TYPE, WikiLintService, WikiService,
+} from '../src/index.ts'
 import { INLINE_WIKI_LINK_REASON } from '../src/wiki-links.ts'
 import { insertCardVersion, type WikiTransaction } from '../src/wiki-store.ts'
 import { createTenant, fixtureQuestionPayload, readEdges, readPractice, seedEdge, seedPractice } from './fixtures.ts'
 
 let dbHandle: DatabaseHandle
+let storageRoot: string
+let storage: LocalFsStorageProvider
 const sourceBody = '## 基础知识\n\n基础知识和示例。\n\n## 进阶练习\n\n练习方法和示例。'
 const longSummary = '将练习安排在几个分开的时间点，每次先尝试回忆，再对照原资料查找遗漏。做题后记录造成错误的判断依据，下一次练习时优先检查这些地方。'
 
 beforeAll(async () => {
+  storageRoot = await fs.mkdtemp(path.join(os.tmpdir(), 'zhizhi-wiki-'))
+  storage = new LocalFsStorageProvider(storageRoot)
   dbHandle = await createDatabase({ databaseUrl: 'memory://' })
   await dbHandle.bootstrap()
 }, 30_000)
 
 afterAll(async () => {
   await dbHandle?.close()
+  if (storageRoot) await fs.rm(storageRoot, { recursive: true, force: true })
 })
 
-async function seedCard(tenant: TenantContext, card: Omit<typeof wikiCards.$inferInsert, 'id' | 'userId'>): Promise<CardId> {
+async function seedCard(tenant: TenantContext, input: Pick<typeof wikiCards.$inferInsert, 'title' | 'embedding' | 'summary' | 'personalNote' | 'sourceRefsJson'>
+  & { bodyMarkdown: string }): Promise<CardId> {
   const id = mintCardId()
+  const { bodyMarkdown, ...card } = input
+  const filePath = buildCardFilePath(tenant.userId, 'concept', card.title, id)
+  const historyPath = buildVersionHistoryFilePath(tenant.userId, id, 1)
+  const document = serializeCardMarkdown({
+    id, kind: 'concept', title: card.title, summary: card.summary ?? '', version: 1, updatedAt: new Date(),
+    bodyMarkdown, topics: [], sources: WikiSourceRefSchema.array().parse(card.sourceRefsJson ?? []),
+    personalNote: card.personalNote ?? null,
+  })
+  for (const key of [filePath, historyPath]) {
+    await storage.putAtKey(tenant.userId, key, Buffer.from(document), WIKI_MARKDOWN_CONTENT_TYPE)
+  }
   await withTenant(dbHandle, tenant, db => db.transaction(async (tx: WikiTransaction) => {
-    await tx.insert(wikiCards).values({ id, userId: tenant.userId, ...card })
-    await insertCardVersion(tx, tenant, id, { ...card, currentVersionNo: 1 }, undefined)
+    await tx.insert(wikiCards).values({
+      id, userId: tenant.userId, ...card, filePath,
+      contentHash: hashMarkdown(document), charCount: bodyMarkdown.length, searchTerms: extractSearchTerms(bodyMarkdown),
+    })
+    await insertCardVersion(tx, tenant, id, { ...card, filePath: historyPath, currentVersionNo: 1 }, undefined)
   }))
   return id
 }
@@ -42,21 +70,16 @@ async function seedCard(tenant: TenantContext, card: Omit<typeof wikiCards.$infe
 it('previews without writes, detects changes without a version bump, and atomically replaces only the owned card and its practice', async () => {
   const tenant = await createTenant(dbHandle)
   const other = await createTenant(dbHandle)
-  const topicId = mintTopicId()
-  const foreignTopicId = mintTopicId()
   const source = await seedCard(tenant, {
     title: '知识与练习', bodyMarkdown: sourceBody, sourceRefsJson: [{ title: '讲义' }], personalNote: '用户自己的笔记',
   })
   const foreignCard = await seedCard(other, { title: '其他用户', bodyMarkdown: sourceBody })
   await seedPractice(dbHandle, tenant, source, 1)
   await seedPractice(dbHandle, other, foreignCard, 1)
-  await withTenant(dbHandle, tenant, async (db) => {
-    await db.insert(wikiTopics).values({ id: topicId, userId: tenant.userId, title: '本人主题' })
-    await db.insert(wikiCardTopics).values({ cardId: source, userId: tenant.userId, topicId })
-  })
-  await withTenant(dbHandle, other, async (db) => {
-    await db.insert(wikiTopics).values({ id: foreignTopicId, userId: other.userId, title: '其他用户主题' })
-  })
+  const fixtureWiki = new WikiService({ dbHandle, storage, jobs: new DbJobQueue(dbHandle) })
+  const { id: topicId } = await fixtureWiki.createTopic(tenant, { title: '本人主题' })
+  await fixtureWiki.setCardTopics(tenant, source, { topicIds: [topicId] })
+  const { id: foreignTopicId } = await fixtureWiki.createTopic(other, { title: '其他用户主题' })
   const jobs = new DbJobQueue(dbHandle)
   jobs.registerHandler('card_auto_quiz', async () => ({}))
   jobs.registerHandler('card_auto_link', async () => ({}))
@@ -66,7 +89,7 @@ it('previews without writes, detects changes without a version bump, and atomica
     embed: vi.fn(async () => [embedding]),
   }
   const runSubLoop = vi.fn(async () => ({ text: '', modelId: 'fixture', provider: 'test', tokensUsed: 0, isFaux: true }))
-  const wiki = new WikiService({ dbHandle, jobs, runSubLoop, embeddingProvider })
+  const wiki = new WikiService({ dbHandle, storage, jobs, runSubLoop, embeddingProvider })
   const getSource = () => wiki.getCard(tenant, source)
   const original = await getSource()
   const practice = await readPractice(dbHandle, tenant, [source])
@@ -158,7 +181,7 @@ it('previews without writes, detects changes without a version bump, and atomica
 it('rejects an invalid temp key or a final body exceeding the hard limit after link rewriting before writing anything', async () => {
   const tenant = await createTenant(dbHandle)
   const jobs = new DbJobQueue(dbHandle)
-  const wiki = new WikiService({ dbHandle, jobs, embeddingProvider: new DisabledEmbeddingProvider() })
+  const wiki = new WikiService({ dbHandle, storage, jobs, embeddingProvider: new DisabledEmbeddingProvider() })
   const source = await seedCard(tenant, { title: '长度边界', bodyMarkdown: sourceBody })
   await seedPractice(dbHandle, tenant, source, 1)
   const before = await wiki.getCard(tenant, source)
@@ -182,7 +205,7 @@ it('rejects an invalid temp key or a final body exceeding the hard limit after l
 
 it('rejects a stale split revision after a personal-note-only edit and preserves the new note', async () => {
   const tenant = await createTenant(dbHandle)
-  const wiki = new WikiService({ dbHandle, jobs: new DbJobQueue(dbHandle) })
+  const wiki = new WikiService({ dbHandle, storage, jobs: new DbJobQueue(dbHandle) })
   const source = await seedCard(tenant, { title: '知识与练习', bodyMarkdown: sourceBody, personalNote: '旧笔记' })
   const preview = await wiki.previewSplit(tenant, source, {})
   expect(preview.draftCards[0]?.personalNote).toBe('旧笔记')
@@ -201,7 +224,7 @@ it('rejects a stale split revision after a personal-note-only edit and preserves
 
 it('invalidates a split preview when any practice record that would be deleted changes', async () => {
   const tenant = await createTenant(dbHandle)
-  const wiki = new WikiService({ dbHandle, jobs: new DbJobQueue(dbHandle) })
+  const wiki = new WikiService({ dbHandle, storage, jobs: new DbJobQueue(dbHandle) })
   const source = await seedCard(tenant, { title: '待拆卡', bodyMarkdown: sourceBody })
   const other = await seedCard(tenant, { title: '另一张卡', bodyMarkdown: sourceBody })
   const questionId = mintQuestionId()
@@ -262,7 +285,7 @@ it('invalidates a split preview when any practice record that would be deleted c
 
 it('preserves all 13,900 characters of a legacy card in fallback preview and confirmed cards', async () => {
   const tenant = await createTenant(dbHandle)
-  const wiki = new WikiService({ dbHandle, jobs: new DbJobQueue(dbHandle) })
+  const wiki = new WikiService({ dbHandle, storage, jobs: new DbJobQueue(dbHandle) })
   const first = `\n  \n## 第一节\n\n${'甲'.repeat(4500)}\r\n\r\n`
   const second = `## 第二节\n\n${'乙'.repeat(4500)}\n\n`
   const thirdHeading = '## 第三节\n\n'
@@ -285,7 +308,7 @@ it('preserves all 13,900 characters of a legacy card in fallback preview and con
 
 it('uses a safe boundary for supplementary Unicode without a heading and supports exactly four full cards', async () => {
   const tenant = await createTenant(dbHandle)
-  const wiki = new WikiService({ dbHandle, jobs: new DbJobQueue(dbHandle) })
+  const wiki = new WikiService({ dbHandle, storage, jobs: new DbJobQueue(dbHandle) })
   const flank = '字'.repeat(WIKI_CARD_HARD_MAX_CHARS / 2)
   const emojiBody = `${flank}📚${flank}`
   const source = await seedCard(tenant, { title: '无标题长卡', bodyMarkdown: emojiBody })
@@ -304,7 +327,7 @@ it('uses a safe boundary for supplementary Unicode without a heading and support
 
 it('rejects a legacy card larger than four full cards without creating a truncated preview', async () => {
   const tenant = await createTenant(dbHandle)
-  const wiki = new WikiService({ dbHandle, jobs: new DbJobQueue(dbHandle) })
+  const wiki = new WikiService({ dbHandle, storage, jobs: new DbJobQueue(dbHandle) })
   const bodyMarkdown = '字'.repeat(4 * WIKI_CARD_HARD_MAX_CHARS + 1)
   const source = await seedCard(tenant, { title: '超过四卡容量', bodyMarkdown })
   await expect(wiki.previewSplit(tenant, source, {})).rejects.toMatchObject({
@@ -317,7 +340,7 @@ it('rejects a legacy card larger than four full cards without creating a truncat
 
 it('rejects the inline link marker in confirmed explicit edges before writing any cards', async () => {
   const tenant = await createTenant(dbHandle)
-  const wiki = new WikiService({ dbHandle, jobs: new DbJobQueue(dbHandle) })
+  const wiki = new WikiService({ dbHandle, storage, jobs: new DbJobQueue(dbHandle) })
   const source = await seedCard(tenant, { title: '知识与练习', bodyMarkdown: sourceBody })
   const preview = await wiki.previewSplit(tenant, source, {})
   const edges = [{ fromTempKey: 'part-1', toTempKey: 'part-2', relationType: 'supplement' as const, reason: ` ${INLINE_WIKI_LINK_REASON} ` }]
@@ -335,7 +358,7 @@ it.each([false, true])('skips split auto-quiz when the preference is off or the 
   await withTenant(dbHandle, tenant, async (db) => {
     await db.insert(userMemories).values({ userId: tenant.userId, autoQuizOnSave: !hasHandler })
   })
-  const wiki = new WikiService({ dbHandle, jobs, embeddingProvider: new DisabledEmbeddingProvider() })
+  const wiki = new WikiService({ dbHandle, storage, jobs, embeddingProvider: new DisabledEmbeddingProvider() })
   const source = await seedCard(tenant, { title: '出题条件', bodyMarkdown: sourceBody })
   const preview = await wiki.previewSplit(tenant, source, {})
   await wiki.splitCard(tenant, source, { cards: preview.draftCards, edges: preview.suggestedEdges }, preview.revision)
@@ -344,7 +367,7 @@ it.each([false, true])('skips split auto-quiz when the preference is off or the 
   })
 })
 
-it('accepts model drafts linked to the candidate whitelist and falls back for invalid graphs or foreign links', async () => {
+it('renders structured model drafts, removes foreign links and rejects invalid graphs', async () => {
   const tenant = await createTenant(dbHandle)
   const foreign = await createTenant(dbHandle)
   const source = await seedCard(tenant, { title: '知识与练习', bodyMarkdown: sourceBody })
@@ -356,17 +379,27 @@ it('accepts model drafts linked to the candidate whitelist and falls back for in
       provider: 'test', baseUrl: 'https://example.invalid', encryptedSecret: 'fixture',
     })
   })
+  const draft = {
+    kind: 'concept', summary: longSummary,
+    definition: '先主动回忆所学内容，然后根据原始资料逐项纠正遗漏。',
+    boundariesAndPitfalls: '遇到遗漏时记录形成错误判断的原因，以便下次练习时复核。',
+  }
   const makeResult = (cardId: CardId, secondKey = 'draft-2', reason = '可结合使用') => ({
     text: JSON.stringify({
       draftCards: [
-        { tempKey: 'draft-1', title: '回忆练习', summary: longSummary, bodyMarkdown: `先回忆，再[阅读](wiki://${cardId})。` },
-        { tempKey: secondKey, title: '间隔复习', summary: longSummary, bodyMarkdown: '分散复习时间。' },
+        { ...draft, tempKey: 'draft-1', title: '回忆练习', sections: [{
+          heading: '练习方法',
+          body: `先用自己的话回忆知识点，再尝试[阅读](wiki://${cardId})，并和下一张[间隔复习\\]](wiki://draft-2)结合。`,
+        }] },
+        { ...draft, tempKey: secondKey, title: '间隔复习', sections: [{
+          heading: '复习时间', body: '分散复习时间，把需要掌握的内容分配到几次间隔的练习中。',
+        }] },
       ],
-      suggestedEdges: [{ fromTempKey: 'draft-1', toTempKey: 'draft-2', relationType: 'supplement', reason }],
+      suggestedEdges: [{ fromTempKey: 'draft-1', toTempKey: 'draft-2', relationType: 'applies', reason }],
     }), modelId: 'fixture', provider: 'test', tokensUsed: 0, isFaux: false,
   })
   const runSubLoop = vi.fn(async (_params: SubLoopTaskParams) => makeResult(related))
-  const wiki = new WikiService({ dbHandle, jobs: new DbJobQueue(dbHandle), runSubLoop })
+  const wiki = new WikiService({ dbHandle, storage, jobs: new DbJobQueue(dbHandle), runSubLoop })
   const results = await wiki.previewSplit(tenant, source, { splitInstruction: '按练习方式拆分' })
   expect(results).toMatchObject({ isFaux: false, draftCards: [{ tempKey: 'draft-1' }, { tempKey: 'draft-2' }] })
   const prompt = runSubLoop.mock.calls[0]?.[0].userPrompt
@@ -375,12 +408,25 @@ it('accepts model drafts linked to the candidate whitelist and falls back for in
   expect(prompt).not.toContain('候选私有全文')
   expect(prompt).not.toContain(unowned)
 
-  for (const invalid of [makeResult(unowned), makeResult(related, 'draft-1'), makeResult(related, 'draft-2', INLINE_WIKI_LINK_REASON)]) {
+  expect(results.draftCards[0]?.bodyMarkdown).toContain(`wiki://${related}`)
+  expect(results.draftCards[0]?.bodyMarkdown).toContain('[间隔复习\\]](wiki://draft-2)')
+  runSubLoop.mockResolvedValueOnce(makeResult(unowned))
+  const cleaned = await wiki.previewSplit(tenant, source, {})
+  expect(cleaned.draftCards[0]?.bodyMarkdown).toContain('再尝试阅读')
+  expect(cleaned.draftCards[0]?.bodyMarkdown).not.toContain(unowned)
+  for (const invalid of [makeResult(related, 'draft-1'), makeResult(related, 'draft-2', INLINE_WIKI_LINK_REASON)]) {
     runSubLoop.mockResolvedValueOnce(invalid)
-    const fallback = await wiki.previewSplit(tenant, source, {})
-    expect(fallback).toMatchObject({ isFaux: true, suggestedEdges: [] })
-    expect(fallback.draftCards.map(card => card.title)).toEqual(['基础知识', '进阶练习'])
+    await expect(wiki.previewSplit(tenant, source, {})).rejects.toMatchObject({ code: 'VALIDATION_FAILED' })
   }
+  const confirmed = await wiki.splitCard(tenant, source, { cards: results.draftCards, edges: results.suggestedEdges }, results.revision)
+  const [first, second] = confirmed.createdCards
+  expect(first?.bodyMarkdown).toContain(`[间隔复习\\]](wiki://${second?.id})`)
+  expect(first?.bodyMarkdown).not.toContain('wiki://draft-2')
+  const edges = await readEdges(dbHandle, tenant, confirmed.createdCards.map(({ id }) => id))
+  expect(edges).toContainEqual(expect.objectContaining({
+    fromCardId: first?.id, toCardId: second?.id, relationType: 'supplement', reason: INLINE_WIKI_LINK_REASON,
+  }))
+  await expect(storage.getText(tenant.userId, buildVersionHistoryFilePath(tenant.userId, source, 1))).rejects.toMatchObject({ code: 'NOT_FOUND' })
 })
 
 it('reports oversized, duplicate, orphaned and unsourced cards without crossing tenants', async () => {

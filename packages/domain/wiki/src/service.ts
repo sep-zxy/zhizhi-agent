@@ -29,35 +29,43 @@ import {
   type UpdateWikiCardInput,
   type UpdateWikiTopicInput,
   type WikiCardDetail,
+  type WikiCardKind,
   type WikiCardSummary,
   type WikiCardVersion,
   type WikiEdge,
   type WikiLog,
+  type WikiSourceRef,
   type WikiTopic,
 } from '@zhizhi/contracts'
 import {
-  userMemories, users, wikiCards, wikiCardTopics, wikiCardVersions, wikiLogs, wikiTopics, withTenant,
+  userMemories, wikiCards, wikiCardTopics, wikiCardVersions, wikiLogs, wikiTopics, withTenant,
   type DatabaseHandle,
 } from '@zhizhi/db'
 import { ZhizhiError } from '@zhizhi/errors'
 import type { DbJobQueue } from '@zhizhi/jobs'
+import type { StorageProvider } from '@zhizhi/storage'
+import { buildCardFilePath, buildVersionHistoryFilePath, hashMarkdown, serializeCardMarkdown } from './md-codec.ts'
 import { generateMergeDraft, mergeSourceRefs } from './merge-draft.ts'
 import { migrateCardRelations } from './merge-relations.ts'
 import { confirmSplitInTransaction, generateSplitPreview } from './split-draft.ts'
+import { extractSearchTerms } from './search-terms.ts'
 import { extractFallbackSummary } from './summary-utils.ts'
 import { mintManualSummaryLogId } from './summary-worker.ts'
+import { readCardTopics, readTopicCards, syncTopicDirectories, writeTopicFile } from './index-service.ts'
+import { buildTopicFilePath } from './topic-md.ts'
 import { refreshCardEmbedding, refreshTopicEmbedding, type CardEmbeddingSnapshot } from './wiki-embedding.ts'
 import { syncInlineWikiLinks } from './wiki-links.ts'
 import {
-  assertTopicsOwned, insertCardVersion, insertWikiLog, lockMergeCards, notFound, ownedCard, ownedTopic,
-  parseSourceRefs, readCardDetail, readCardEdges, readCardList, readDeleteImpact, readSubLoopModelRoute,
-  replaceCardTopics, requireCard, type WikiTransaction,
+  assertTopicsOwned, insertCardVersion, insertWikiLog, lockMergeCards, notFound, ownedCard, ownedTopic, parseSourceRefs,
+  readCardDetail, readCardEdges, readCardList, readCardMarkdown, readDeleteImpact, readSubLoopModelRoute,
+  readTopicMarkdown, replaceCardTopics, requireCard, withWikiRead, withWikiWrite, type CardRow, type WikiFileWrites, type WikiTransaction,
 } from './wiki-store.ts'
 import { parseWikiInput } from './wiki-validation.ts'
 
 export interface WikiServiceDeps {
   readonly dbHandle: DatabaseHandle
   readonly jobs: DbJobQueue
+  readonly storage: StorageProvider
   readonly runSubLoop?: typeof runPiSubLoopTask
   readonly embeddingProvider?: EmbeddingProvider
 }
@@ -65,11 +73,11 @@ export interface WikiServiceDeps {
 type QuizHook = { jobType: 'card_auto_quiz'; cardId: CardId; versionNo: number }
   | { jobType: 'card_diff_quiz'; cardId: CardId; fromVersionNo: number; toVersionNo: number }
 
-type MergeCardContent = Pick<WikiCardDetail, 'id' | 'currentVersionNo' | 'title' | 'bodyMarkdown' | 'personalNote' | 'sourceRefs'>
+type MergeCardContent = Pick<WikiCardDetail, 'id' | 'cardKind' | 'currentVersionNo' | 'title' | 'bodyMarkdown' | 'personalNote' | 'sourceRefs'>
 
 function mergeRevision(tenant: TenantContext, target: MergeCardContent, source: MergeCardContent): string {
-  const content = ({ id, currentVersionNo, title, bodyMarkdown, personalNote, sourceRefs }: MergeCardContent) =>
-    [id, currentVersionNo, title, bodyMarkdown, personalNote, sourceRefs] as const
+  const content = ({ id, cardKind, currentVersionNo, title, bodyMarkdown, personalNote, sourceRefs }: MergeCardContent) =>
+    [id, cardKind, currentVersionNo, title, bodyMarkdown, personalNote, sourceRefs] as const
   return createHash('sha256').update(JSON.stringify([tenant.userId, content(target), content(source)])).digest('hex')
 }
 
@@ -87,15 +95,14 @@ export class WikiService {
     const cardId = mintCardId()
     const initial = { title: input.title, bodyMarkdown: input.bodyMarkdown, currentVersionNo: 1,
       summary: input.summary || extractFallbackSummary(input.bodyMarkdown) }
-    const card = await this.write(tenant, async (tx) => {
-      await tx.insert(wikiCards).values({
-        id: cardId, userId: tenant.userId, ...initial, sourceRefsJson: input.sourceRefs ?? [], personalNote: input.personalNote ?? null,
-      })
-      await insertCardVersion(tx, tenant, cardId, initial, input.changeSummary)
-      if (input.topicIds !== undefined) await replaceCardTopics(tx, tenant, cardId, input.topicIds)
+    const card = await this.write(tenant, async (tx, files) => {
+      await createStoredCard(tx, files, tenant, cardId, {
+        ...initial, cardKind: input.cardKind ?? 'concept', sources: input.sourceRefs ?? [], personalNote: input.personalNote ?? null,
+      }, input.topicIds ?? [], input.changeSummary)
       await syncInlineWikiLinks(tx, tenant, cardId, input.bodyMarkdown)
+      await syncTopicDirectories(tx, files, this.deps.storage, tenant, input.topicIds ?? [])
       await insertWikiLog(tx, tenant, 'card_created', { type: 'card', id: cardId }, input.changeSummary ?? `创建「${input.title}」`)
-      return readCardDetail(tx, tenant, cardId)
+      return readCardDetail(tx, this.deps.storage, tenant, cardId)
     })
     this.afterNewCardCommit(tenant, { id: cardId, ...initial }, !input.summary)
     return card
@@ -106,7 +113,7 @@ export class WikiService {
   }
 
   getCard(tenant: TenantContext, cardId: CardId): Promise<WikiCardDetail> {
-    return withTenant(this.deps.dbHandle, tenant, db => readCardDetail(db, tenant, cardId))
+    return this.readSnapshot(tenant, tx => readCardDetail(tx, this.deps.storage, tenant, cardId))
   }
 
   readCardEdges(tenant: TenantContext, cardId: CardId): Promise<WikiEdge[]> {
@@ -115,30 +122,38 @@ export class WikiService {
 
   async updateCard(tenant: TenantContext, cardId: CardId, input: UpdateWikiCardInput): Promise<WikiCardDetail> {
     input = parseWikiInput(UpdateWikiCardInputSchema, input, 'Invalid Wiki card update input')
-    const { card, previousVersionNo, bodyChanged, embeddingSnapshot, embeddingChanged } = await this.write(tenant, async (tx) => {
+    const { card, previousVersionNo, bodyChanged, embeddingSnapshot, embeddingChanged } = await this.write(tenant, async (tx, files) => {
       const previous = await requireCard(tx, tenant, cardId, true)
+      const previousMarkdown = await readCardMarkdown(this.deps.storage, tenant, previous.filePath, cardId)
+      const previousTopics = await readCardTopicIds(tx, tenant, cardId)
       const title = input.title ?? previous.title
-      const bodyMarkdown = input.bodyMarkdown ?? previous.bodyMarkdown
-      const bodyChanged = bodyMarkdown !== previous.bodyMarkdown
+      const cardKind = input.cardKind ?? previous.cardKind
+      const bodyMarkdown = input.bodyMarkdown ?? previousMarkdown.bodyMarkdown
+      const bodyChanged = bodyMarkdown !== previousMarkdown.bodyMarkdown
       const contentChanged = bodyChanged || title !== previous.title
-      const currentVersionNo = previous.currentVersionNo + Number(contentChanged)
+      const newVersion = contentChanged || cardKind !== previous.cardKind
+      const currentVersionNo = previous.currentVersionNo + Number(newVersion)
       const summary = input.summary || (bodyChanged ? extractFallbackSummary(bodyMarkdown) : previous.summary)
-      const embeddingChanged = contentChanged || summary !== previous.summary
-      await tx.update(wikiCards).set({
-        title, bodyMarkdown, summary, currentVersionNo, sourceRefsJson: input.sourceRefs, personalNote: input.personalNote,
-        embedding: embeddingChanged ? null : undefined,
-        masteryLevel: input.masteryLevel, updatedAt: new Date(),
-      }).where(ownedCard(tenant, cardId))
-      if (contentChanged) {
-        await insertCardVersion(tx, tenant, cardId, { title, bodyMarkdown, currentVersionNo }, input.changeSummary)
-      }
+      const embeddingChanged = newVersion || summary !== previous.summary
+      const updatedAt = new Date()
+      const sources = input.sourceRefs ?? previousMarkdown.sources
+      const personalNote = input.personalNote === undefined ? previousMarkdown.personalNote : input.personalNote
       if (input.topicIds !== undefined) await replaceCardTopics(tx, tenant, cardId, input.topicIds)
+      await tx.update(wikiCards).set({
+        title, cardKind, summary, currentVersionNo, sourceRefsJson: sources, personalNote,
+        embedding: embeddingChanged ? null : undefined,
+        masteryLevel: input.masteryLevel, updatedAt,
+      }).where(ownedCard(tenant, cardId))
+      await persistCardMarkdown(tx, files, tenant, cardId, {
+        title, cardKind, bodyMarkdown, summary, currentVersionNo, sources, personalNote, updatedAt,
+      }, previous.filePath, newVersion ? { changeSummary: input.changeSummary } : undefined)
       await syncInlineWikiLinks(tx, tenant, cardId, bodyMarkdown)
+      await syncTopicDirectories(tx, files, this.deps.storage, tenant, [...previousTopics, ...(input.topicIds ?? [])])
       await insertWikiLog(
         tx, tenant, 'card_updated', { type: 'card', id: cardId }, input.changeSummary ?? `更新「${title}」`,
         input.summary ? mintManualSummaryLogId(currentVersionNo) : undefined,
       )
-      const card = await readCardDetail(tx, tenant, cardId)
+      const card = await readCardDetail(tx, this.deps.storage, tenant, cardId)
       return {
         card, previousVersionNo: previous.currentVersionNo, bodyChanged, embeddingChanged,
         embeddingSnapshot: { id: cardId, title, bodyMarkdown, summary, currentVersionNo },
@@ -159,10 +174,13 @@ export class WikiService {
   }
 
   deleteCard(tenant: TenantContext, cardId: CardId): Promise<void> {
-    return this.write(tenant, async (tx) => {
+    return this.write(tenant, async (tx, files) => {
       const card = await requireCard(tx, tenant, cardId, true)
       const impact = await readDeleteImpact(tx, tenant, cardId)
+      const topics = await readCardTopicIds(tx, tenant, cardId)
       await tx.delete(wikiCards).where(ownedCard(tenant, cardId))
+      await syncTopicDirectories(tx, files, this.deps.storage, tenant, topics)
+      scheduleCardFileDeletion(files, tenant, cardId, card.filePath)
       await insertWikiLog(tx, tenant, 'card_deleted', { type: 'card', id: cardId }, `删除「${card.title}」 ${JSON.stringify(impact)}`)
     })
   }
@@ -173,31 +191,38 @@ export class WikiService {
       const versions = await tx.select().from(wikiCardVersions)
         .where(and(eq(wikiCardVersions.userId, tenant.userId), eq(wikiCardVersions.cardId, cardId)))
         .orderBy(desc(wikiCardVersions.versionNo))
-      return versions.map(({ id, versionNo, title, bodyMarkdown, changeSummary, createdAt }) => ({
-        id: asBrand<CardVersionId>(id), cardId, versionNo, title, bodyMarkdown, changeSummary, createdAt: createdAt.toISOString(),
+      return Promise.all(versions.map(async ({ id, versionNo, title, filePath, changeSummary, createdAt }) => {
+        const { bodyMarkdown } = await readCardMarkdown(this.deps.storage, tenant, filePath, cardId)
+        return { id: asBrand<CardVersionId>(id), cardId, versionNo, title, bodyMarkdown, changeSummary, createdAt: createdAt.toISOString() }
       }))
     })
   }
 
   async rollbackCard(tenant: TenantContext, cardId: CardId, input: RollbackWikiCardInput): Promise<WikiCardDetail> {
     const { targetVersionNo } = parseWikiInput(RollbackWikiCardInputSchema, input, 'Invalid Wiki card rollback input')
-    const { detail, next } = await this.write(tenant, async (tx) => {
+    const { detail, next } = await this.write(tenant, async (tx, files) => {
       const card = await requireCard(tx, tenant, cardId, true)
       const [version] = await tx.select().from(wikiCardVersions).where(and(
         eq(wikiCardVersions.userId, tenant.userId), eq(wikiCardVersions.cardId, cardId),
         eq(wikiCardVersions.versionNo, targetVersionNo),
       ))
       if (!version) throw notFound('Card version')
-      const bodyMarkdown = parseWikiInput(CreateWikiCardInputSchema.shape.bodyMarkdown, version.bodyMarkdown,
+      const current = await readCardMarkdown(this.deps.storage, tenant, card.filePath, cardId)
+      const historical = await readCardMarkdown(this.deps.storage, tenant, version.filePath, cardId)
+      const bodyMarkdown = parseWikiInput(CreateWikiCardInputSchema.shape.bodyMarkdown, historical.bodyMarkdown,
         'Wiki card rollback body exceeds the write constraints')
-      const next = { title: version.title, bodyMarkdown, currentVersionNo: card.currentVersionNo + 1,
-        summary: bodyMarkdown === card.bodyMarkdown ? card.summary : extractFallbackSummary(bodyMarkdown) }
+      const next = { title: version.title, currentVersionNo: card.currentVersionNo + 1,
+        summary: bodyMarkdown === current.bodyMarkdown ? card.summary : extractFallbackSummary(bodyMarkdown) }
       const changeSummary = input.changeSummary ?? `回退自 v${targetVersionNo}`
-      await tx.update(wikiCards).set({ ...next, embedding: null, updatedAt: new Date() }).where(ownedCard(tenant, cardId))
-      await insertCardVersion(tx, tenant, cardId, next, changeSummary)
+      const updatedAt = new Date()
+      await tx.update(wikiCards).set({ ...next, embedding: null, updatedAt }).where(ownedCard(tenant, cardId))
+      await persistCardMarkdown(tx, files, tenant, cardId, {
+        ...next, bodyMarkdown, cardKind: card.cardKind, sources: current.sources, personalNote: current.personalNote, updatedAt,
+      }, card.filePath, { changeSummary })
       await syncInlineWikiLinks(tx, tenant, cardId, bodyMarkdown)
+      await syncTopicDirectories(tx, files, this.deps.storage, tenant, await readCardTopicIds(tx, tenant, cardId))
       await insertWikiLog(tx, tenant, 'card_rolled_back', { type: 'card', id: cardId }, changeSummary)
-      return { detail: await readCardDetail(tx, tenant, cardId), next }
+      return { detail: await readCardDetail(tx, this.deps.storage, tenant, cardId), next: { ...next, bodyMarkdown } }
     })
     void this.scheduleCardEmbedding(tenant, { id: cardId, ...next })
     return detail
@@ -209,19 +234,21 @@ export class WikiService {
       throw new ZhizhiError({ code: 'VALIDATION_FAILED', message: 'Invalid Wiki merge preview input', cause: parsed.error })
     }
     const { targetCardId, sourceCardId, mergeInstruction } = parsed.data
-    const { target, source, impact, modelRoute } = await this.readSnapshot(tenant, async (tx) => {
-      const target = await readCardDetail(tx, tenant, targetCardId)
-      const source = await readCardDetail(tx, tenant, sourceCardId)
+    const { target, source, impact, modelRoute, allowedTargets } = await this.readSnapshot(tenant, async (tx) => {
+      const target = await readCardDetail(tx, this.deps.storage, tenant, targetCardId)
+      const source = await readCardDetail(tx, this.deps.storage, tenant, sourceCardId)
       const impact = await readDeleteImpact(tx, tenant, sourceCardId)
       const modelRoute = await readSubLoopModelRoute(tx, tenant)
-      return { target, source, impact, modelRoute }
+      const cards = await tx.select({ id: wikiCards.id }).from(wikiCards).where(eq(wikiCards.userId, tenant.userId))
+      const allowedTargets = new Set(cards.map(({ id }) => id).filter(id => id !== sourceCardId && id !== targetCardId))
+      return { target, source, impact, modelRoute, allowedTargets }
     })
-    const result = await generateMergeDraft(this.runSubLoop, target, source, modelRoute, mergeInstruction)
+    const result = await generateMergeDraft(this.runSubLoop, target, source, modelRoute, mergeInstruction, allowedTargets)
     return { ...result, impact, revision: mergeRevision(tenant, target, source) }
   }
 
   async mergeCards(tenant: TenantContext, input: MergeWikiCardsInput, expectedRevision: string): Promise<MergeWikiCardsResult> {
-    const { result, next, autoSummary } = await this.write(tenant, async (tx) => {
+    const { result } = await this.write(tenant, async (tx, files) => {
       const parsed = MergeWikiCardsInputSchema.safeParse(input)
       if (!parsed.success) {
         throw new ZhizhiError({ code: 'VALIDATION_FAILED', message: 'Wiki merge requires a valid confirmed title and body', cause: parsed.error })
@@ -229,112 +256,156 @@ export class WikiService {
       const { targetCardId, sourceCardId, mergedTitle, mergedBodyMarkdown, mergedSummary, mergedPersonalNote, mergedSourceRefs } =
         parsed.data
       const { target, source } = await lockMergeCards(tx, tenant, targetCardId, sourceCardId)
+      const targetMarkdown = await readCardMarkdown(this.deps.storage, tenant, target.filePath, targetCardId)
+      const sourceMarkdown = await readCardMarkdown(this.deps.storage, tenant, source.filePath, sourceCardId)
       const targetRefs = parseSourceRefs(target.sourceRefsJson)
       const sourceRefs = parseSourceRefs(source.sourceRefsJson)
       const revision = mergeRevision(
         tenant,
-        { ...target, id: targetCardId, sourceRefs: targetRefs },
-        { ...source, id: sourceCardId, sourceRefs },
+        { ...target, id: targetCardId, bodyMarkdown: targetMarkdown.bodyMarkdown, sourceRefs: targetRefs },
+        { ...source, id: sourceCardId, bodyMarkdown: sourceMarkdown.bodyMarkdown, sourceRefs },
       )
       if (expectedRevision !== revision) {
         throw new ZhizhiError({ code: 'CONFLICT', message: 'Wiki cards changed after preview. Generate a new merge preview.' })
       }
-      const bodyChanged = mergedBodyMarkdown !== target.bodyMarkdown
-      const next = { title: mergedTitle, bodyMarkdown: mergedBodyMarkdown, currentVersionNo: target.currentVersionNo + 1,
+      const bodyChanged = mergedBodyMarkdown !== targetMarkdown.bodyMarkdown
+      const next = { title: mergedTitle, currentVersionNo: target.currentVersionNo + 1,
         summary: mergedSummary || (bodyChanged ? extractFallbackSummary(mergedBodyMarkdown) : target.summary) }
       const changeSummary = parsed.data.changeSummary ?? `合并「${source.title}」到「${target.title}」`
+      const updatedAt = new Date()
+      const cardKind = parsed.data.cardKind ?? target.cardKind
+      const sources = mergeSourceRefs(mergedSourceRefs ?? [...targetRefs, ...sourceRefs])
+      const personalNote = mergedPersonalNote === undefined ? target.personalNote : mergedPersonalNote
       await tx.update(wikiCards).set({
-        ...next, embedding: null, sourceRefsJson: mergeSourceRefs(mergedSourceRefs ?? [...targetRefs, ...sourceRefs]),
-        personalNote: mergedPersonalNote, updatedAt: new Date(),
+        ...next, cardKind, embedding: null, sourceRefsJson: sources, personalNote, updatedAt,
       }).where(ownedCard(tenant, targetCardId))
-      await insertCardVersion(tx, tenant, targetCardId, next, changeSummary)
-      const migrated = await migrateCardRelations(tx, tenant, targetCardId, sourceCardId)
+      const migrated = await migrateCardRelations(tx, this.deps.storage, tenant, targetCardId, sourceCardId)
       await tx.delete(wikiCards).where(ownedCard(tenant, sourceCardId))
+      scheduleCardFileDeletion(files, tenant, sourceCardId, source.filePath)
+      await persistCardMarkdown(tx, files, tenant, targetCardId, {
+        ...next, cardKind, bodyMarkdown: mergedBodyMarkdown, sources, personalNote, updatedAt,
+      }, target.filePath, { changeSummary })
       await syncInlineWikiLinks(tx, tenant, targetCardId, mergedBodyMarkdown)
+      await syncTopicDirectories(tx, files, this.deps.storage, tenant, await readCardTopicIds(tx, tenant, targetCardId))
       const details = `将「${source.title}」合入「${target.title}」，结果「${mergedTitle}」 ${JSON.stringify(migrated)}`
       await insertWikiLog(tx, tenant, 'card_merged', { type: 'card', id: targetCardId }, `${details}。${changeSummary}`)
-      const result = { card: await readCardDetail(tx, tenant, targetCardId), deletedSourceCardId: sourceCardId, migrated }
-      return { result, next: { id: targetCardId, ...next }, autoSummary: bodyChanged && !mergedSummary }
+      const card = await readCardDetail(tx, this.deps.storage, tenant, targetCardId)
+      const result = { card, deletedSourceCardId: sourceCardId, migrated }
+      return { result, next: { id: targetCardId, ...next, bodyMarkdown: mergedBodyMarkdown }, autoSummary: bodyChanged && !mergedSummary }
+    }, ({ next, autoSummary }) => {
+      void this.scheduleCardEmbedding(tenant, next)
+      if (autoSummary) this.scheduleSummaryJob(tenant, next)
     })
-    void this.scheduleCardEmbedding(tenant, next)
-    if (autoSummary) this.scheduleSummaryJob(tenant, next)
     return result
   }
 
   previewSplit(tenant: TenantContext, cardId: CardId, input: SplitPreviewInput): Promise<SplitPreviewResult & { revision: string }> {
-    return generateSplitPreview(this.deps.dbHandle, tenant, cardId, input, this.runSubLoop)
+    return generateSplitPreview(this.deps.dbHandle, this.deps.storage, tenant, cardId, input, this.runSubLoop)
   }
 
-  async splitCard(
+  splitCard(
     tenant: TenantContext, cardId: CardId, input: ConfirmSplitCardInput, expectedRevision: string,
   ): Promise<ConfirmSplitCardResult> {
-    const result = await this.write(tenant, tx => confirmSplitInTransaction(tx, tenant, cardId, input, expectedRevision))
-    for (const card of result.createdCards) this.afterNewCardCommit(tenant, card)
-    return result
+    return this.write(tenant, async (tx, files) => {
+      const source = await requireCard(tx, tenant, cardId, true)
+      const originalTopics = await readCardTopicIds(tx, tenant, cardId)
+      const split = await confirmSplitInTransaction(
+        tx, this.deps.storage, tenant, cardId, input, expectedRevision,
+        (id, card, topics, changeSummary) =>
+          createStoredCard(tx, files, tenant, id, { ...card, currentVersionNo: 1 }, topics, changeSummary),
+      )
+      const updatedTopics = [...originalTopics, ...split.createdCards.flatMap(card => card.topicIds)]
+      await syncTopicDirectories(tx, files, this.deps.storage, tenant, updatedTopics)
+      scheduleCardFileDeletion(files, tenant, cardId, source.filePath)
+      return split
+    }, ({ createdCards }) => {
+      for (const card of createdCards) this.afterNewCardCommit(tenant, card)
+    })
   }
 
   listTopics(tenant: TenantContext): Promise<WikiTopic[]> {
-    return withTenant(this.deps.dbHandle, tenant, async (db) => {
+    return this.readSnapshot(tenant, async (db) => {
       const topics = await db.select({
         topic: wikiTopics,
         cardCount: db.$count(wikiCardTopics, and(eq(wikiCardTopics.userId, tenant.userId), eq(wikiCardTopics.topicId, wikiTopics.id))),
       }).from(wikiTopics).where(eq(wikiTopics.userId, tenant.userId)).orderBy(asc(wikiTopics.createdAt), asc(wikiTopics.id))
-      return topics.map(({ topic, cardCount }) => toTopic(topic, cardCount))
+      return Promise.all(topics.map(async ({ topic, cardCount }) => {
+        const { guideMarkdown } = await readTopicMarkdown(this.deps.storage, tenant, topic.filePath, asBrand<TopicId>(topic.id))
+        return toTopic(topic, guideMarkdown, cardCount)
+      }))
     })
   }
 
   async createTopic(tenant: TenantContext, input: CreateWikiTopicInput): Promise<WikiTopic> {
-    const result = await this.write(tenant, async (tx) => {
+    const result = await this.write(tenant, async (tx, files) => {
       if (input.parentTopicId) await assertTopicsOwned(tx, tenant, [input.parentTopicId])
       const topicId = mintTopicId()
+      const guideMarkdown = input.guideMarkdown ?? ''
+      const filePath = buildTopicFilePath(tenant.userId, input.title, topicId)
       const [topic] = await tx.insert(wikiTopics).values({
-        id: topicId, userId: tenant.userId, title: input.title, guideMarkdown: input.guideMarkdown, parentTopicId: input.parentTopicId,
+        id: topicId, userId: tenant.userId, title: input.title, filePath, searchTerms: extractSearchTerms(guideMarkdown),
+        parentTopicId: input.parentTopicId,
       }).returning()
       if (!topic) throw new ZhizhiError({ code: 'INTERNAL_ERROR', message: 'Wiki topic creation returned no row' })
+      await writeTopicFile(tx, files, tenant, topic, guideMarkdown)
       await insertWikiLog(tx, tenant, 'topic_created', { type: 'topic', id: topicId }, `创建主题「${topic.title}」`)
-      return toTopic(topic, 0)
+      return toTopic(topic, guideMarkdown, 0)
     })
     this.scheduleTopicEmbedding(tenant, result)
     return result
   }
 
   async updateTopic(tenant: TenantContext, topicId: TopicId, input: UpdateWikiTopicInput): Promise<WikiTopic> {
-    const { topic, embeddingChanged } = await this.write(tenant, async (tx) => {
-      const [existing] = await tx.select({ title: wikiTopics.title, guideMarkdown: wikiTopics.guideMarkdown })
+    const { topic, embeddingChanged } = await this.write(tenant, async (tx, files) => {
+      const [existing] = await tx.select()
         .from(wikiTopics).where(ownedTopic(tenant, topicId))
       if (!existing) throw notFound('Topic')
+      const previous = await readTopicMarkdown(this.deps.storage, tenant, existing.filePath, topicId)
       if (input.parentTopicId) await assertAcyclicParent(tx, tenant, topicId, input.parentTopicId)
       const title = input.title ?? existing.title
-      const guideMarkdown = input.guideMarkdown ?? existing.guideMarkdown
-      const embeddingChanged = title !== existing.title || guideMarkdown !== existing.guideMarkdown
+      const guideMarkdown = input.guideMarkdown ?? previous.guideMarkdown
+      const embeddingChanged = title !== existing.title || guideMarkdown !== previous.guideMarkdown
+      const filePath = buildTopicFilePath(tenant.userId, title, topicId)
       const [updated] = await tx.update(wikiTopics).set({
-        title, guideMarkdown, embedding: embeddingChanged ? null : undefined, parentTopicId: input.parentTopicId,
+        title, filePath, searchTerms: extractSearchTerms(guideMarkdown), embedding: embeddingChanged ? null : undefined,
+        parentTopicId: input.parentTopicId,
       }).where(ownedTopic(tenant, topicId)).returning()
       if (!updated) throw notFound('Topic')
-      const cardCount = await tx.$count(wikiCardTopics, and(eq(wikiCardTopics.userId, tenant.userId), eq(wikiCardTopics.topicId, topicId)))
+      if (filePath !== existing.filePath) await files.move(existing.filePath, filePath)
+      const members = await writeTopicFile(tx, files, tenant, updated, guideMarkdown)
+      if (title !== existing.title) {
+        for (const member of members) await this.syncCardTopicHeader(tx, files, tenant, member.id)
+      }
       await insertWikiLog(tx, tenant, 'topic_updated', { type: 'topic', id: topicId }, `更新主题「${updated.title}」`)
-      return { topic: toTopic(updated, cardCount), embeddingChanged }
+      return { topic: toTopic(updated, guideMarkdown, members.length), embeddingChanged }
     })
     if (embeddingChanged) this.scheduleTopicEmbedding(tenant, topic)
     return topic
   }
 
   deleteTopic(tenant: TenantContext, topicId: TopicId): Promise<void> {
-    return this.write(tenant, async (tx) => {
+    return this.write(tenant, async (tx, files) => {
+      const members = await readTopicCards(tx, tenant, topicId)
       const [topic] = await tx.delete(wikiTopics).where(ownedTopic(tenant, topicId)).returning()
       if (!topic) throw notFound('Topic')
-      await tx.update(wikiTopics).set({ parentTopicId: null })
-        .where(and(eq(wikiTopics.userId, tenant.userId), eq(wikiTopics.parentTopicId, topicId)))
+      const children = await tx.update(wikiTopics).set({ parentTopicId: null })
+        .where(and(eq(wikiTopics.userId, tenant.userId), eq(wikiTopics.parentTopicId, topicId))).returning()
+      await syncTopicDirectories(tx, files, this.deps.storage, tenant, children.map(({ id }) => asBrand<TopicId>(id)))
+      for (const member of members) await this.syncCardTopicHeader(tx, files, tenant, member.id)
+      files.deleteAfterCommit(topic.filePath)
       await insertWikiLog(tx, tenant, 'topic_deleted', { type: 'topic', id: topicId }, `删除主题「${topic.title}」`)
     })
   }
 
   setCardTopics(tenant: TenantContext, cardId: CardId, input: SetCardTopicsInput): Promise<WikiCardDetail> {
-    return this.write(tenant, async (tx) => {
+    return this.write(tenant, async (tx, files) => {
       const card = await requireCard(tx, tenant, cardId, true)
+      const previousTopics = await readCardTopicIds(tx, tenant, cardId)
       await replaceCardTopics(tx, tenant, cardId, input.topicIds)
+      await this.syncCardTopicHeader(tx, files, tenant, cardId)
+      await syncTopicDirectories(tx, files, this.deps.storage, tenant, [...previousTopics, ...input.topicIds])
       await insertWikiLog(tx, tenant, 'card_topics_updated', { type: 'card', id: cardId }, `更新「${card.title}」的主题归类`)
-      return readCardDetail(tx, tenant, cardId)
+      return readCardDetail(tx, this.deps.storage, tenant, cardId)
     })
   }
 
@@ -353,16 +424,22 @@ export class WikiService {
     })
   }
 
-  private write<T>(tenant: TenantContext, fn: (tx: WikiTransaction) => Promise<T>): Promise<T> {
-    return withTenant(this.deps.dbHandle, tenant, db => db.transaction(async (tx: WikiTransaction) => {
-      // The owner row serializes Wiki writes across service instances, including parentless topic rows.
-      await tx.select({ id: users.id }).from(users).where(eq(users.id, tenant.userId)).for('no key update')
-      return fn(tx)
-    }, { isolationLevel: 'read committed' }))
+  private async syncCardTopicHeader(tx: WikiTransaction, files: WikiFileWrites, tenant: TenantContext, cardId: CardId) {
+    const card = await requireCard(tx, tenant, cardId)
+    const { bodyMarkdown, personalNote, sources } = await readCardMarkdown(this.deps.storage, tenant, card.filePath, cardId)
+    const updatedAt = new Date()
+    await tx.update(wikiCards).set({ updatedAt }).where(ownedCard(tenant, cardId))
+    await persistCardMarkdown(tx, files, tenant, cardId, { ...card, bodyMarkdown, personalNote, sources, updatedAt }, card.filePath)
+  }
+
+  private write<T>(
+    tenant: TenantContext, fn: (tx: WikiTransaction, files: WikiFileWrites) => Promise<T>, onCommit?: (result: T) => void,
+  ): Promise<T> {
+    return withWikiWrite(this.deps.dbHandle, this.deps.storage, tenant, fn, onCommit)
   }
 
   private readSnapshot<T>(tenant: TenantContext, fn: (tx: WikiTransaction) => Promise<T>): Promise<T> {
-    return withTenant(this.deps.dbHandle, tenant, db => db.transaction(fn, { accessMode: 'read only', isolationLevel: 'repeatable read' }))
+    return withWikiRead(this.deps.dbHandle, tenant, fn)
   }
 
   private afterNewCardCommit(tenant: TenantContext, card: CardEmbeddingSnapshot, autoSummary = false): void {
@@ -384,7 +461,7 @@ export class WikiService {
   }
 
   private scheduleTopicEmbedding(tenant: TenantContext, topic: WikiTopic): void {
-    void refreshTopicEmbedding(this.deps.dbHandle, tenant, this.embeddingProvider, topic).catch(() => {
+    void refreshTopicEmbedding(this.deps.dbHandle, tenant, this.embeddingProvider, topic, this.deps.storage).catch(() => {
       console.error('Could not store Wiki topic embedding', { topicId: topic.id })
     })
   }
@@ -431,9 +508,64 @@ export class WikiService {
   }
 }
 
-function toTopic(row: typeof wikiTopics.$inferSelect, cardCount: number): WikiTopic {
+interface StoredCardContent {
+  title: string
+  summary: string
+  bodyMarkdown: string
+  cardKind: WikiCardKind
+  sources: readonly WikiSourceRef[]
+  personalNote: string | null
+  currentVersionNo: number
+}
+
+async function createStoredCard(
+  tx: WikiTransaction, files: WikiFileWrites, tenant: TenantContext, id: CardId,
+  card: StoredCardContent, topicIds: readonly TopicId[], changeSummary?: string,
+): Promise<void> {
+  const { title, summary, cardKind, currentVersionNo, sources, personalNote } = card
+  const updatedAt = new Date()
+  await tx.insert(wikiCards).values({
+    id, userId: tenant.userId, title, summary, cardKind, currentVersionNo, sourceRefsJson: sources, personalNote, updatedAt,
+    filePath: buildCardFilePath(tenant.userId, cardKind, title, id), contentHash: '',
+  })
+  if (topicIds.length > 0) await replaceCardTopics(tx, tenant, id, topicIds)
+  await persistCardMarkdown(tx, files, tenant, id, { ...card, updatedAt }, null, { changeSummary })
+}
+
+async function persistCardMarkdown(
+  tx: WikiTransaction, files: WikiFileWrites, tenant: TenantContext, id: CardId,
+  card: StoredCardContent & Pick<CardRow, 'updatedAt'>, previousPath: string | null,
+  history?: { changeSummary: string | undefined },
+): Promise<void> {
+  const topics = await readCardTopics(tx, tenant, id)
+  const { cardKind, title, currentVersionNo, bodyMarkdown } = card
+  const filePath = buildCardFilePath(tenant.userId, cardKind, title, id)
+  const markdown = serializeCardMarkdown({ ...card, id, kind: cardKind, version: currentVersionNo, topics })
+  if (previousPath !== null && filePath !== previousPath) await files.move(previousPath, filePath)
+  await files.put(filePath, markdown)
+  await tx.update(wikiCards).set({
+    filePath, contentHash: hashMarkdown(markdown), charCount: bodyMarkdown.length, searchTerms: extractSearchTerms(bodyMarkdown),
+  }).where(ownedCard(tenant, id))
+  if (history) {
+    const historyPath = buildVersionHistoryFilePath(tenant.userId, id, currentVersionNo)
+    await files.put(historyPath, markdown)
+    await insertCardVersion(tx, tenant, id, { title, currentVersionNo, filePath: historyPath }, history.changeSummary)
+  }
+}
+
+async function readCardTopicIds(tx: WikiTransaction, tenant: TenantContext, cardId: CardId): Promise<TopicId[]> {
+  return (await readCardTopics(tx, tenant, cardId)).map(({ id }) => id)
+}
+
+function scheduleCardFileDeletion(files: WikiFileWrites, tenant: TenantContext, id: CardId, path: string): void {
+  files.deleteAfterCommit(path)
+  const firstVersionPath = buildVersionHistoryFilePath(tenant.userId, id, 1)
+  files.deletePrefixAfterCommit(firstVersionPath.slice(0, firstVersionPath.lastIndexOf('/') + 1))
+}
+
+function toTopic(row: typeof wikiTopics.$inferSelect, guideMarkdown: string, cardCount: number): WikiTopic {
   return {
-    id: asBrand<TopicId>(row.id), title: row.title, guideMarkdown: row.guideMarkdown, cardCount,
+    id: asBrand<TopicId>(row.id), title: row.title, guideMarkdown, cardCount,
     parentTopicId: row.parentTopicId === null ? null : asBrand<TopicId>(row.parentTopicId), createdAt: row.createdAt.toISOString(),
   }
 }

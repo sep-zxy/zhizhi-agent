@@ -152,8 +152,14 @@ export function Inbox({ onSettings }: { readonly onSettings: () => void }): Reac
                   await showEntry(saved)
                 })
               }}>
-                <label>标题<input value={draft.title} maxLength={256} required disabled={busy} onChange={event => setDraft({ ...draft, title: event.currentTarget.value })} /></label>
-                <label>正文<textarea value={draft.text} rows={12} required disabled={busy} onChange={event => setDraft({ ...draft, text: event.currentTarget.value })} /></label>
+                <label>标题
+                  <input value={draft.title} maxLength={256} required disabled={busy}
+                    onChange={event => setDraft({ ...draft, title: event.currentTarget.value })} />
+                </label>
+                <label>正文
+                  <textarea value={draft.text} rows={12} required disabled={busy}
+                    onChange={event => setDraft({ ...draft, text: event.currentTarget.value })} />
+                </label>
                 <div className="actions"><button type="submit" disabled={busy}>保存修改</button><button className="quiet-button" type="button" disabled={busy} onClick={() => setDraft(null)}>取消编辑</button></div>
               </form>
             ) : (

@@ -3,10 +3,11 @@ import { z } from 'zod'
 import type { CardId } from '@zhizhi/brand'
 import type { EmbeddingProvider } from '@zhizhi/cap-embedding'
 import { WIKI_EMBEDDING_DIMENSIONS, type TenantContext, type WikiTopic } from '@zhizhi/contracts'
-import { wikiCards, wikiTopics, withTenant, type DatabaseHandle } from '@zhizhi/db'
+import { users, wikiCards, wikiTopics, withTenant, type DatabaseHandle } from '@zhizhi/db'
 import { ZhizhiError } from '@zhizhi/errors'
+import type { StorageProvider } from '@zhizhi/storage'
 import { extractFallbackSummary } from './summary-utils.ts'
-import { ownedCard, ownedTopic } from './wiki-store.ts'
+import { ownedCard, ownedTopic, readTopicMarkdown, type WikiTransaction } from './wiki-store.ts'
 
 export interface CardEmbeddingSnapshot {
   readonly id: CardId
@@ -47,19 +48,23 @@ export async function refreshCardEmbedding(
   await withTenant(dbHandle, tenant, async (db) => {
     await db.update(wikiCards).set({ embedding }).where(and(
       ownedCard(tenant, card.id), eq(wikiCards.currentVersionNo, card.currentVersionNo),
-      eq(wikiCards.title, card.title), eq(wikiCards.summary, card.summary), eq(wikiCards.bodyMarkdown, card.bodyMarkdown),
+      eq(wikiCards.title, card.title), eq(wikiCards.summary, card.summary),
     ))
   })
 }
 
 export async function refreshTopicEmbedding(
-  dbHandle: DatabaseHandle, tenant: TenantContext, provider: EmbeddingProvider, topic: WikiTopic,
+  dbHandle: DatabaseHandle, tenant: TenantContext, provider: EmbeddingProvider, topic: WikiTopic, storage: StorageProvider,
 ): Promise<void> {
   const embedding = await embedWikiText(provider, buildTopicEmbeddingText(topic.title, topic.guideMarkdown))
   if (!embedding) return
-  await withTenant(dbHandle, tenant, async (db) => {
-    await db.update(wikiTopics).set({ embedding }).where(and(
-      ownedTopic(tenant, topic.id), eq(wikiTopics.title, topic.title), eq(wikiTopics.guideMarkdown, topic.guideMarkdown),
-    ))
-  })
+  await withTenant(dbHandle, tenant, db => db.transaction(async (tx: WikiTransaction) => {
+    await tx.select({ id: users.id }).from(users).where(eq(users.id, tenant.userId)).for('no key update')
+    const [current] = await tx.select({ filePath: wikiTopics.filePath }).from(wikiTopics)
+      .where(and(ownedTopic(tenant, topic.id), eq(wikiTopics.title, topic.title)))
+    if (!current) return
+    const { guideMarkdown } = await readTopicMarkdown(storage, tenant, current.filePath, topic.id)
+    if (guideMarkdown !== topic.guideMarkdown) return
+    await tx.update(wikiTopics).set({ embedding }).where(ownedTopic(tenant, topic.id))
+  }))
 }

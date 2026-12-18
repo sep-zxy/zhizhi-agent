@@ -48,8 +48,8 @@ describe('Zhizhi Design Tokens', () => {
     })
 
     expect(output).toContain('校验通过')
-    expect(output).toContain('共 104 个 Token')
-    expect(output).toContain('Primitives 41 + Semantic 49 + Layout/Typography/Surface 14')
+    expect(output).toContain('共 111 个 Token')
+    expect(output).toContain('Primitives 43 + Semantic 54 + Layout/Typography/Surface 14')
   })
 
   it('keeps semantic CSS variables mapped to --zz-* references', () => {
@@ -58,6 +58,8 @@ describe('Zhizhi Design Tokens', () => {
     expect(zhizhiVars.brandColor).toBe('var(--zz-brand-color)')
     expect(zhizhiVars.brandColorAccent).toBe('var(--zz-brand-color-accent)')
     expect(zhizhiVars.blurGlass).toBe('var(--zz-blur-glass)')
+    expect(zhizhiVars.bgColorSourcePaper).toBe('var(--zz-bg-color-source-paper)')
+    expect(zhizhiVars.patternSourceDot).toBe('var(--zz-pattern-source-dot)')
 
     expect(zhizhiTokens.bgColorPage).toBe('#f0f2ec')
     expect(zhizhiTokens.textColorPrimary).toBe('#262b27')
@@ -65,6 +67,11 @@ describe('Zhizhi Design Tokens', () => {
     expect(zhizhiTokens.brandColorAccent).toBe('#b5e875')
     expect(zhizhiTokens.shadowPanel).toBe('0 36px 56px -20px rgba(20, 28, 20, 0.22)')
     expect(zhizhiPrimitives.size9).toBe('36px')
+    expect(zhizhiTokens.bgColorSourcePaper).toBe('#faf8f3')
+    expect(zhizhiTokens.patternSourceDot).toBe('#3c483e14')
+    expect(zhizhiTokens.mapEdge).toBe(zhizhiPrimitives.neutral500)
+    expect(zhizhiTokens.mapMembership).toBe(zhizhiPrimitives.neutral300)
+    expect(zhizhiTokens.mapGapSurface).toBe(zhizhiPrimitives.neutral25)
   })
 
   it('meets WCAG AA contrast on key foreground/background token pairs', () => {

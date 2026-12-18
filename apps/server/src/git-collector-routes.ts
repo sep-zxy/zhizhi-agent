@@ -34,8 +34,11 @@ function bodyTooLarge(): ZhizhiError {
   return new ZhizhiError({ code: 'VALIDATION_FAILED', message: 'Request body exceeds the size limit', httpStatus: 413 })
 }
 
+type ChunkRead = { readonly done: false; readonly value: Uint8Array } | { readonly done: true }
+type JsonBody = string | number | boolean | null | readonly JsonBody[] | { readonly [key: string]: JsonBody }
+
 /** Enforce actual streamed size; Content-Length is only an early rejection hint. */
-async function readLimitedJson(request: Request, maxBytes: number): Promise<unknown> {
+async function readLimitedJson(request: Request, maxBytes: number): Promise<JsonBody> {
   if (request.headers.get('content-type')?.split(';')[0]?.trim().toLowerCase() !== 'application/json') {
     throw invalidInput('Expected an application/json request body')
   }
@@ -48,8 +51,9 @@ async function readLimitedJson(request: Request, maxBytes: number): Promise<unkn
   let bytes = 0
   try {
     for (;;) {
-      const { value, done } = await reader.read()
-      if (done) break
+      const result = await reader.read() as ChunkRead
+      if (result.done) break
+      const { value } = result
       bytes += value.byteLength
       if (bytes > maxBytes) {
         void reader.cancel().catch((_error: unknown) => undefined)
@@ -58,7 +62,7 @@ async function readLimitedJson(request: Request, maxBytes: number): Promise<unkn
       if (value.byteLength > 0) chunks.push(value)
     }
     const text = new TextDecoder('utf-8', { fatal: true }).decode(Buffer.concat(chunks, bytes))
-    const value: unknown = JSON.parse(text)
+    const value = JSON.parse(text) as JsonBody
     return value
   } catch (error) {
     if (isZhizhiError(error)) throw error

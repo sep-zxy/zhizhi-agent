@@ -48,6 +48,14 @@ import {
   type DatabaseHandle,
 } from '@zhizhi/db'
 import {
+  QuizService,
+  QuizStatsService,
+  registerAutoQuizJobHandler,
+  registerDiffQuizJobHandler,
+  WrongBookService,
+  type QuizDomainDeps,
+} from '@zhizhi/domain-quiz'
+import {
   registerAutoLinkJobHandler,
   registerSummaryJobHandler,
   WikiIndexService,
@@ -64,6 +72,7 @@ import { SourcePluginRegistry } from '@zhizhi/plugin-sdk'
 import type { StorageProvider } from '@zhizhi/storage'
 import { authenticateUser, registerUser, signAccessToken, verifyAccessToken } from './auth.ts'
 import { createGitCollectorPatRoutes, createGitSummaryRoutes, GIT_COLLECTOR_PATS_SUBPATH } from './git-collector-routes.ts'
+import { createQuizRoutes, createWrongBookRoutes } from './quiz-routes.ts'
 import { createWikiRoutes } from './wiki-routes.ts'
 
 export interface ServerDependencies {
@@ -76,6 +85,9 @@ export interface ServerDependencies {
   readonly wikiSearch: WikiSearchService
   readonly wikiIndex: WikiIndexService
   readonly wikiLint: WikiLintService
+  readonly quiz: QuizService
+  readonly quizStats: QuizStatsService
+  readonly wrongBook: WrongBookService
   readonly tools: ZhizhiToolRegistry
   readonly jwtSecret: string
 }
@@ -438,6 +450,8 @@ export function createServerApp(deps: ServerDependencies): Hono<{ Variables: App
 
   // The ingest route verifies a scoped PAT, not the JWT used by the rest of /api/v1.
   app.route(GIT_SUMMARY_INGEST_PATH, createGitSummaryRoutes(deps))
+  protectedApi.route('/quiz', createQuizRoutes(deps))
+  protectedApi.route('/wrong-book', createWrongBookRoutes(deps))
   app.route('/api/v1', protectedApi)
   return app
 }
@@ -469,7 +483,8 @@ export function createDefaultDependencies(
   storage: StorageProvider,
   jwtSecret: string,
   env: NodeJS.ProcessEnv = process.env,
-  wikiOverrides: Omit<WikiWorkerDeps, 'dbHandle'> = {},
+  wikiOverrides: Omit<WikiWorkerDeps, 'dbHandle' | 'storage'> = {},
+  quizOverrides: Omit<QuizDomainDeps, 'dbHandle' | 'storage'> = {},
 ): ServerDependencies {
   const jobs = new DbJobQueue(dbHandle)
   const plugins = new SourcePluginRegistry()
@@ -485,13 +500,17 @@ export function createDefaultDependencies(
   ingestPipeline.registerJobHandler(jobs)
 
   const embeddingProvider = wikiOverrides.embeddingProvider ?? resolveWikiEmbeddingProvider(env)
-  const wikiDeps = { ...wikiOverrides, dbHandle, embeddingProvider }
+  const wikiDeps = { ...wikiOverrides, dbHandle, storage, embeddingProvider }
   registerSummaryJobHandler(jobs, wikiDeps)
   registerAutoLinkJobHandler(jobs, wikiDeps)
+  const quizDeps = { ...quizOverrides, dbHandle, storage }
+  registerAutoQuizJobHandler(jobs, quizDeps)
+  registerDiffQuizJobHandler(jobs, quizDeps)
 
+  const quiz = new QuizService(quizDeps)
   const wiki = new WikiService({ ...wikiDeps, jobs })
-  const wikiSearch = new WikiSearchService({ dbHandle, embeddingProvider })
-  const wikiIndex = new WikiIndexService({ dbHandle })
+  const wikiSearch = new WikiSearchService({ dbHandle, storage, embeddingProvider })
+  const wikiIndex = new WikiIndexService({ dbHandle, storage })
   const wikiLint = new WikiLintService({ dbHandle })
   const kbSearch: KbSearchProvider = {
     async search(tenant, q, limit) {
@@ -529,7 +548,10 @@ export function createDefaultDependencies(
     wikiSearch,
     wikiIndex,
     wikiLint,
-    tools: createDefaultToolRegistry({ kbSearch }),
+    quiz,
+    quizStats: new QuizStatsService({ dbHandle }),
+    wrongBook: new WrongBookService(quizDeps),
+    tools: createDefaultToolRegistry({ kbSearch, quizGenerator: quiz }),
     jwtSecret,
   }
 }

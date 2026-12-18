@@ -6,15 +6,17 @@ import {
   GIT_COLLECTOR_PATS_PATH,
   ListGitCollectorPatsResultSchema,
   SourceDispositionSchema,
+  SourceIdSchema,
   SourceTypeSchema,
   StandardMarkdownFrontmatterSchema,
   WikiCardDetailSchema,
-  WikiSourceRefSchema,
+  WikiCardSummarySchema,
   type GitCollectorPatSummary,
   type SourceDisposition,
   type SourceType,
   type StandardMarkdownFrontmatter,
   type WikiCardDetail,
+  type WikiCardSummary,
 } from '@zhizhi/contracts'
 import { z } from 'zod'
 
@@ -129,8 +131,6 @@ const PluginHealthItemSchema = z.object({
   ok: z.boolean(),
   detail: z.string().optional(),
 })
-
-const SourceIdSchema = WikiSourceRefSchema.shape.sourceId.unwrap()
 
 const WikiCardDraftSchema = z.object({
   title: z.string(),
@@ -341,6 +341,17 @@ export class ZhizhiApiClient {
     const body = parseOrThrow(CreateWikiCardInputSchema, input, 'Invalid Wiki card input', 'VALIDATION_FAILED')
     const raw = await this.requestJson('/api/v1/wiki/cards', { method: 'POST', accessToken, body })
     return parseOrThrow(z.object({ card: WikiCardDetailSchema }), raw, 'Invalid Wiki card response').card
+  }
+
+  async listSourceCards(accessToken: string, sourceId: ClientSourceItem['id']): Promise<WikiCardSummary[]> {
+    const query = new URLSearchParams({ sourceId })
+    const raw = await this.requestJson(`/api/v1/wiki/cards?${query}`, { accessToken })
+    return parseOrThrow(z.object({ cards: z.array(WikiCardSummarySchema) }), raw, 'Invalid source cards response').cards
+  }
+
+  async getWikiCard(accessToken: string, id: WikiCardSummary['id']): Promise<WikiCardDetail> {
+    const raw = await this.requestJson(`/api/v1/wiki/cards/${encodeURIComponent(id)}`, { accessToken })
+    return parseOrThrow(z.object({ card: WikiCardDetailSchema }), raw, 'Invalid card response').card
   }
 
   /**

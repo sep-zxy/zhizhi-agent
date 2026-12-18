@@ -126,7 +126,10 @@ describe('Git collector workbench HTTP', () => {
     const bodyMarkdown = '## Revised architecture notes\n\n- Decision'
     const card = {
       id: 'crd_git_1',
+      cardKind: 'concept',
       title: 'My architecture card',
+      summary: '',
+      needsSplit: false,
       bodyMarkdown,
       sourceRefs,
       currentVersionNo: 1,
@@ -135,6 +138,14 @@ describe('Git collector workbench HTTP', () => {
       questionCount: 0,
       wrongBookCount: 0,
       personalNote: null,
+      relations: {
+        prerequisites: [],
+        followups: [],
+        appliesTo: [],
+        appliedBy: [],
+        contrasts: [],
+        supplements: [],
+      },
       createdAt,
       updatedAt: createdAt,
     }

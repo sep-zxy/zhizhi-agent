@@ -58,7 +58,7 @@ export function SettingsPanel({ settings, onSave }: SettingsProps): ReactElement
   return (
     <section className="page" aria-labelledby="settings-title">
       <header className="page-head"><div><h1 id="settings-title">设置</h1><p>管理悬浮卡片、知枝服务和本机 Git。收件箱无需登录。</p></div></header>
-      <form className="stack settings-sheet" onSubmit={event => {
+      <form className="stack settings-sheet" onSubmit={(event) => {
         event.preventDefault()
         void run(async () => {
           const saved = await invoke<Settings>('save_settings', { input: draft })
@@ -74,7 +74,10 @@ export function SettingsPanel({ settings, onSave }: SettingsProps): ReactElement
         </fieldset>
         <fieldset disabled={busy} className="stack">
           <legend>Git 采集</legend>
-          <label>默认项目别名<input value={draft.defaultAlias} maxLength={120} onChange={event => setDraft({ ...draft, defaultAlias: event.currentTarget.value })} /></label>
+          <label>默认项目别名
+            <input value={draft.defaultAlias} maxLength={120}
+              onChange={event => setDraft({ ...draft, defaultAlias: event.currentTarget.value })} />
+          </label>
           <p className="hint">未设置时使用所选仓库的目录名；可在生成预览前修改。</p>
         </fieldset>
         <fieldset disabled={busy} className="stack">
@@ -94,7 +97,7 @@ export function SettingsPanel({ settings, onSave }: SettingsProps): ReactElement
           }}>打开知枝来源页</button>
         </div>
       </form>
-      <form className="stack settings-sheet" aria-labelledby="git-token" onSubmit={event => {
+      <form className="stack settings-sheet" aria-labelledby="git-token" onSubmit={(event) => {
         event.preventDefault()
         const field = tokenInput.current
         if (!field || !canSetToken || working.current) return

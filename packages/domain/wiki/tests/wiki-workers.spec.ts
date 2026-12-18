@@ -1,3 +1,6 @@
+import fs from 'node:fs/promises'
+import os from 'node:os'
+import path from 'node:path'
 import { and, eq } from 'drizzle-orm'
 import { afterAll, beforeAll, expect, it, vi } from 'vitest'
 import type { SubLoopTaskParams } from '@zhizhi/agent-runtime'
@@ -6,24 +9,33 @@ import { DisabledEmbeddingProvider, type EmbeddingProvider } from '@zhizhi/cap-e
 import { WIKI_EMBEDDING_DIMENSIONS, type TenantContext } from '@zhizhi/contracts'
 import { createDatabase, userApiKeys, wikiCards, wikiLogs, withTenant, type DatabaseHandle } from '@zhizhi/db'
 import { DbJobQueue } from '@zhizhi/jobs'
-import { registerAutoLinkJobHandler, registerSummaryJobHandler, WikiService } from '../src/index.ts'
+import { LocalFsStorageProvider } from '@zhizhi/storage'
+import {
+  buildCardFilePath, extractSearchTerms, hashMarkdown, parseCardMarkdown, registerAutoLinkJobHandler, registerSummaryJobHandler,
+  serializeCardMarkdown, WIKI_MARKDOWN_CONTENT_TYPE, WikiService,
+} from '../src/index.ts'
 import { extractFallbackSummary } from '../src/summary-utils.ts'
 import { INLINE_WIKI_LINK_REASON } from '../src/wiki-links.ts'
 import { createTenant, readEdges, seedEdge } from './fixtures.ts'
 
 let dbHandle: DatabaseHandle
+let storageRoot: string
+let storage: LocalFsStorageProvider
 const disabledEmbedding = new DisabledEmbeddingProvider()
 const bodyMarkdown = 'PRIVATE_BODY 学习间隔与回忆练习的基础笔记。'
 const fallback = extractFallbackSummary(bodyMarkdown)
 const polished = '间隔复习把复习安排在不同时间，主动回忆要求学习者先尝试从记忆中提取知识，再对照资料检验。二者结合可减少机械重复并帮助发现掌握不足的内容。'
 
 beforeAll(async () => {
+  storageRoot = await fs.mkdtemp(path.join(os.tmpdir(), 'zhizhi-wiki-'))
+  storage = new LocalFsStorageProvider(storageRoot)
   dbHandle = await createDatabase({ databaseUrl: 'memory://' })
   await dbHandle.bootstrap()
 }, 30_000)
 
 afterAll(async () => {
   await dbHandle?.close()
+  if (storageRoot) await fs.rm(storageRoot, { recursive: true, force: true })
 })
 
 function vector(cosine: number): number[] {
@@ -46,8 +58,16 @@ async function enableModel(tenant: TenantContext): Promise<void> {
 async function seedCard(tenant: TenantContext, title: string, embedding: number[] | null = null) {
   const cardId = mintCardId()
   const updatedAt = new Date('2026-01-01T00:00:00.000Z')
+  const filePath = buildCardFilePath(tenant.userId, 'concept', title, cardId)
+  const document = serializeCardMarkdown({
+    id: cardId, kind: 'concept', title, summary: fallback, updatedAt, bodyMarkdown, version: 1, topics: [], sources: [],
+  })
+  await storage.putAtKey(tenant.userId, filePath, Buffer.from(document), WIKI_MARKDOWN_CONTENT_TYPE)
   await withTenant(dbHandle, tenant, async (db) => {
-    await db.insert(wikiCards).values({ id: cardId, userId: tenant.userId, title, bodyMarkdown, summary: fallback, updatedAt, embedding })
+    await db.insert(wikiCards).values({
+      id: cardId, userId: tenant.userId, title, filePath, contentHash: hashMarkdown(document), charCount: bodyMarkdown.length,
+      searchTerms: extractSearchTerms(bodyMarkdown), summary: fallback, updatedAt, embedding,
+    })
   })
   return { cardId, versionNo: 1, summary: fallback }
 }
@@ -68,7 +88,7 @@ it('summarizes configured cards once without bumping the version and skips a mis
   await enableModel(foreign)
   const jobs = new DbJobQueue(dbHandle)
   const runSubLoop = vi.fn(async (_params: SubLoopTaskParams) => result({ summary: polished }))
-  registerSummaryJobHandler(jobs, { dbHandle, runSubLoop, embeddingProvider: disabledEmbedding })
+  registerSummaryJobHandler(jobs, { dbHandle, storage, runSubLoop, embeddingProvider: disabledEmbedding })
   const card = await seedCard(tenant, '迭代复习')
   await jobs.enqueue(tenant, { jobType: 'card_auto_summary', payload: card })
   expect(await jobs.runNextForTenant(tenant)).toMatchObject({ status: 'succeeded', result: { updated: false } })
@@ -86,6 +106,8 @@ it('summarizes configured cards once without bumping the version and skips a mis
   }
   expect(runSubLoop).toHaveBeenCalledTimes(3)
   expect(await readSummary(tenant, card.cardId)).toEqual([{ summary: polished, versionNo: 1 }])
+  const key = buildCardFilePath(tenant.userId, 'concept', '迭代复习', card.cardId)
+  expect(parseCardMarkdown(await storage.getText(tenant.userId, key))).toMatchObject({ summary: polished, bodyMarkdown, version: 1 })
   expect(await readLogs(tenant, card.cardId)).toEqual([{ action: 'card_summary_generated' }])
 })
 
@@ -93,7 +115,7 @@ it('preserves a hand-written summary before or during an asynchronous summary jo
   const tenant = await createTenant(dbHandle)
   await enableModel(tenant)
   const jobs = new DbJobQueue(dbHandle)
-  const wiki = new WikiService({ dbHandle, jobs, embeddingProvider: disabledEmbedding })
+  const wiki = new WikiService({ dbHandle, storage, jobs, embeddingProvider: disabledEmbedding })
   const alreadyEdited = await seedCard(tenant, '人工确认')
   const beingEdited = await seedCard(tenant, '请求发出后编辑')
   await jobs.enqueue(tenant, { jobType: 'card_auto_summary', payload: alreadyEdited })
@@ -102,7 +124,7 @@ it('preserves a hand-written summary before or during an asynchronous summary jo
     await wiki.updateCard(tenant, beingEdited.cardId, { summary: fallback })
     return result({ summary: polished })
   })
-  registerSummaryJobHandler(jobs, { dbHandle, runSubLoop, embeddingProvider: disabledEmbedding })
+  registerSummaryJobHandler(jobs, { dbHandle, storage, runSubLoop, embeddingProvider: disabledEmbedding })
   expect(await jobs.runNextForTenant(tenant)).toMatchObject({ status: 'succeeded', result: { updated: false } })
   expect(runSubLoop).not.toHaveBeenCalled()
   await jobs.enqueue(tenant, { jobType: 'card_auto_summary', payload: beingEdited })
@@ -119,13 +141,13 @@ it('keeps queued summary polishing eligible when only the note changes before or
   const tenant = await createTenant(dbHandle)
   await enableModel(tenant)
   const jobs = new DbJobQueue(dbHandle)
-  const wiki = new WikiService({ dbHandle, jobs, embeddingProvider: disabledEmbedding })
+  const wiki = new WikiService({ dbHandle, storage, jobs, embeddingProvider: disabledEmbedding })
   const card = await seedCard(tenant, '个人笔记和摘要')
   const runSubLoop = vi.fn(async () => {
     await wiki.updateCard(tenant, card.cardId, { personalNote: '模型运行期间的笔记' })
     return result({ summary: polished })
   })
-  registerSummaryJobHandler(jobs, { dbHandle, runSubLoop, embeddingProvider: disabledEmbedding })
+  registerSummaryJobHandler(jobs, { dbHandle, storage, runSubLoop, embeddingProvider: disabledEmbedding })
   await jobs.enqueue(tenant, { jobType: 'card_auto_summary', payload: card })
   await wiki.updateCard(tenant, card.cardId, { personalNote: '已入队、模型运行前的笔记' })
 
@@ -140,7 +162,7 @@ it.each(['title', 'restored-body'] as const)('rejects an in-flight summary after
   const tenant = await createTenant(dbHandle)
   await enableModel(tenant)
   const jobs = new DbJobQueue(dbHandle)
-  const wiki = new WikiService({ dbHandle, jobs, embeddingProvider: disabledEmbedding })
+  const wiki = new WikiService({ dbHandle, storage, jobs, embeddingProvider: disabledEmbedding })
   const card = await wiki.createCard(tenant, { title: '初稿', bodyMarkdown })
   const runSubLoop = vi.fn(async () => {
     if (edit === 'title') {
@@ -151,7 +173,7 @@ it.each(['title', 'restored-body'] as const)('rejects an in-flight summary after
     }
     return result({ summary: polished })
   })
-  registerSummaryJobHandler(jobs, { dbHandle, runSubLoop, embeddingProvider: disabledEmbedding })
+  registerSummaryJobHandler(jobs, { dbHandle, storage, runSubLoop, embeddingProvider: disabledEmbedding })
   await jobs.enqueue(tenant, { jobType: 'card_auto_summary', payload: { cardId: card.id, versionNo: 1, summary: fallback } })
 
   expect(await jobs.runNextForTenant(tenant)).toMatchObject({ status: 'succeeded', result: { updated: false } })
@@ -163,9 +185,9 @@ it('preserves a same-value manual summary when the original background job enque
   const tenant = await createTenant(dbHandle)
   await enableModel(tenant)
   const jobs = new DbJobQueue(dbHandle)
-  const wiki = new WikiService({ dbHandle, jobs, embeddingProvider: disabledEmbedding })
+  const wiki = new WikiService({ dbHandle, storage, jobs, embeddingProvider: disabledEmbedding })
   const runSubLoop = vi.fn(async () => result({ summary: polished }))
-  registerSummaryJobHandler(jobs, { dbHandle, runSubLoop, embeddingProvider: disabledEmbedding })
+  registerSummaryJobHandler(jobs, { dbHandle, storage, runSubLoop, embeddingProvider: disabledEmbedding })
   let releaseEnqueue = () => {}
   const enqueueGate = new Promise<void>((resolve) => { releaseEnqueue = resolve })
   const enqueue = jobs.enqueue.bind(jobs)
@@ -191,9 +213,9 @@ it('queues summary polishing from WikiService only for a card saved with the fal
   const tenant = await createTenant(dbHandle)
   await enableModel(tenant)
   const jobs = new DbJobQueue(dbHandle)
-  const wiki = new WikiService({ dbHandle, jobs, embeddingProvider: disabledEmbedding })
+  const wiki = new WikiService({ dbHandle, storage, jobs, embeddingProvider: disabledEmbedding })
   const runSubLoop = vi.fn(async () => result({ summary: polished }))
-  registerSummaryJobHandler(jobs, { dbHandle, runSubLoop, embeddingProvider: disabledEmbedding })
+  registerSummaryJobHandler(jobs, { dbHandle, storage, runSubLoop, embeddingProvider: disabledEmbedding })
 
   const autoCard = await wiki.createCard(tenant, { title: '等待润色', bodyMarkdown })
   const manualCard = await wiki.createCard(tenant, { title: '手写简介', bodyMarkdown, summary: '我自己概括。' })
@@ -231,16 +253,18 @@ it('links only the five closest mid-range owned candidates and keeps manually cr
       ...[related, related, existing, tooSimilar, unrelated, overflow, unowned, source, newer].map(({ cardId }) => ({
         cardId, relationType: 'contrast', reason: '二者提供不同的方法。',
       })),
+      { cardId: related.cardId, relationType: 'applies', reason: '这里用到了材料准备的流程。' },
+      { cardId: related.cardId, relationType: 'prerequisite', reason: '材料准备是实验的先修。' },
       { cardId: related.cardId, relationType: 'supplement', reason: ` ${INLINE_WIKI_LINK_REASON} ` },
     ],
   }))
-  registerAutoLinkJobHandler(jobs, { dbHandle, runSubLoop })
+  registerAutoLinkJobHandler(jobs, { dbHandle, storage, runSubLoop })
   await jobs.enqueue(tenant, { jobType: 'card_auto_link', payload: source })
   expect(await jobs.runNextForTenant(tenant)).toMatchObject({ status: 'succeeded', result: { linkedCount: 0 } })
   expect(runSubLoop).not.toHaveBeenCalled()
   await enableModel(tenant)
 
-  for (const linkedCount of [1, 0]) {
+  for (const linkedCount of [3, 0]) {
     await jobs.enqueue(tenant, { jobType: 'card_auto_link', payload: source })
     expect(await jobs.runNextForTenant(tenant)).toMatchObject({ status: 'succeeded', result: { linkedCount } })
   }
@@ -253,8 +277,10 @@ it('links only the five closest mid-range owned candidates and keeps manually cr
   expect(await readEdges(dbHandle, tenant, [source.cardId])).toEqual(expect.arrayContaining([
     expect.objectContaining({ toCardId: related.cardId, relationType: 'contrast' }),
     expect.objectContaining({ toCardId: existing.cardId, reason: '测试关系' }),
+    expect.objectContaining({ fromCardId: source.cardId, toCardId: related.cardId, relationType: 'applies' }),
+    expect.objectContaining({ fromCardId: related.cardId, toCardId: source.cardId, relationType: 'prerequisite' }),
   ]))
-  expect(await readEdges(dbHandle, tenant, [source.cardId])).toHaveLength(2)
+  expect(await readEdges(dbHandle, tenant, [source.cardId])).toHaveLength(4)
   expect(await readLogs(tenant, source.cardId)).toEqual([{ action: 'card_auto_linked' }])
 })
 
@@ -277,8 +303,8 @@ it('still finds the 0.74 candidate while the updated summary is waiting for its 
   const runSubLoop = vi.fn(async (_params: SubLoopTaskParams) => result({
     edges: [{ cardId: related.cardId, relationType: 'supplement', reason: '补充准备方式。' }],
   }))
-  registerSummaryJobHandler(jobs, { dbHandle, embeddingProvider: provider, runSubLoop: async () => result({ summary: polished }) })
-  registerAutoLinkJobHandler(jobs, { dbHandle, embeddingProvider: { ...provider, embed: embedForLink }, runSubLoop })
+  registerSummaryJobHandler(jobs, { dbHandle, storage, embeddingProvider: provider, runSubLoop: async () => result({ summary: polished }) })
+  registerAutoLinkJobHandler(jobs, { dbHandle, storage, embeddingProvider: { ...provider, embed: embedForLink }, runSubLoop })
   await jobs.enqueue(tenant, { jobType: 'card_auto_summary', payload: source })
   const summaryJob = jobs.runNextForTenant(tenant)
   try {
@@ -317,8 +343,8 @@ it('rechecks candidates when summary polishing commits during the auto-link mode
     await modelGate
     return result({ edges: [{ cardId: oldCandidate.cardId, relationType: 'supplement', reason: '补充准备方法。' }] })
   })
-  registerSummaryJobHandler(jobs, { dbHandle, embeddingProvider, runSubLoop: async () => result({ summary: polished }) })
-  registerAutoLinkJobHandler(jobs, { dbHandle, embeddingProvider, runSubLoop })
+  registerSummaryJobHandler(jobs, { dbHandle, storage, embeddingProvider, runSubLoop: async () => result({ summary: polished }) })
+  registerAutoLinkJobHandler(jobs, { dbHandle, storage, embeddingProvider, runSubLoop })
   const linkId = await jobs.enqueue(tenant, { jobType: 'card_auto_link', payload: source })
   const linkJob = jobs.runNextForTenant(tenant, linkId)
   try {
@@ -344,7 +370,7 @@ it('drops an in-flight auto-link result when a source edit bumps the body versio
   const tenant = await createTenant(dbHandle)
   await enableModel(tenant)
   const jobs = new DbJobQueue(dbHandle)
-  const wiki = new WikiService({ dbHandle, jobs, embeddingProvider: disabledEmbedding })
+  const wiki = new WikiService({ dbHandle, storage, jobs, embeddingProvider: disabledEmbedding })
   const related = await seedCard(tenant, '材料准备', vector(0.74))
   const source = await seedCard(tenant, '读书计划', vector(1))
   const runSubLoop = vi.fn(async () => {
@@ -352,7 +378,7 @@ it('drops an in-flight auto-link result when a source edit bumps the body versio
     expect(edited.currentVersionNo).toBe(2)
     return result({ edges: [{ cardId: related.cardId, relationType: 'supplement', reason: '补充准备方式。' }] })
   })
-  registerAutoLinkJobHandler(jobs, { dbHandle, runSubLoop })
+  registerAutoLinkJobHandler(jobs, { dbHandle, storage, runSubLoop })
   const linkId = await jobs.enqueue(tenant, { jobType: 'card_auto_link', payload: source })
 
   expect(await jobs.runNextForTenant(tenant, linkId)).toMatchObject({ status: 'succeeded', result: { linkedCount: 0 } })
@@ -373,7 +399,7 @@ it('skips a stale auto-link job or a candidate whose content changed while the m
     })
     return result({ edges: [{ cardId: related.cardId, relationType: 'prerequisite', reason: '这是起点。' }] })
   })
-  registerAutoLinkJobHandler(jobs, { dbHandle, runSubLoop })
+  registerAutoLinkJobHandler(jobs, { dbHandle, storage, runSubLoop })
   for (const versionNo of [2, 1]) {
     await jobs.enqueue(tenant, { jobType: 'card_auto_link', payload: { ...source, versionNo } })
     expect(await jobs.runNextForTenant(tenant)).toMatchObject({ status: 'succeeded', result: { linkedCount: 0 } })
