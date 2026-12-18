@@ -1,5 +1,5 @@
 import { useState } from 'react'
-import { Link, useSearchParams } from 'react-router'
+import { Link, useLocation, useSearchParams } from 'react-router'
 import type { DrawnQuestion, SubmitQuizAttemptResult, WikiCardSummary, WrongBookItem } from '@zhizhi/contracts'
 import { CircularPaginator } from '../CircularPaginator.tsx'
 import { Icon } from '../components/ui/index.tsx'
@@ -93,13 +93,14 @@ export function Practice({ api, token, cardId, onChange, back }: LibraryAccess &
   const questions = useReading(cardId, () => api.listQuestions(token, cardId))
   const [history, setHistory] = useState(false)
   const [params, setParams] = useSearchParams()
+  const state: unknown = useLocation().state
   const selected = params.get('question')
   function select(id: DrawnQuestion['id'] | undefined) {
     if (!id) return
     const next = new URLSearchParams(params)
     next.set('card', cardId)
     next.set('question', id)
-    void setParams(next, { replace: true })
+    void setParams(next, { replace: true, state })
   }
   const { busy, run, failure } = useAction()
   if (!questions.data) return <>

@@ -15,6 +15,13 @@ export function CircularPaginator({ pages, index, onSelect }: PaginatorProps) {
   const [hover, setHover] = useState<number | null>(null)
   const [focus, setFocus] = useState<number | null>(null)
   const count = pages.length
+  // Small arcs cannot provide individually usable touch targets in a long deck.
+  if (count > 8) return <label className="deck-jump">
+    {index + 1}/{count}
+    <select aria-label="跳转到指定卡片或题目" value={pages[index]?.id} onChange={event => onSelect(event.target.value)}>
+      {pages.map((page, i) => <option value={page.id} key={page.id}>{i + 1} · {page.label}</option>)}
+    </select>
+  </label>
   const step = 360 / count
   const gap = Math.min(16, step * 0.4)
   const arc = 15 * gap * Math.PI / 180

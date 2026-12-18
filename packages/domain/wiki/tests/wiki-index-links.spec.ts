@@ -34,6 +34,7 @@ afterAll(async () => {
 
 describe('Wiki 摘要、正文长度和双链', () => {
   it('清理首段语法并截取 80 字', () => {
+    expect(extractFallbackSummary('## 核心定义与解决的问题\n\n确认号表示期望收到的下一个序号。\n\n## 关键机制与权衡')).toBe('确认号表示期望收到的下一个序号。')
     expect(extractFallbackSummary('![图](https://example.invalid)\n\n# 标题   [链接](wiki://crd_1)\n\n后文')).toBe('标题 链接')
     expect(extractFallbackSummary('```ts\nconst  value = 1\n```\n\n后文')).toBe('const value = 1')
     expect(extractFallbackSummary('第一段\n\n# 另一个标题')).toBe('第一段')

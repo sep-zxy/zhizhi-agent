@@ -414,12 +414,18 @@ function QuizPreferences({ api, token }: { readonly api: ZhizhiApiClient; readon
   </GlassPanel>
 }
 
+const settingsSections = [
+  { id: 'model', label: '模型连接' },
+  { id: 'bili', label: 'B 站绑定' },
+  { id: 'quiz', label: '练习偏好' },
+] as const
+
 export function SettingsPage(props: SettingsProps): ReactElement {
   const { session, api, onSessionChange } = props
+  const [section, setSection] = useState<typeof settingsSections[number]['id']>('model')
   if (!session) return <AccountPanel {...props} />
   return <div className="settings-page settings-dashboard">
     <header className="settings-heading">
-      <div className="eyebrow">SETTINGS / 知枝</div>
       <h1>账号与设置</h1>
     </header>
     <GlassPanel className="settings-profile">
@@ -434,11 +440,13 @@ export function SettingsPage(props: SettingsProps): ReactElement {
       <PillButton variant="ghost" onClick={() => onSessionChange(null)}><SettingsIcon name="exit" />退出登录</PillButton>
     </GlassPanel>
     <div className="settings-body">
-      <ModelPanel api={api} token={session.accessToken} />
-      <div className="settings-aside">
-        <QuizPreferences api={api} token={session.accessToken} />
-        <BilibiliPanel api={api} token={session.accessToken} />
-      </div>
+      <nav aria-label="设置分区">
+        {settingsSections.map(item => <button key={item.id} aria-pressed={section === item.id}
+          onClick={() => setSection(item.id)}><SettingsIcon name={item.id}/>{item.label}<Icon name="arrow"/></button>)}
+      </nav>
+      <div hidden={section !== 'model'}><ModelPanel api={api} token={session.accessToken} /></div>
+      {section === 'bili' && <BilibiliPanel api={api} token={session.accessToken} />}
+      {section === 'quiz' && <QuizPreferences api={api} token={session.accessToken} />}
     </div>
   </div>
 }

@@ -4,11 +4,12 @@ import { join } from 'node:path'
 import { and, eq } from 'drizzle-orm'
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest'
 import { z } from 'zod'
-import { mintPluginId } from '@zhizhi/brand'
+import { mintPluginId, type SourceId } from '@zhizhi/brand'
 import {
-  RawSourceIdSchema, SourceDispositionSchema, SourceJobIdSchema, SourceOwnerIdSchema, SourcesFrontmatterSchema, SourceTodoIdSchema,
+  RawSourceIdSchema, SourceDispositionSchema, SourceJobIdSchema, SourceOwnerIdSchema, SourcesFrontmatterSchema,
+  SourceSummaryPageSchema, SourceTodoIdSchema,
 } from '@zhizhi/contracts'
-import { createDatabase, todoItems, withTenant, type DatabaseHandle } from '@zhizhi/db'
+import { createDatabase, rawSources, todoItems, withTenant, type DatabaseHandle } from '@zhizhi/db'
 import { LocalFsStorageProvider } from '@zhizhi/storage'
 import { createDefaultDependencies, createServerApp, type ServerDependencies } from '../src/app.ts'
 
@@ -107,6 +108,7 @@ describe('来源工作台与 PGlite、队列和对象存储', () => {
     expect(edited.status).toBe(200)
     const { source: queued } = SourceDetailSchema.parse(await edited.json())
     if (!queued.todoId) throw new Error('待学记录未生成')
+    expect(await (await request(alice, `/sources/${sourceId}`)).json()).toMatchObject({ source: { todoId: queued.todoId } })
     const repeated = await request(alice, `/sources/${sourceId}`, json('PATCH', { disposition: 'todo_queue' }))
     expect(repeated.status).toBe(200)
     expect(SourceDetailSchema.parse(await repeated.json()).source.todoId).toBe(queued.todoId)
@@ -165,6 +167,11 @@ describe('来源工作台与 PGlite、队列和对象存储', () => {
     expect(progress).not.toContain('唯一约束')
     expect(await (await request(alice, '/sources/pending')).json()).toMatchObject({ sources: [{ id: sourceId }] })
     expect(await (await request(bob, '/sources/pending')).json()).toEqual({ sources: [] })
+    const drafts = '/sources/summaries?filter=drafts&q=' + encodeURIComponent('唯一约束')
+    expect(await (await request(alice, drafts)).json()).toMatchObject({
+      total: 1, counts: { all: 1, drafts: 1, excerpts: 1 }, sources: [{ id: sourceId, pendingCount: 1 }],
+    })
+    expect(await (await request(bob, drafts)).json()).toMatchObject({ sources: [], total: 0, counts: { all: 0, drafts: 0 } })
     const path = '/wiki/cards?q=' + encodeURIComponent('唯一约束')
     expect(await (await request(alice, path)).json()).toEqual({ cards: [] })
     const saved = await request(alice, '/wiki/cards', json('POST', {
@@ -173,6 +180,7 @@ describe('来源工作台与 PGlite、队列和对象存储', () => {
     }))
     const { card } = z.object({ card: z.object({ id: z.string() }) }).parse(await saved.json())
     expect(await (await request(alice, '/sources/pending')).json()).toEqual({ sources: [] })
+    expect(await (await request(alice, drafts)).json()).toMatchObject({ sources: [], total: 0, counts: { all: 1, drafts: 0 } })
     expect(await (await request(alice, path)).json()).toMatchObject({ cards: [{ id: card.id }] })
     expect(await (await request(bob, path)).json()).toEqual({ cards: [] })
     const question = json('POST', { message: '唯一约束' })
@@ -186,6 +194,47 @@ describe('来源工作台与 PGlite、队列和对象存储', () => {
     ] })
     expect(await (await request(bob, '/chat/latest')).json()).toEqual({ sessionId: null, messages: [] })
     expect(await (await request(bob, '/chat/turn', question)).text()).not.toContain(card.id)
+  })
+
+  it('来源目录跨页检索完整导读和原文，只返回命中片段，页码越界仍保留计数', async () => {
+    const account = await register('catalog')
+    const tenant = { userId: account.user.userId, role: 'user' as const }
+    const marker = 'a_B%17'
+    const paragraph = '这一段说明背景和适用条件。'.repeat(150)
+    const ids: SourceId[] = []
+    for (const text of [paragraph + marker, '原始笔记']) {
+      const result = await deps.ingestPipeline.run({
+        tenant, input: { sourceType: 'chat_excerpt', rawText: text }, disposition: 'archive_only',
+        pluginId: mintPluginId('pasted-text'),
+      })
+      ids.push(result.sourceId)
+      if (text === '原始笔记') {
+        await withTenant(dbHandle, tenant, async (db) => {
+          await db.update(rawSources).set({
+            frontmatterJson: { ...result.document.frontmatter, readingGuide: '# 导读\n\n## 视频基本信息\n\n- UP 主：示例\n\n## 如何理解限制\n\n' + paragraph + marker },
+          }).where(and(eq(rawSources.userId, tenant.userId), eq(rawSources.id, result.sourceId)))
+        })
+      }
+    }
+    const list = async (page: number) => {
+      const params = new URLSearchParams({ q: marker.toLowerCase(), pageSize: '1', page: String(page), sort: 'oldest' })
+      const response = await request(account, '/sources/summaries?' + params.toString())
+      expect(response.status).toBe(200)
+      return SourceSummaryPageSchema.parse(await response.json())
+    }
+    const overview = await request(account, '/sources/summaries')
+    const catalog = SourceSummaryPageSchema.parse(await overview.json())
+    expect(catalog.sources.find(item => item.hasGuide)?.summary).toMatch(/^如何理解限制 这一段说明背景/)
+    const first = await list(1)
+    const second = await list(2)
+    expect(first).toMatchObject({ total: 2, sources: [{ id: ids[0], summaryFrom: 'original' }] })
+    expect(second).toMatchObject({ total: 2, sources: [{ id: ids[1], summaryFrom: 'guide', hasGuide: true }] })
+    for (const item of [...first.sources, ...second.sources]) {
+      expect(item.summary).toContain(marker)
+      expect(item.summary.length).toBeLessThanOrEqual(180)
+    }
+    expect(await list(3)).toMatchObject({ sources: [], total: 2, counts: { all: 2, excerpts: 2 } })
+    expect((await request(account, '/sources/summaries?pageSize=101')).status).toBe(400)
   })
 
   it('编辑标题、正文并移除配图时删除独占文件，保留 Wiki 和其他来源正在引用的图片', async () => {
@@ -216,6 +265,8 @@ describe('来源工作台与 PGlite、队列和对象存储', () => {
       })
       const [uniqueAsset, sharedSourceAsset, sharedWikiAsset] = first.document.frontmatter.assets
       if (!uniqueAsset || !sharedSourceAsset || !sharedWikiAsset) throw new Error('缺少测试配图')
+      const list = await request(alice, '/sources/summaries?filter=articles&q=' + encodeURIComponent('配图来源'))
+      expect(await list.json()).toMatchObject({ sources: [{ id: first.sourceId, thumbnailUrl: uniqueAsset.url, assetCount: 3 }] })
       const card = await request(alice, '/wiki/cards', json('POST', {
         title: '使用配图的知识卡',
         bodyMarkdown: `保留这张图：\n\n![共享](${sharedWikiAsset.url})`,

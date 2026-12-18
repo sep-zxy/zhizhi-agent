@@ -163,6 +163,7 @@ export {
   type ClientApiConfig,
   type ClientJobItem,
   type ClientSourceItem,
+  type ClientSourceSummary,
   type IngestSourceRequest,
   type IngestSourceResponse,
   type PluginHealthItem,

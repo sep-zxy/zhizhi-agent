@@ -19,7 +19,7 @@
 
 1. **ADR-01 原生多人隔离**：所有数据表与对象键强绑定 `user_id`，本地单人通过默认单账号复用同一套底座。
 2. **ADR-02 插槽式来源插件**：视频、文档、文字摘录与公开网页解析在服务端进程内运行。网页采集只访问解析为公网 IPv4 的标准 HTTP(S) 地址，逐跳校验；登录页或网络受限时可直接粘贴正文。B 站优先取字幕，缺字幕时使用音频转写。本地文档通过 `DocumentParserProvider` 读取切片、页码或章节锚点与内嵌附件。插件注册表保留外部 MCP 扩展缝隙。
-3. **ADR-03 统一 Markdown 中间层 + AI 子循环**：信源队列通过 `SubLoopRegistry` 调用 `ingest_to_cards`，在独立 Pi Agent 会话中查看全篇大纲、按需读取章节并查阅租户 Wiki 索引。默认制卡流程保留归档正文，按原顺序读取全部章节生成导读，再单独提炼候选卡。导读与草稿分别保存在来源的 `readingGuide` 和 `wikiCardDrafts` 字段，保存知识卡不会删除导读。没有模型或未取得视频转写时，展示原文和提示。修改来源正文会清除旧导读。只有用户确认的卡片进入 Wiki。`wiki_card_split` 生成拆卡草稿及关系建议供预览。对话派发复用信源队列，主循环只接收处理回执。
+3. **ADR-03 统一 Markdown 中间层 + AI 子循环**：信源队列通过 `SubLoopRegistry` 调用 `ingest_to_cards`，在独立 Pi Agent 会话中查看全篇大纲、按需读取章节并查阅租户 Wiki 索引。默认制卡流程保留归档正文，按原顺序读取全部章节生成导读，再单独提炼候选卡。导读与草稿分别保存在来源的 `readingGuide` 和 `wikiCardDrafts` 字段，保存知识卡不会删除导读。来源目录与全局来源搜索通过 `/api/v1/sources/summaries` 在租户内检索标题、导读和原文，按页返回命中片段及分类计数。打开资料时通过 `/api/v1/sources/:id` 读取完整内容和待学关联。没有模型或未取得视频转写时，展示原文和提示。修改来源正文会清除旧导读。只有用户确认的卡片进入 Wiki。`wiki_card_split` 生成拆卡草稿及关系建议供预览。对话派发复用信源队列，主循环只接收处理回执。
 4. **ADR-04 Git 剥离代码片段**：跨端采集器与子循环仅沉淀架构级抽象 Markdown，脱离原仓库代码快照。
 5. **ADR-05 统一问答入口 + 动态工具裁剪**：`kb_search`、`kb_browse_index` 和 `kb_read_card` 通过服务端注入的 `KbSearchProvider` 查库。`web_search` 保留联网入口。`draft_wiki_card`、`dispatch_ingest_subloop`、`split_wiki_card` 和各类 `quiz_generate_*` 工具按每轮请求的 UI 开关裁剪。`/chat/turn` 在鉴权后回放当前租户会话的有效 JSONL 窗口，自动压缩追加摘要并保留历史原记录。
 6. **ADR-06 预设情境多页 + 页内有限调整**：按功能分页固定情境骨架，页内卡片槽仅允许白名单预设卡片，支持 Pin 钉住防覆写，记忆表按 `user_id × page_scene` 持久化。

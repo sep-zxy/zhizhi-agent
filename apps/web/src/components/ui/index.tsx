@@ -1,7 +1,7 @@
 import { useEffect, useId, useRef, type ComponentProps, type ReactElement, type ReactNode } from 'react'
 import { NavLink } from 'react-router'
 
-export type IconName = 'home' | 'sources' | 'wiki' | 'map' | 'search' | 'plus' | 'close' | 'chat' | 'video' | 'file' | 'link' | 'arrow' | 'settings'
+export type IconName = 'home' | 'sources' | 'wiki' | 'map' | 'search' | 'plus' | 'close' | 'chat' | 'video' | 'file' | 'link' | 'arrow' | 'settings' | 'review'
 
 const iconPaths: Record<IconName, ReactNode> = {
   home: <><path d="m3 10 9-7 9 7v9a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/><path d="M9 21v-7h6v7"/></>,
@@ -16,6 +16,7 @@ const iconPaths: Record<IconName, ReactNode> = {
   file: <><path d="M13 3H5v18h14V9z"/><path d="M13 3v6h6M8 13h8m-8 4h6"/></>,
   link: <><path d="m10 13 4-4m-6 7-1 1a3 3 0 0 1-4-4l4-4a3 3 0 0 1 4 0m2 6a3 3 0 0 0 4 0l4-4a3 3 0 0 0-4-4l-1 1"/></>,
   arrow: <path d="M4 12h15m-6-6 6 6-6 6"/>,
+  review: <><path d="M3 5v6h6M3 11a9 9 0 1 1 1 6"/><path d="M12 7v5l3 2"/></>,
   settings: <><circle cx="12" cy="12" r="3"/><path d="M4 8h2l1-2V4h3l1 2h2l1-2h3v2l1 2h2v3l-2 1v2l2 1v3h-2l-1 2h-3l-1-2h-2l-1 2H7l-1-2H4v-3l2-1v-2l-2-1z"/></>,
 }
 
@@ -138,6 +139,25 @@ export function Dialog({ open, onClose, title, children, drawer = false }: {
       {children}
     </>}
   </dialog>
+}
+
+export function PageJump({ current, total, jump }: {
+  readonly current: number
+  readonly total: number
+  readonly jump: (page: number) => void
+}) {
+  if (total <= 80) return <label className="page-jump">跳至
+    <select aria-label="跳转到页码" value={current} onChange={event => jump(Number(event.target.value))}>
+      {Array.from({ length: total }, (_, i) => <option key={i + 1} value={i + 1}>{i + 1} / {total}</option>)}
+    </select>
+  </label>
+  return <form className="page-jump" onSubmit={(event) => {
+    event.preventDefault()
+    jump(Number(new FormData(event.currentTarget).get('page')))
+  }}>
+    <input key={current} type="number" aria-label="输入页码" name="page" inputMode="numeric" min={1} max={total} required defaultValue={current}/>
+    / {total}<button type="submit" className="btn compact">跳转</button>
+  </form>
 }
 
 export function Toast({ message, dismiss }: { readonly message: ReactNode; readonly dismiss: () => void }): ReactElement {

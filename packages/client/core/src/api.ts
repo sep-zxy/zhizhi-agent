@@ -47,6 +47,9 @@ import {
   SourceJobIdSchema,
   SourceOwnerIdSchema,
   SourcesFrontmatterSchema,
+  SourceSummaryPageSchema,
+  SourceSummaryQuerySchema,
+  type SourceSummaryQuery,
   SourceTodoIdSchema,
   SourceTypeSchema,
   SourceUpdateSchema,
@@ -82,6 +85,7 @@ export type WikiCardDraftSummary = z.infer<typeof WikiCardDraftSchema>
 export type SourceJobResult = z.infer<typeof SourceJobResultSchema>
 export type ClientJobItem = z.infer<typeof ClientJobItemSchema>
 export type ClientSourceItem = z.infer<typeof ClientSourceItemSchema>
+export type ClientSourceSummary = z.infer<typeof SourceSummaryPageSchema>['sources'][number]
 export type IngestSourceResponse = z.infer<typeof IngestSourceResponseSchema>
 
 export interface IngestSourceRequest {
@@ -292,6 +296,20 @@ export class ZhizhiApiClient {
       'Invalid job detail response',
     )
     return parsed.job
+  }
+
+  async listSourceSummaries(accessToken: string, query: Partial<SourceSummaryQuery> = {}) {
+    const options = parseOrThrow(SourceSummaryQuerySchema, query, '来源列表查询参数无效')
+    const params = new URLSearchParams()
+    for (const [field, value] of Object.entries(options)) params.set(field, String(value))
+    const raw = await this.requestJson('/api/v1/sources/summaries?' + params.toString(), { accessToken })
+    return parseOrThrow(SourceSummaryPageSchema, raw, '来源目录格式错误')
+  }
+
+  async getSource(accessToken: string, id: string): Promise<ClientSourceItem> {
+    const sourceId = parseOrThrow(RawSourceIdSchema, id, '来源 ID 无效')
+    const raw = await this.requestJson(`/api/v1/sources/${encodeURIComponent(sourceId)}`, { accessToken })
+    return parseOrThrow(z.object({ source: ClientSourceItemSchema }), raw, '来源详情格式错误').source
   }
 
   async listSources(accessToken: string): Promise<ClientSourceItem[]> {

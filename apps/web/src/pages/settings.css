@@ -166,8 +166,18 @@
 .settings-identity p { margin-top: 5px; }
 .settings-profile .zz-tag { background: var(--zz-bg-color-glass); color: var(--zz-brand-color); min-height: 24px; }
 .settings-profile .zz-tag::before { content: ''; width: 6px; height: 6px; background: currentColor; border-radius: 50%; }
-.settings-body { display: grid; grid-template-columns: minmax(0, 1.65fr) minmax(300px, 1fr); gap: var(--zz-spacing-md); }
-.settings-aside, .settings-model-form, .settings-panel { display: grid; min-width: 0; align-content: start; gap: var(--zz-spacing-md); }
+.settings-body { display: grid; grid-template-columns: 242px minmax(0, 1fr); gap: var(--zz-spacing-md); align-items:start; }
+.settings-body > nav { background: #ffffffb3; border: 1px solid white; border-radius:22px; padding:8px; display:grid; gap:4px; }
+.settings-body > nav button {
+  display:flex; align-items:center; gap:12px; min-height:52px; padding:8px 15px; font-weight:550;
+  border-radius:15px; color:var(--settings-ink); white-space:nowrap;
+}
+.settings-body > nav button .zz-icon { width:16px; margin-left:auto; }
+.settings-body > nav button:hover { background:var(--zz-brand-color-light); }
+.settings-body > nav button[aria-pressed=true] { background:var(--zz-brand-color); color:white; }
+.settings-page .settings-heading h1 { font-family:'STSong','SimSun',serif; font-weight:700; }
+.settings-page .settings-panel .zz-text-button, .settings-page .settings-endpoint summary { min-height:40px; line-height:32px; }
+.settings-model-form, .settings-panel { display: grid; min-width: 0; align-content: start; gap: var(--zz-spacing-md); }
 .settings-panel .zz-feedback { min-width: 0; overflow-wrap: anywhere; }
 .settings-section-head, .settings-toggle {
   display: flex;
@@ -227,7 +237,9 @@
 
 @media (max-width: 850px) {
   .settings-body { grid-template-columns: minmax(0, 1fr); }
-  .settings-aside { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .settings-body > nav { grid-template-columns:repeat(3,1fr); padding:5px; }
+  .settings-body > nav button { justify-content:center; min-height:44px; font-size:14px; gap:7px; padding:6px; }
+  .settings-body > nav button .zz-icon { display:none; }
 }
 @media (max-width: 719px) {
   .settings-auth { max-width: 465px; padding-block: 0 52px; }
@@ -247,7 +259,8 @@
   .auth-form > p { width: calc(100% - 66px); font-size: 13px; }
   .auth-form .zz-segments { margin-block: 20px; }
   .settings-page .zz-field-control { font-size: 16px; }
-  .settings-aside { grid-template-columns: minmax(0, 1fr); }
+  .settings-body > nav button svg { display:none; }
+  .settings-body > nav button { font-size:13px; padding-inline: 3px; }
   .settings-page .settings-profile { gap: 12px; flex-wrap: wrap; padding: 16px; }
   .settings-profile-figure { width: 43px; }
   .settings-identity { flex-basis: 50%; }
@@ -262,10 +275,10 @@
   .settings-page .settings-profile { display: grid; grid-template-columns: auto minmax(0, 1fr) auto; }
   .settings-profile .settings-identity { display: contents; }
   .settings-identity p { grid-column: 1 / -1; grid-row: 2; margin-top: 0; }
-  .settings-profile .zz-pill { min-height: 38px; padding-inline: 11px; }
+  .settings-profile .zz-pill { min-height: 44px; padding-inline: 11px; }
   .settings-profile .zz-pill svg { display: none; }
   .settings-profile .zz-tag { font-size: 11px; }
-  .settings-dashboard, .settings-body, .settings-aside { gap: 12px; }
+  .settings-dashboard, .settings-body { gap: 12px; }
 }
 @media (max-width: 365px) {
   .auth-sheet { padding: 18px; }

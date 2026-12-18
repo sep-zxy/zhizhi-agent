@@ -1,5 +1,5 @@
 import { useState } from 'react'
-import { Link, useNavigate, useParams, useSearchParams } from 'react-router'
+import { Link, useLocation, useNavigate, useParams, useSearchParams } from 'react-router'
 import {
   WIKI_CARD_HARD_MAX_CHARS,
   WIKI_SUMMARY_MAX_CHARS,
@@ -15,7 +15,8 @@ import { Reorganize } from './WikiReorganize.tsx'
 import { Practice } from './WikiPractice.tsx'
 import { cardUrl, LoginPrompt, ReadingStatus, useAction, useReading, type LibraryAccess, type WikiProps } from './WikiShared.tsx'
 
-const kinds = { entity: '实体', concept: '概念', playbook: '方法' }
+import { kinds } from './WikiShelf.tsx'
+
 const relationLabels = {
   prerequisites: '前置知识', followups: '延伸阅读', appliesTo: '应用于', appliedBy: '相关应用',
   contrasts: '对照', supplements: '补充',
@@ -179,6 +180,7 @@ export function KnowledgeCard({ api, token, id, topics, onChange, deleted }: Lib
   deleted: () => void
 }) {
   const [params, setParams] = useSearchParams()
+  const state: unknown = useLocation().state
   const [mode, setMode] = useState<CardMode>('read')
   const detail = useReading(id, () => api.getWikiCard(token, id))
   const [updated, setUpdated] = useState<WikiCardDetail>()
@@ -192,7 +194,7 @@ export function KnowledgeCard({ api, token, id, topics, onChange, deleted }: Lib
     if (face === 'practice') next.set('face', face)
     else if (params.get('tab') === 'todos') next.set('face', 'body')
     else next.delete('face')
-    void setParams(next, { replace: true })
+    void setParams(next, { replace: true, state })
   }
   const pages: [StackPage, StackPage] = [
     {
@@ -218,12 +220,18 @@ export function KnowledgeCard({ api, token, id, topics, onChange, deleted }: Lib
 
 function SingleCard({ api, token, id }: LibraryAccess & { id: WikiCardDetail['id'] }) {
   const navigate = useNavigate()
+  const state: unknown = useLocation().state
+  const fromShelf = state && typeof state === 'object' && 'shelf' in state && state.shelf === true
+  function back() {
+    if (fromShelf) void navigate(-1)
+    else void navigate('/wiki', { replace: true })
+  }
   const topics = useReading('topics', () => api.listWikiTopics(token))
   return <div className="wiki-single stack">
-    <div className="wrap"><Link className="btn compact" to={'/wiki?card=' + encodeURIComponent(id)}>← 全部知识卡</Link>
+    <div className="wrap"><button className="btn compact" onClick={back}>← 返回知识库</button>
       <Link className="btn compact" to="/search">搜索知识库</Link></div>
     {topics.data ? <KnowledgeCard api={api} token={token} id={id} topics={topics.data}
-      onChange={topics.refresh} deleted={() => void navigate('/wiki', { replace: true })}/> : <ReadingStatus state={topics}/>}
+      onChange={topics.refresh} deleted={back}/> : <ReadingStatus state={topics}/>}
   </div>
 }
 

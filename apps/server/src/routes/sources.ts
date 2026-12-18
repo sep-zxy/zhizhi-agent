@@ -5,7 +5,7 @@ import { extname } from 'node:path'
 import { asBrand, mintPluginId, mintTodoId, type SourceId, type TodoId } from '@zhizhi/brand'
 import {
   MaxSourceUploadBytes, RawSourceIdSchema, SourceDispositionSchema, SourceJobIdSchema, SourcesFrontmatterSchema,
-  SourceTitleSchema, SourceTypeSchema, SourceUpdateSchema, UploadSourceFieldsSchema,
+  SourceSummaryQuerySchema, SourceTitleSchema, SourceTypeSchema, SourceUpdateSchema, UploadSourceFieldsSchema,
   type SourceUpdate, type TenantContext,
 } from '@zhizhi/contracts'
 import { rawSources, todoItems, users, wikiCards, wikiCardVersions, withTenant } from '@zhizhi/db'
@@ -14,6 +14,7 @@ import type { RawIngestInput } from '@zhizhi/plugin-sdk'
 import { z } from 'zod'
 import type { ServerDependencies } from '../app.ts'
 import { parseInput, parseJson } from './input.ts'
+import { pendingSource, readSourceSummaries } from './source-summaries.ts'
 
 const IngestSourceBodySchema = z.object({
   sourceType: SourceTypeSchema.default('video_note'),
@@ -209,25 +210,30 @@ export function createSourceRoutes(deps: ServerDependencies) {
     return c.json({ sources: sources.map(source => ({ ...source, todoId: todoBySource.get(source.id) })) })
   })
 
+  routes.get('/sources/summaries', async (c) => {
+    const query = parseInput(SourceSummaryQuerySchema, c.req.query(), '来源列表参数无效')
+    return c.json(await readSourceSummaries(deps.dbHandle, c.get('tenant'), query))
+  })
+
   routes.get('/sources/pending', async (c) => {
     const tenant = c.get('tenant')
     const sources = await withTenant(deps.dbHandle, tenant, db => db.select({
       id: rawSources.id,
       title: rawSources.title,
       hasGuide: sql<boolean>`${rawSources.frontmatterJson}->>'readingGuide' is not null`,
-    }).from(rawSources).where(and(
-      eq(rawSources.userId, tenant.userId), eq(rawSources.disposition, 'wiki_card'),
-      sql`exists (select 1 from jsonb_array_elements(${rawSources.frontmatterJson}->'wikiCardDrafts') draft
-        where draft->>'savedCardId' is null)`,
-    )).orderBy(desc(rawSources.updatedAt)))
+    }).from(rawSources).where(and(eq(rawSources.userId, tenant.userId), pendingSource)).orderBy(desc(rawSources.updatedAt)))
     return c.json({ sources })
   })
 
   routes.get('/sources/:id', async (c) => {
     const id = parseInput(RawSourceIdSchema, c.req.param('id'), '来源 ID 无效')
-    const source = await deps.ingestPipeline.getSourceByTenant(c.get('tenant'), id)
+    const tenant = c.get('tenant')
+    const source = await deps.ingestPipeline.getSourceByTenant(tenant, id)
     if (!source) throw missingSource()
-    return c.json({ source })
+    const [todo] = await withTenant(deps.dbHandle, tenant, db => db.select({ id: todoItems.id }).from(todoItems).where(and(
+      eq(todoItems.userId, tenant.userId), eq(todoItems.sourceId, id), inArray(todoItems.status, ['pending', 'learning']),
+    )).limit(1))
+    return c.json({ source: { ...source, todoId: todo?.id } })
   })
 
   routes.patch('/sources/:id', async (c) => {

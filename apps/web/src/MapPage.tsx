@@ -1,10 +1,15 @@
-import { useLayoutEffect, useRef, useState } from 'react'
+import { useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { Link, useSearchParams } from 'react-router'
 import type { WikiCardDetail, WikiCardSummary, WikiTopic } from '@zhizhi/contracts'
 import { Icon } from './components/ui/index.tsx'
 import { Mascot } from './Mascot.tsx'
 import { cardUrl, ReadingStatus, useReading, type LibraryAccess, type WikiProps } from './pages/WikiShared.tsx'
 
+const filters = [
+  { id: 'all', label: '全部' }, { id: 'topics', label: '主题' },
+  { id: 'cards', label: '卡片' }, { id: 'loose', label: '未分类' },
+] as const
+const pageSize = 32
 const origin = { x: 0, y: 0 }
 const relationLabels = {
   prerequisites: '前置知识', followups: '延伸阅读', appliesTo: '应用于', appliedBy: '相关应用',
@@ -31,7 +36,7 @@ function cardNode(card: WikiCardSummary, caption: string): MapNode {
   return { id: card.id, title: card.title, kind: 'card', caption }
 }
 
-function adjacentNodes(library: Library, topic: WikiTopic | undefined, card: WikiCardDetail | undefined, query: string) {
+function adjacentNodes(library: Library, topic: WikiTopic | undefined, card: WikiCardDetail | undefined, filter: string) {
   const { topics, cards } = library
   if (card) {
     const nodes = topics.filter(t => card.topicIds.includes(t.id)).map(t => topicNode(t, '所属主题'))
@@ -52,11 +57,10 @@ function adjacentNodes(library: Library, topic: WikiTopic | undefined, card: Wik
       ...cards.filter(c => c.topicIds.includes(topic.id)).map(c => cardNode(c, '主题知识卡')),
     ]
   }
-  const keyword = query.trim().toLowerCase()
   return [
-    ...topics.filter(t => keyword ? t.title.toLowerCase().includes(keyword) : !t.parentTopicId).map(t => topicNode(t, '主题')),
-    ...cards.filter(c => keyword ? c.title.toLowerCase().includes(keyword) : c.topicIds.length === 0)
-      .map(c => cardNode(c, c.topicIds.length ? '知识卡' : '未分类知识卡')),
+    ...(filter === 'cards' || filter === 'loose' ? [] : topics.map(t => topicNode(t, t.parentTopicId ? '子主题' : '主题'))),
+    ...(filter === 'topics' ? [] : cards.filter(c => filter !== 'loose' || !c.topicIds.length)
+      .map(c => cardNode(c, c.topicIds.length ? '知识卡' : '未分类知识卡'))),
   ]
 }
 
@@ -120,13 +124,47 @@ function MapFocus({ api, token, library, card, topic }: LibraryAccess & {
   topic: WikiTopic | undefined
 }) {
   const detail = useReading(card?.id ?? '', async () => card ? api.getWikiCard(token, card.id) : null)
-  const [query, setQuery] = useState('')
-  const [page, setPage] = useState(0)
+  const [params, setParams] = useSearchParams()
   const title = card?.title ?? topic?.title ?? '我的知识库'
   const focus = card || topic
-  const nodes = card && !detail.data ? [] : adjacentNodes(library, topic, detail.data ?? undefined, query)
-  const visible = nodes.slice(page * pageSize, (page + 1) * pageSize)
-  const pages = Math.ceil(nodes.length / pageSize)
+  const filter = filters.find(item => item.id === params.get('filter'))?.id ?? 'all'
+  const searchKey = focus ? 'within' : 'q'
+  const pageKey = focus ? 'relatedPage' : 'page'
+  const query = params.get(searchKey) ?? ''
+  const nodes = useMemo(() => {
+    const all = card && !detail.data ? [] : adjacentNodes(library, topic, detail.data ?? undefined, filter)
+    const keyword = query.trim().toLowerCase()
+    return keyword ? all.filter(item => item.title.toLowerCase().includes(keyword)) : all
+  }, [library, topic, card, detail.data, filter, query])
+  const pages = Math.max(1, Math.ceil(nodes.length / pageSize))
+  const page = Math.max(1, Math.min(pages, Math.floor(Number(params.get(pageKey))) || 1))
+  const visible = nodes.slice((page - 1) * pageSize, page * pageSize)
+  const [group, setGroup] = useState(0)
+  const groups = Math.ceil(visible.length / positions.length)
+  const offset = Math.min(group, Math.max(0, groups - 1)) * positions.length
+  const points = visible.slice(offset, offset + positions.length)
+  const directory = new URLSearchParams(params)
+  directory.delete('node')
+  directory.delete('within')
+  directory.delete('relatedPage')
+  const list = useRef<HTMLElement>(null)
+
+  function update(key: string, value: string) {
+    const next = new URLSearchParams(params)
+    next.delete(pageKey)
+    if (value) next.set(key, value)
+    else next.delete(key)
+    setGroup(0)
+    setHighlight(undefined)
+    void setParams(next, { replace: true, preventScrollReset: true })
+  }
+
+  function selectGroup(index: number) {
+    setGroup(index)
+    const start = list.current?.children.item(index * positions.length)
+    if (start instanceof HTMLElement && list.current) list.current.scrollTop = start.offsetTop
+  }
+
   const counts = `${library.topics.length} 个主题 · ${library.cards.length} 张知识卡`
   const target = card ? cardUrl(card.id) : topic ? '/wiki?topic=' + encodeURIComponent(topic.id) : '/wiki'
   const [highlight, setHighlight] = useState<MapNode['id']>()
@@ -136,8 +174,11 @@ function MapFocus({ api, token, library, card, topic }: LibraryAccess & {
       <header className="map-heading">
         <h1>{focus ? '关联地图' : '知识地图'}</h1>
         <span>{counts}</span>
+        {groups > 1 && <button className="map-cycle" onClick={() => selectGroup((group + 1) % groups)}>
+          换一组 <span>{group + 1} / {groups}</span><Icon name="arrow" />
+        </button>}
       </header>
-      <MapCanvas key={page} title={title} target={target} nodes={visible} highlight={highlight}
+      <MapCanvas key={page} title={title} target={target} nodes={points} highlight={highlight}
         onHighlight={setHighlight} focused={Boolean(focus)} />
       <div className="map-key" aria-hidden="true">
         <i className="map-mark topic" />主题<i className="map-mark card" />知识卡
@@ -150,7 +191,7 @@ function MapFocus({ api, token, library, card, topic }: LibraryAccess & {
           <span className="map-overline"><Icon name={card ? 'file' : topic ? 'wiki' : 'map'} />
             {card ? '知识卡' : topic ? '主题' : '知识地图'}
           </span>
-          {focus && <Link className="map-link map-back" to="/map"><Icon name="arrow" />返回全图</Link>}
+          {focus && <Link className="map-link map-back" to={{ pathname: '/map', search: directory.toString() }}><Icon name="arrow" />返回全图</Link>}
         </div>
         <h2>{title}</h2>
         {!focus && <p className="map-total small muted">{counts}</p>}
@@ -158,35 +199,50 @@ function MapFocus({ api, token, library, card, topic }: LibraryAccess & {
         <Link className="map-link" to={target}>{card ? '打开知识卡' : topic ? '查看主题知识' : '浏览知识库'}
           <Icon name="arrow" /></Link>
       </header>
-      {!focus && <label className="map-search">
+      {!focus && <div className="map-filters" role="group" aria-label="筛选知识地图">
+        {filters.map(item => <button key={item.id} aria-pressed={filter === item.id}
+          onClick={() => update('filter', item.id === 'all' ? '' : item.id)}>{item.label}</button>)}
+      </div>}
+      {(!focus || query || nodes.length > positions.length) && <label className="map-search">
         <Icon name="search" />
-        <input type="search" aria-label="搜索全部主题和卡片标题" placeholder="搜索主题或卡片标题"
-          value={query} onChange={(event) => { setQuery(event.target.value); setPage(0) }} />
+        <input type="search" aria-label={focus ? '搜索关联标题' : '搜索主题或卡片标题'}
+          placeholder={focus ? '搜索关联标题' : '搜索主题或卡片标题'} value={query}
+          onChange={event => update(searchKey, event.target.value)} />
       </label>}
       {card && !detail.data ? <ReadingStatus state={detail} /> : <>
-        <h3 role="status">{focus ? '相关节点' : query.trim() ? '搜索结果' : '主题和未分类卡片'}<span>{nodes.length}</span></h3>
-        {!nodes.length && <p className="small muted">{focus ? '暂无关联。' : '没有匹配的标题，试试更短的词。'}</p>}
-        <nav className="map-related" aria-label="探索相邻节点" key={page}>
-          {visible.map(node => <Link key={node.id} to={nodeUrl(node)} data-active={highlight === node.id || undefined}
-            onMouseEnter={() => setHighlight(node.id)} onMouseLeave={() => setHighlight(undefined)}
-            onFocus={() => setHighlight(node.id)} onBlur={() => setHighlight(undefined)}>
+        <div className="map-results">
+          <h3 role="status">{focus ? '相关节点' : '共'} {nodes.length} 项</h3>
+          {pages > 1 && <div className="map-pager">
+            <button aria-label="上一页" disabled={page === 1} onClick={() => update(pageKey, String(page - 1))}><Icon name="arrow" /></button>
+            <select aria-label="跳转到页码" value={page} onChange={event => update(pageKey, event.target.value)}>
+              {Array.from({ length: pages }, (_, i) => <option key={i} value={i + 1}>{i + 1} / {pages}</option>)}
+            </select>
+            <button aria-label="下一页" disabled={page === pages} onClick={() => update(pageKey, String(page + 1))}><Icon name="arrow" /></button>
+          </div>}
+        </div>
+        {!nodes.length && <p className="small muted">{query ? '没有匹配的标题，试试更短的词。' : focus ? '暂无关联。' : '当前分类还没有内容。'}</p>}
+        <nav className="map-related" aria-label="探索相邻节点" ref={list} key={params.toString()}>
+          {visible.map((node, index) => <Link key={node.id} to={nodeUrl(node, params)} data-active={highlight === node.id || undefined}
+            onMouseEnter={() => { setGroup(Math.floor(index / positions.length)); setHighlight(node.id) }}
+            onMouseLeave={() => setHighlight(undefined)}
+            onFocus={() => { setGroup(Math.floor(index / positions.length)); setHighlight(node.id) }}
+            onBlur={() => setHighlight(undefined)}>
             <i className={`map-mark ${node.kind}`} />
             <span><strong>{node.title}</strong><small>{node.caption}</small></span>
             <Icon name="arrow" />
           </Link>)}
         </nav>
-        {pages > 1 && <div className="map-pager">
-          <button aria-label="上一页" disabled={!page} onClick={() => setPage(page - 1)}><Icon name="arrow" /></button>
-          <span className="small muted" aria-live="polite">{page + 1} / {pages}</span>
-          <button aria-label="下一页" disabled={page === pages - 1} onClick={() => setPage(page + 1)}><Icon name="arrow" /></button>
-        </div>}
       </>}
     </aside>
   </div>
 }
 
-function nodeUrl(node: MapNode) {
-  return '/map?node=' + encodeURIComponent(node.id)
+function nodeUrl(node: MapNode, params: URLSearchParams) {
+  const next = new URLSearchParams(params)
+  next.delete('within')
+  next.delete('relatedPage')
+  next.set('node', node.id)
+  return '/map?' + next.toString()
 }
 
 // Positions leave room beneath each bud for a title and its relationship.
@@ -194,7 +250,7 @@ const positions = [
   { x: 140, y: 182 }, { x: 856, y: 316 }, { x: 666, y: 62 }, { x: 287, y: 415 },
   { x: 344, y: 65 }, { x: 682, y: 425 }, { x: 135, y: 313 }, { x: 864, y: 180 },
 ]
-const pageSize = positions.length
+
 
 function Branch({ x, y, active, topic }: { x: number, y: number, active: boolean, topic: boolean }) {
   const direction = x < 500 ? -1 : 1
@@ -220,6 +276,7 @@ function MapCanvas({ title, target, nodes, highlight, onHighlight, focused }: {
   highlight: MapNode['id'] | undefined
   onHighlight: (id: MapNode['id'] | undefined) => void
 }) {
+  const [params] = useSearchParams()
   const [zoom, setZoom] = useState(10)
   const [pan, setPan] = useState(origin)
   const [fit, setFit] = useState(1)
@@ -268,7 +325,7 @@ function MapCanvas({ title, target, nodes, highlight, onHighlight, focused }: {
           <strong>{title}</strong>
         </Link>
         {points.map(({ node, x, y }) => (
-          <Link key={node.id} className="map-node" title={node.title} to={nodeUrl(node)} style={{ left: x, top: y }}
+          <Link key={node.id} className="map-node" title={node.title} to={nodeUrl(node, params)} style={{ left: x, top: y }}
             data-side={y > 100 ? undefined : x < 500 ? 'left' : 'right'}
             data-active={highlight === node.id || undefined}
             onMouseEnter={() => onHighlight(node.id)} onMouseLeave={() => onHighlight(undefined)}

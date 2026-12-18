@@ -11,8 +11,8 @@ const layers = [
 ] as const
 
 export function Mascot() {
-  return <span style={{ display: 'block', position: 'relative', width: '100%', aspectRatio: '541.935 / 880' }} aria-hidden="true">
-    {layers.map(([file, x, y, width, height]) => <img key={file} alt="" draggable={false} src={`/brand/${file}`} style={{
+  return <span className="zz-mascot" style={{ display: 'block', position: 'relative', width: '100%', aspectRatio: '541.935 / 880' }} aria-hidden="true">
+    {layers.map(([file, x, y, width, height]) => <img className={file.includes('eye') ? 'zz-eye' : file === 'crown.png' ? 'zz-crown' : undefined} key={file} alt="" draggable={false} src={`/brand/${file}`} style={{
       position: 'absolute', left: x / 541.935 * 100 + '%', top: y / 880 * 100 + '%',
       width: width / 541.935 * 100 + '%', height: height / 880 * 100 + '%',
     }}/>)}

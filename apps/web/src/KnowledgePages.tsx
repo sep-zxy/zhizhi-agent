@@ -1,6 +1,7 @@
 import { useState } from 'react'
 import { Link, useSearchParams } from 'react-router'
 import { Icon } from './components/ui/index.tsx'
+import { Pages } from './pages/WikiShelf.tsx'
 import { WrongBook } from './pages/WikiPractice.tsx'
 import { cardUrl, LibraryTabs, LoginPrompt, ReadingStatus, useReading, type LibraryAccess, type WikiProps } from './pages/WikiShared.tsx'
 import { formatDate } from './format.ts'
@@ -13,27 +14,25 @@ export function WrongBookPage({ api, session }: WikiProps) {
 }
 
 function SourceMatches({ api, token, query }: LibraryAccess & { query: string }) {
-  const sources = useReading('sources', () => api.listSources(token))
+  const [params, setParams] = useSearchParams()
+  const page = Math.max(1, Number.parseInt(params.get('page') ?? '1', 10) || 1)
+  const pageSize = 24
+  const sources = useReading(params.toString(), () => api.listSourceSummaries(token, { ...(query ? { q: query } : {}), page, pageSize }))
   if (!sources.data) return <ReadingStatus state={sources}/>
-  const needle = query.toLocaleLowerCase()
-  const hits = sources.data.filter(s => [s.title, s.frontmatterJson.readingGuide, s.standardMarkdown]
-    .some(value => value?.toLocaleLowerCase().includes(needle)))
+  const { total, sources: hits } = sources.data
   return <>
-    <p className="wiki-result-label">{hits.length} 个来源</p>
+    <p className="wiki-result-label">{total} 个来源</p>
     {!hits.length && <p className="empty">{query ? '没有匹配的来源，试试其他关键词。' : '收集的内容会出现在这里。'}</p>}
-    {hits.map((source) => {
-      const guide = source.frontmatterJson.readingGuide
-      const inGuide = guide?.toLocaleLowerCase().includes(needle)
-      const content = inGuide && guide ? guide : source.standardMarkdown
-      const first = content.toLocaleLowerCase().indexOf(needle)
-      const offset = Math.max(0, first - 26)
-      return <Link className="wiki-result" key={source.id} to={'/sources?source=' + encodeURIComponent(source.id)}>
-        <span className="caption">{inGuide ? '整篇导读' : '来源原文'} · {formatDate(source.createdAt)}</span>
-        <strong>{source.title}</strong>
-        <Snippet text={(offset ? '…' : '') + content.slice(offset, offset + 145)} query={needle}/>
-        <Icon name="arrow"/>
-      </Link>
-    })}
+    {hits.map(source => <Link className="wiki-result" key={source.id} to={'/sources?source=' + encodeURIComponent(source.id)}>
+      <span className="caption">{source.summaryFrom === 'guide' ? '整篇导读' : '来源原文'} · {formatDate(source.createdAt)}</span>
+      <strong>{source.title}</strong>
+      <Snippet text={source.summary} query={query.toLocaleLowerCase()}/>
+      <Icon name="arrow"/>
+    </Link>)}
+    <Pages current={page} total={Math.ceil(total / pageSize)} jump={(value) => {
+      void setParams({ scope: 'sources', q: query, page: String(value) })
+      window.scrollTo(0, 0)
+    }}/>
   </>
 }
 

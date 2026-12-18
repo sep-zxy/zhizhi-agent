@@ -31,7 +31,7 @@ export function FloatingAssistant(props: ChatWorkbenchProps) {
   return <>
     <button className="assistant-orb chat-launcher" aria-label="打开全局 AI 对话"
       aria-haspopup="dialog" aria-controls="assistant-dialog" aria-expanded={phase !== 'closed'}
-      onClick={() => setPhase('open')}/>
+      onClick={() => setPhase('open')}><img alt="" src="/brand/avatar.svg" width="32" height="32"/><span>问知枝</span></button>
     <dialog id="assistant-dialog" ref={dialogRef} className="chat-dialog" aria-label="AI 对话" data-phase={phase}
       onCancel={(event) => {
         event.preventDefault()
@@ -42,14 +42,11 @@ export function FloatingAssistant(props: ChatWorkbenchProps) {
       }}>
       <div className="chat-panel" ref={panelRef}>
         <div className="row-between">
-          <Link className="text-btn" to="/chat">打开问答页 ↗</Link>
+          <Link className="text-btn" to="/chat">在完整页面提问 ↗</Link>
           <button className="icon-btn" aria-label="关闭对话" onClick={() => setPhase('closing')}>×</button>
         </div>
         {phase !== 'closed' && <ChatWorkbench {...props} compact />}
       </div>
-      <button className="assistant-orb" aria-label={phase === 'closing' ? '展开 AI 对话' : '收起 AI 对话'}
-        aria-controls="assistant-dialog" aria-expanded={phase === 'open'}
-        onClick={() => setPhase(phase === 'closing' ? 'open' : 'closing')}/>
     </dialog>
   </>
 }

@@ -1,6 +1,6 @@
 import { z } from 'zod'
 import { asBrand, type CardId, type DraftId, type JobId, type SourceId, type TodoId, type UserId } from '@zhizhi/brand'
-import { SourceDispositionSchema, StandardMarkdownFrontmatterSchema } from './standard-markdown.ts'
+import { SourceDispositionSchema, SourceTypeSchema, StandardMarkdownFrontmatterSchema } from './standard-markdown.ts'
 
 export const WikiCardDraftItemSchema = z.object({
   draftId: z.string().min(1).transform(asBrand<DraftId>),
@@ -35,6 +35,40 @@ export const SourceJobIdSchema = z.string().min(1).transform(asBrand<JobId>)
 export const SourceTodoIdSchema = z.string().min(1).transform(asBrand<TodoId>)
 export const SourceOwnerIdSchema = z.string().min(1).transform(asBrand<UserId>)
 export const SourceTitleSchema = z.string().trim().min(1).max(200).refine(value => !value.includes('\0'))
+
+const SourceFilterSchema = z.enum(['all', 'videos', 'articles', 'files', 'drafts', 'excerpts'])
+const PageNumberSchema = z.union([z.string().regex(/^[1-9]\d*$/).transform(Number), z.number()]).pipe(z.int32().positive())
+export const SourceSummaryQuerySchema = z.strictObject({
+  q: z.string().trim().max(500).refine(value => !value.includes('\0')).default(''),
+  filter: SourceFilterSchema.default('all'),
+  sort: z.enum(['newest', 'oldest', 'updated']).default('newest'),
+  page: PageNumberSchema.default(1),
+  pageSize: PageNumberSchema.pipe(z.number().max(100)).default(24),
+})
+export type SourceSummaryQuery = z.output<typeof SourceSummaryQuerySchema>
+
+export const SourceSummarySchema = z.strictObject({
+  id: RawSourceIdSchema,
+  pluginId: z.string().min(1),
+  sourceType: SourceTypeSchema,
+  title: z.string(),
+  disposition: SourceDispositionSchema,
+  hasGuide: z.boolean(),
+  pendingCount: z.int32().nonnegative(),
+  assetCount: z.int32().nonnegative(),
+  thumbnailUrl: z.string().startsWith('asset://').optional(),
+  summary: z.string().max(400),
+  summaryFrom: z.enum(['guide', 'original']),
+  createdAt: z.iso.datetime(),
+  updatedAt: z.iso.datetime(),
+})
+
+export const SourceSummaryPageSchema = z.strictObject({
+  sources: z.array(SourceSummarySchema).max(100),
+  total: z.int32().nonnegative(),
+  counts: z.record(SourceFilterSchema, z.int32().nonnegative()),
+})
+
 export const MaxSourceUploadBytes = 20 * 1024 * 1024
 export const UploadSourceFieldsSchema = z.object({
   titleHint: SourceTitleSchema.optional(),

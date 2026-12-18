@@ -63,6 +63,15 @@ export function TaskCenter({ onClose, jobs, signedIn, onAction, error, loading }
 }): ReactElement {
   const [busy, setBusy] = useState<ClientJobItem['id'] | null>(null)
 
+  const [filter, setFilter] = useState('全部')
+  const groups = [
+    { label: '全部', rows: jobs },
+    { label: '进行中', rows: jobs.filter(job => isActiveJob(job.status)) },
+    { label: '失败', rows: jobs.filter(job => job.status === 'failed') },
+    { label: '已完成', rows: jobs.filter(job => job.status === 'succeeded') },
+  ]
+  const visible = groups.find(group => group.label === filter)?.rows ?? jobs
+
   async function perform(job: ClientJobItem, operation: 'retry' | 'cancel'): Promise<void> {
     setBusy(job.id)
     try {
@@ -77,10 +86,15 @@ export function TaskCenter({ onClose, jobs, signedIn, onAction, error, loading }
       {error && <Feedback tone="error" title="任务请求失败">{error}</Feedback>}
       {!signedIn && <Feedback>登录后可查看和管理当前账号的任务。</Feedback>}
       {signedIn && jobs.length === 0 && !error && <Feedback>{loading ? '正在读取后台任务…' : '暂无后台任务。'}</Feedback>}
+      {signedIn && jobs.length > 0 && <nav className="task-tabs" aria-label="任务状态">
+        {groups.map(group => <button key={group.label} aria-pressed={group.label === filter}
+          onClick={() => setFilter(group.label)}>{group.label} <span>{group.rows.length}</span></button>)}
+      </nav>}
+      {jobs.length > 0 && !visible.length && <p role="status">没有符合条件的任务</p>}
       <ul className="zz-list source-task-list">
-        {jobs.slice().reverse().map(job => <li key={job.id} className="zz-unit zz-stack">
+        {visible.slice().reverse().map(job => <li key={job.id} className="zz-unit zz-stack">
           <div className="zz-row zz-spread">
-            <span className="zz-row"><Icon name="sources" /><strong>{jobTitle(job)}</strong></span>
+            <span className="zz-row"><Icon name={job.jobType === 'ingest_sub_loop' ? 'sources' : 'wiki'} /><strong>{jobTitle(job)}</strong></span>
             <JobStatus status={job.status} />
           </div>
           {isActiveJob(job.status) && <JobProgress job={job} />}

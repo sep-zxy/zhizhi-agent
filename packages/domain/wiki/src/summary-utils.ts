@@ -1,7 +1,9 @@
 import { WIKI_FALLBACK_SUMMARY_CHARS } from '@zhizhi/contracts'
 
 export function extractFallbackSummary(bodyMarkdown: string): string {
-  const cleaned = bodyMarkdown.replace(/^[\t ]*(?:`{3,}|~{3,}).*$/gm, '')
+  const cleaned = bodyMarkdown
+    .replace(/^\s*## 核心定义与解决的问题[ \t]*\r?\n+/, '')
+    .replace(/^[\t ]*(?:`{3,}|~{3,}).*$/gm, '')
     .replace(/^[\t ]{0,3}#{1,6}[\t ]+/gm, '')
     .replace(/!\[[^\]]*\]\([^)]*\)/g, '')
     .replace(/\[([^\]]+)\]\(wiki:\/\/[a-zA-Z0-9_-]+\)/g, '$1')

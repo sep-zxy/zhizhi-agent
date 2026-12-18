@@ -1,4 +1,4 @@
-import { lazy, Suspense, type ReactElement, useEffect, useLayoutEffect, useRef, useState } from 'react'
+import { lazy, Suspense, type ReactElement, useEffect, useState } from 'react'
 import { Link, NavLink, Navigate, Route, Routes, useLocation, useNavigate } from 'react-router'
 import { ZhizhiApiClient, type AuthSession, type ClientJobItem } from '@zhizhi/client-core'
 import { ChatWorkbench, type GuestDraft } from './components/business/ChatWorkbench.tsx'
@@ -8,7 +8,6 @@ import { errorMessage } from './format.ts'
 import { useSession } from './useSession.ts'
 import { FloatingAssistant } from './FloatingAssistant.tsx'
 import { MapPage } from './MapPage.tsx'
-import { playWorkspaceEntry } from './workspaceEntry.ts'
 
 const api = new ZhizhiApiClient()
 const SourcesScenePage = lazy(() => import('./SourcesPage.tsx').then(module => ({ default: module.SourcesScenePage })))
@@ -28,8 +27,11 @@ const pages = [
 function Navigation({ mobile = false }: { mobile?: boolean }) {
   const { pathname } = useLocation()
   return <nav className={mobile ? 'bottom-nav' : 'main-nav'} aria-label={mobile ? '移动端主导航' : '主导航'}>
+    {mobile && <Link to="/chat" className="dock-chat" aria-label="问知枝" aria-current={pathname === '/chat' ? 'page' : undefined}>
+      <img alt="" src="/brand/avatar.svg" width="48" height="48"/>
+    </Link>}
     {pages.map(page => <Link key={page.to} className="nav-pill" to={page.to}
-      aria-current={(page.to === pathname || (page.to === '/' && pathname === '/chat') ||
+      aria-current={(page.to === pathname || (!mobile && page.to === '/' && pathname === '/chat') ||
         (page.to === '/wiki' && (pathname === '/wrong-book' || pathname.startsWith('/wiki/')))) ? 'page' : undefined}>
       <Icon name={page.icon}/>{mobile ? page.short : page.label}
     </Link>)}
@@ -56,7 +58,13 @@ function Workspace({ session, onSessionChange, guestDraft, onGuestDraft }: {
     const accessToken = token
     let active = true
     let timer: number | undefined
+    let pending = false
+    function resume() {
+      window.clearTimeout(timer)
+      if (!document.hidden && !pending) void refresh()
+    }
     async function refresh(): Promise<void> {
+      pending = true
       try {
         const result = await api.listJobs(accessToken, 'progress')
         if (active) {
@@ -66,14 +74,17 @@ function Workspace({ session, onSessionChange, guestDraft, onGuestDraft }: {
       } catch (error) {
         if (active) setJobsError(errorMessage(error))
       } finally {
+        pending = false
         if (active) {
           setJobsLoading(false)
-          timer = window.setTimeout(() => void refresh(), 4000)
+          if (!document.hidden) timer = window.setTimeout(resume, 4000)
         }
       }
     }
-    void refresh()
+    document.addEventListener('visibilitychange', resume)
+    resume()
     return () => {
+      document.removeEventListener('visibilitychange', resume)
       active = false
       window.clearTimeout(timer)
     }
@@ -97,34 +108,13 @@ function Workspace({ session, onSessionChange, guestDraft, onGuestDraft }: {
   jobsParams.set('view', 'jobs')
   const common = { api, session }
   const workspace = { ...common, jobs, guestDraft, onGuestDraft, onJobsChanged: () => setRefreshVersion(value => value + 1) }
-  const main = useRef<HTMLElement>(null)
-  const initialLocation = useRef<string | null>(location.key)
-  const navSlot = useRef<HTMLDivElement>(null)
-  const [bottomNav, setBottomNav] = useState<boolean>()
-  const navigationReady = bottomNav !== undefined
-
-  useLayoutEffect(() => {
-    const slot = navSlot.current
-    const nav = slot?.firstElementChild
-    if (!slot || !nav) return
-
-    const updatePlacement = () => {
-      setBottomNav(nav.getBoundingClientRect().width > slot.getBoundingClientRect().width)
-    }
-    updatePlacement()
-    const observer = new ResizeObserver(updatePlacement)
-    observer.observe(slot)
-    observer.observe(nav)
-    return () => observer.disconnect()
+  const [bottomNav, setBottomNav] = useState(() => window.matchMedia('(max-width: 939px)').matches)
+  useEffect(() => {
+    const mobile = window.matchMedia('(max-width: 939px)')
+    const update = () => setBottomNav(mobile.matches)
+    mobile.addEventListener('change', update)
+    return () => mobile.removeEventListener('change', update)
   }, [])
-
-  useLayoutEffect(() => {
-    if (initialLocation.current !== location.key) {
-      initialLocation.current = null
-      return
-    }
-    if (navigationReady && main.current) return playWorkspaceEntry(main.current)
-  }, [location.key, navigationReady])
 
   useEffect(() => {
     window.scrollTo(0, 0)
@@ -148,23 +138,25 @@ function Workspace({ session, onSessionChange, guestDraft, onGuestDraft }: {
         <Link to="/" className="brand" aria-label="知枝，返回首页">
           <img className="logo" src="/brand/navigation.svg" width="32" height="32" alt=""/><span>知枝</span>
         </Link>
-        <div className="nav-slot" ref={navSlot}><Navigation/></div>
+        {!bottomNav && <Navigation/>}
         <div className="top-actions">
+          {!bottomNav && location.pathname !== '/' && location.pathname !== '/chat' &&
+            <FloatingAssistant key={location.key} {...workspace} />}
           <NavLink className="icon-btn" to="/search" aria-label="全局搜索" title="全局搜索（Ctrl / ⌘ K）">
             <svg width="18" height="18" viewBox="0 0 24 24" aria-hidden="true"><circle cx="10.8" cy="10.8" r="6.8"/><path d="m16 16 4.5 4.5"/></svg>
           </NavLink>
-          <Link className="btn jobs-btn" to={`?${jobsParams}`} aria-label={`后台任务，${activeCount} 个进行中`}>
+          <Link className="btn jobs-btn" title="后台任务" to={`?${jobsParams}`} aria-label={`后台任务，${activeCount} 个进行中`}>
             <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round">
               <path d="M10 5h11m-11 7h11m-11 7h11M2 5l2 2 3-4M2 12l2 2 3-4"/><circle cx="4.5" cy="19" r="1" />
             </svg>
-            <span>后台任务</span>{activeCount > 0 && <b>{activeCount}</b>}
+            <span>任务</span>{activeCount > 0 && <b>{activeCount}</b>}
           </Link>
-          <NavLink className="btn compact settings-link" to="/settings" aria-label={session ? '账号与设置' : '登录'}>
+          <NavLink className="btn compact settings-link" title={session ? '账号与设置' : '登录'} to="/settings" aria-label={session ? '账号与设置' : '登录'}>
             {session ? <Icon name="settings"/> : '登录'}
           </NavLink>
         </div>
       </header>
-      <main id="main-content" tabIndex={-1} ref={main} aria-label="工作区">
+      <main id="main-content" tabIndex={-1} aria-label="工作区">
         <Suspense fallback={<Feedback>正在打开页面…</Feedback>}>
           <Routes>
             <Route path="/" element={<ChatWorkbench {...workspace} />} />
@@ -183,7 +175,6 @@ function Workspace({ session, onSessionChange, guestDraft, onGuestDraft }: {
       </main>
     </div>
     {bottomNav && <Navigation mobile/>}
-    {location.pathname !== '/chat' && location.pathname !== '/' && <FloatingAssistant key={location.key} {...workspace} />}
     {overlay && <TaskCenter onClose={() => {
       params.delete('view')
       void navigate({ search: params.toString() }, { replace: true })

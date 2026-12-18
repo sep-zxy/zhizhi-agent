@@ -3,12 +3,12 @@ import { Link } from 'react-router'
 import {
   applyCanvasOperation, collectPinnedSlotIds, toggleSlotPin, classifySource,
   type AuthSession, type ClientJobItem, type IngestSourceResponse,
-  type ZhizhiApiClient,
+  type ZhizhiApiClient, type ClientSourceSummary,
 } from '@zhizhi/client-core'
 import { Exercise } from '../../pages/WikiPractice.tsx'
 import { DrawnQuestionSchema, UiSwitchStateSchema, type CanvasSlotState, type ChatHistory, type Citation, type WikiCardSummary } from '@zhizhi/contracts'
 import { Mascot } from '../../Mascot.tsx'
-import { errorMessage } from '../../format.ts'
+import { errorMessage, formatDate } from '../../format.ts'
 import { Feedback, GlassPanel, Icon, PillButton, TextButton } from '../ui/index.tsx'
 import { SourceImportDialog } from './SourceImportDialog.tsx'
 import { JobProgress, JobStatus, isActiveJob } from './TaskCenter.tsx'
@@ -86,7 +86,9 @@ export function ChatWorkbench({
   const [recentError, setRecentError] = useState('')
   const [history, setHistory] = useState<ChatHistory | null>(null)
   const [pending, setPending] = useState<Turn[]>([])
-  const [waiting, setWaiting] = useState<Awaited<ReturnType<ZhizhiApiClient['pendingSources']>>>([])
+  const [recent, setRecent] = useState<ClientSourceSummary[]>([])
+  const [waiting, setWaiting] = useState<number>()
+  const [greeting, setGreeting] = useState(0)
   const [cards, setCards] = useState<WikiCardSummary[]>([])
   const [submitted, setSubmitted] = useState<IngestSourceResponse | null>(null)
   const controller = useRef<AbortController | null>(null)
@@ -98,11 +100,12 @@ export function ChatWorkbench({
   const materials = classifySource(draft)
   const mode = choice ?? (materials.sourceType === 'chat_excerpt' && /[?？]$|^(怎么|为什么|如何|什么|查一下|有哪些|之前|上次|帮我查)/u.test(draft.trim()) ? 'ask' : 'collect')
   const receipts = jobs.slice().reverse().filter(job => job.jobType === 'ingest_sub_loop' &&
-    (job.id === submitted?.jobId || isActiveJob(job.status) || job.status === 'failed')).slice(0, 4)
+    (job.id === submitted?.jobId || isActiveJob(job.status))).slice(0, 4)
 
   useEffect(() => {
-    if (!token) return
+    if (!token || mode !== 'ask' || history) return
     let active = true
+    setHistoryError('')
     void Promise.all([api.latestChat(token), api.chatCanvas(token)]).then(([result, canvas]) => {
       if (!active) return
       setHistory(result)
@@ -112,26 +115,29 @@ export function ChatWorkbench({
     })
     return () => {
       active = false
-      controller.current?.abort()
     }
-  }, [api, token])
+  }, [api, token, mode, history])
+  useEffect(() => () => controller.current?.abort(), [])
 
   useEffect(() => {
-    if (!token || compact) return
+    if (!token || compact || (mode === 'ask' && history?.messages.length)) return
     let active = true
-    void Promise.all([api.pendingSources(token), api.listWikiCards(token), api.quizStats(token)]).then(([items, saved, stats]) => {
+    void Promise.all([
+      api.listSourceSummaries(token, { pageSize: 3 }), api.listWikiCards(token), api.quizStats(token),
+    ]).then(([items, saved, stats]) => {
       if (!active) return
       setWrongCount(stats.reduce((sum, item) => sum + item.activeWrongCount, 0))
       const due = new Set(stats.filter(s => s.totalQuestions && (!s.attemptedCount || s.activeWrongCount)).map(s => s.cardId))
       setStudy(saved.filter(card => due.has(card.id)))
-      setWaiting(items)
+      setRecent(items.sources)
+      setWaiting(items.counts.drafts)
       setCards(saved)
       setRecentError('')
     }).catch((reason: unknown) => {
       if (active) setRecentError(errorMessage(reason))
     })
     return () => { active = false }
-  }, [api, token, completed, compact, revision])
+  }, [api, token, completed, compact, revision, mode, history?.messages.length])
 
   function imported(result: IngestSourceResponse): void {
     setSubmitted(result)
@@ -201,14 +207,10 @@ export function ChatWorkbench({
 
   const messages = pending.length ? [...(history?.messages ?? []), ...pending] : history?.messages
   const metrics = [
-    { label: '知识卡', count: cards.length, to: '/wiki' },
-    { label: '待练习', count: study.length, to: '/wiki?tab=todos' },
-    { label: '待复习错题', count: wrongCount, to: '/wrong-book' },
-  ]
-  const recent = jobs.slice().reverse().flatMap(job => job.jobType === 'ingest_sub_loop'
-    && job.status === 'succeeded' && job.result?.sourceId && job.result.title
-    ? [{ id: job.result.sourceId, title: job.result.title, plugin: job.payload['pluginId'] }] : [])
-  const reading = [...waiting, ...recent.filter(source => !waiting.some(item => item.id === source.id))].slice(0, 3)
+    { label: '待选卡', count: waiting, to: '/sources?filter=drafts', icon: 'sources' },
+    { label: '待练习', count: study.length, to: '/wiki?tab=todos', icon: 'wiki' },
+    { label: '错题本', count: wrongCount, to: '/wrong-book', icon: 'review' },
+  ] as const
   const date = new Intl.DateTimeFormat('zh-CN', { month: 'long', day: 'numeric', weekday: 'long' }).format(new Date())
   const asking = mode === 'ask'
   const chatting = asking && !!messages?.length
@@ -217,19 +219,19 @@ export function ChatWorkbench({
     field.current?.focus()
   }
   return <div className={compact ? 'zz-chat-compact' : 'zz-page zz-home'} data-chatting={chatting || undefined}>
-    {!compact && !chatting && <header className="grove">
-      <div className="grove-art"><div className="grove-friend"><Mascot /></div></div>
-      <div className="grove-copy">
-        <div className="grove-date"><span aria-hidden="true"/>{date}</div>
-        <h1>{asking ? '想找回哪条经验？' : '今天想记住什么？'}</h1>
-        {token && !recentError
-          ? <div className="grove-stats">{metrics.map(item => <Link key={item.to} to={item.to}>
-            <strong>{item.count}</strong>{item.label}
-          </Link>)}</div>
-          : <p>先读导读，再选卡保存。</p>}
-      </div>
-    </header>}
     <div className={compact ? 'zz-stack' : 'zz-home-layout'}>
+      {!compact && !chatting && <header className="grove">
+        <div className="grove-art">
+          <button type="button" className="grove-friend" aria-label="和知枝打招呼" title="和知枝打招呼"
+            onClick={() => setGreeting(value => value + 1)}>
+            <Mascot key={greeting} />
+          </button>
+        </div>
+        <div className="grove-copy">
+          <div className="grove-date"><i/>{date}</div>
+          <h1>{asking ? '想找回哪条经验？' : '今天想记住什么？'}</h1>
+        </div>
+      </header>}
       <div className="zz-stack home-entry">
         <GlassPanel className="zz-stack zz-composer">
           <div className="capture-bar">
@@ -239,6 +241,7 @@ export function ChatWorkbench({
             </div>
             {!compact && <span className="capture-caption">{asking ? '回答附知识卡引用' : '支持 B 站、抖音、网页和文档'}</span>}
           </div>
+          {mode === 'ask' && token && !history && !historyError && <small role="status">读取对话中…</small>}
           {mode === 'ask' && token && messages && messages.length > 0 && <Conversation api={api} token={token} messages={messages}
             onClip={(text) => {
               setChoice('collect')
@@ -320,7 +323,7 @@ export function ChatWorkbench({
           {mode === 'ask' && draft.length > 8000 && <Feedback tone="error">问题需在 8000 字以内。</Feedback>}
         </GlassPanel>
         {submitted && !jobs.some(job => job.id === submitted.jobId) && <Feedback>资料已提交，可在任务中查看进度。</Feedback>}
-        {receipts.map(job => <div key={job.id} className="zz-unit zz-stack" role="status">
+        {!chatting && receipts.map(job => <div key={job.id} className="zz-unit zz-stack" role="status">
           <div className="zz-row zz-spread"><strong>{job.result?.title ?? '资料整理'}</strong><JobStatus status={job.status} /></div>
           {isActiveJob(job.status) && <><JobProgress job={job} /><small>可先离开，整理好后在知识来源中查看。</small></>}
           {job.result?.warnings?.map(warning => <Feedback key={warning}>{warning}</Feedback>)}
@@ -331,46 +334,50 @@ export function ChatWorkbench({
             <Link className="zz-inline-link" to={`/sources?source=${job.result.sourceId}`}>查看整理结果</Link>}
         </div>)}
       </div>
-      {!compact && <aside className="home-desk">
-        {recentError && <Feedback tone="error">{recentError}</Feedback>}
-        <section className="home-tray">
-          <div className="tray-heading">
-            <h2>最近收集</h2>
-            <Link to="/sources">全部来源 <Icon name="arrow"/></Link>
-          </div>
-          {reading.map((source) => {
-            const pendingSource = waiting.find(item => item.id === source.id)
-            const plugin = recent.find(item => item.id === source.id)?.plugin
-            const video = plugin === 'bilibili' || plugin === 'douyin'
-            return <Link key={source.id} className="tray-row" to={`/sources?source=${source.id}`}>
-              <span className={video ? 'tray-symbol is-video' : 'tray-symbol'}><Icon name={video ? 'video' : 'file'} /></span>
-              <span><strong>{source.title}</strong>
-                <small>{plugin === 'bilibili' ? 'B 站视频' : plugin === 'douyin' ? '抖音' : '知识来源'}
-                  <i/>{pendingSource ? pendingSource.hasGuide ? '阅读导读 · 待选卡' : '查看原文 · 待选卡' : '回看资料'}</small>
-              </span>
-              <Icon name="arrow" />
-            </Link>
-          })}
-          {!reading.length && <div className="tray-empty"><Icon name="sources"/>
-            <p>粘贴第一条链接，导读会留在这里。</p>
-          </div>}
-        </section>
-        <section className="home-tray">
-          <div className="tray-heading"><h2>最近保存</h2><Link to="/wiki">知识库 <Icon name="arrow"/></Link></div>
-          {cards.slice(0, 3).map(card => <div className="tray-card" key={card.id}>
-            <Link className="tray-row" to={`/wiki/cards/${card.id}`}>
-              <span className="tray-symbol is-book"><Icon name="wiki" /></span>
-              <span><strong>{card.title}</strong><small>知识卡<i/>{card.questionCount ? `${card.questionCount} 道练习` : '查看正文'}</small></span>
-            </Link>
-            {card.questionCount > 0 && <Link to={`/wiki/cards/${card.id}?face=practice`} className="practice-shortcut"
-              aria-label={`练习：${card.title}`}>练习 <Icon name="arrow"/></Link>}
-          </div>)}
-          {!cards.length && <div className="tray-empty"><Icon name="wiki"/>
-            <p>从导读中选卡保存，就能在这里复习。</p>
-          </div>}
-        </section>
-      </aside>}
     </div>
+    {!compact && !chatting && <aside className="home-desk">
+      {recentError && <Feedback tone="error">{recentError}</Feedback>}
+      {token && waiting !== undefined && !recentError && <nav className="home-tasks" aria-label="待处理">
+        {metrics.map(item => <Link key={item.to} to={item.to}>
+          <Icon name={item.icon}/><span>{item.label}</span><b>{item.count}</b><Icon name="arrow"/>
+        </Link>)}
+      </nav>}
+      <section className="home-tray">
+        <div className="tray-heading">
+          <h2>最近收集</h2>
+          <Link to="/sources">全部来源 <Icon name="arrow"/></Link>
+        </div>
+        {recent.map((source) => {
+          const plugin = source.pluginId
+          const video = plugin === 'bilibili' || plugin === 'douyin'
+          return <Link key={source.id} className="tray-row" to={`/sources?source=${source.id}`}>
+            <span className={video ? 'tray-symbol is-video' : 'tray-symbol'}><Icon name={video ? 'video' : 'file'} /></span>
+            <span><strong>{source.title}</strong>
+              <small>{plugin === 'bilibili' ? 'B 站视频' : plugin === 'douyin' ? '抖音' : plugin === 'document' ? '文档' : plugin === 'web-article' ? '网页' : '摘录'}
+                <i/>{source.pendingCount ? `${source.pendingCount} 张待选卡` : source.hasGuide ? '查看导读' : '阅读原文'}<i/>{formatDate(source.createdAt).split(' ')[0]}</small>
+            </span>
+            <Icon name="arrow" />
+          </Link>
+        })}
+        {!recent.length && !recentError && (token && waiting === undefined ? <p role="status" className="tray-empty">正在读取资料…</p> : <div className="tray-empty"><Icon name="sources"/>
+          <p>粘贴第一条链接，导读会留在这里。</p>
+        </div>)}
+      </section>
+      <section className="home-tray">
+        <div className="tray-heading"><h2>最近保存</h2><Link to="/wiki">知识库 <Icon name="arrow"/></Link></div>
+        {cards.slice(0, 3).map(card => <div className="tray-card" key={card.id}>
+          <Link className="tray-row" to={`/wiki/cards/${card.id}`}>
+            <span className="tray-symbol is-book"><Icon name="wiki" /></span>
+            <span><strong>{card.title}</strong><small>知识卡<i/>{card.questionCount ? `${card.questionCount} 道练习` : '查看正文'}</small></span>
+          </Link>
+          {card.questionCount > 0 && <Link to={`/wiki/cards/${card.id}?face=practice`} className="practice-shortcut"
+            aria-label={`练习：${card.title}`}>练习 <Icon name="arrow"/></Link>}
+        </div>)}
+        {!cards.length && !recentError && (token && waiting === undefined ? <p className="tray-empty">正在读取卡片…</p> : <div className="tray-empty"><Icon name="wiki"/>
+          <p>从导读中选卡保存，就能在这里复习。</p>
+        </div>)}
+      </section>
+    </aside>}
     {token && importMode && <SourceImportDialog api={api} token={token} initialMode={importMode}
       onClose={() => setImportMode(null)} onImported={imported} />}
   </div>
