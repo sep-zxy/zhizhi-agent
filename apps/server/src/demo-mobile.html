@@ -1,0 +1,70 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <title>知枝 · 手机交互演示</title>
+  <link rel="icon" href="/favicon.svg">
+  <style>
+    * { box-sizing:border-box }
+    body { margin:0; background:radial-gradient(ellipse at 50% 15%,#faf9f1,#e4ede5 70%);
+      color:#183e31; font:14px/1.6 system-ui,"Microsoft YaHei",sans-serif; min-height:100dvh;
+      display:flex; flex-direction:column; justify-content:center; align-items:center; gap:14px }
+    header, nav, label { display:flex; align-items:center; gap:8px }
+    header { width:min(440px,100%); padding:0 12px; justify-content:space-between }
+    nav { gap:3px; background:#fff9; padding:3px; border-radius:12px }
+    a, select { text-decoration:none; color:inherit; font:inherit; border:0; background:transparent; cursor:pointer }
+    nav a { padding:6px 11px; border-radius:9px }
+    nav a[aria-current] { color:white; background:#285b46 }
+    select { padding:5px 2px }
+    iframe { display:block; border:0; background:#fafbf8; width:min(var(--size,390px),calc(100vw - 24px)); height:min(844px,calc(100dvh - 136px));
+      border-radius:26px; box-shadow:0 0 0 6px #244137,0 18px 50px #1e46352b }
+    footer { font-size:12px; color:#476257 }
+    footer a { text-decoration:underline; text-underline-offset:3px }
+    @media (max-width:460px) {
+      body { gap:4px }
+      header { padding:4px }
+      nav a { padding:6px 8px }
+      iframe { width:min(var(--size,390px),100vw); border-radius:0; height:calc(100dvh - 58px); box-shadow:none }
+      footer, header img { display:none }
+    }
+  </style>
+</head>
+<body>
+  <header>
+    <img src="/brand/navigation.svg" width="34" height="34" alt="知枝">
+    <nav aria-label="预览页面">
+      <a href="/sources" target="phone">知识来源</a>
+      <a href="/wiki" target="phone">知识库</a>
+    </nav>
+    <label><select aria-label="手机视口宽度">
+      <option value="320">320 px</option><option value="390" selected>390 px</option><option value="430">430 px</option>
+    </select></label>
+  </header>
+  <iframe name="phone" title="知枝手机端"></iframe>
+  <footer>独立演示 · 与 <a href="/sources" target="_blank" rel="noopener">桌面版</a> 共用数据，服务重启后重置</footer>
+  <script>
+    const frame = document.querySelector('iframe')
+    const size = document.querySelector('select')
+    const links = document.querySelectorAll('nav a')
+    const desktop = document.querySelector('footer a')
+    size.onchange = () => frame.style.setProperty('--size', size.value + 'px')
+    function sync() {
+      const path = frame.contentWindow.location.pathname
+      for (const link of links) {
+        if (path.startsWith(link.pathname)) link.setAttribute('aria-current', 'page')
+        else link.removeAttribute('aria-current')
+      }
+      desktop.href = frame.contentWindow.location.href
+    }
+    frame.onload = () => {
+      sync()
+      const page = frame.contentDocument
+      const observer = new MutationObserver(sync)
+      observer.observe(page.querySelector('#root'), { childList:true, subtree:true })
+      frame.contentWindow.addEventListener('pagehide', () => observer.disconnect(), {once:true})
+    }
+    frame.src = new URLSearchParams(location.search).get('view') === 'wiki' ? '/wiki' : '/sources'
+  </script>
+</body>
+</html>
