@@ -5,6 +5,8 @@
   "windows": ["capture"],
   "permissions": [
     "core:window:allow-start-dragging",
+    "core:event:allow-listen",
+    "core:event:allow-unlisten",
     "allow-begin-capture",
     "allow-capture-chunk",
     "allow-finish-capture",

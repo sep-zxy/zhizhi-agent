@@ -3,6 +3,12 @@ import { listen } from '@tauri-apps/api/event'
 import { useCallback, useEffect, useRef, useState, type ReactElement } from 'react'
 import { errorMessage, hasMoreText, isText, readInboxText, saveTextEdit, type InboxItem } from './capture.ts'
 import { DropTarget } from './DropTarget.tsx'
+import {
+  uploadStatusLabel,
+  mergeUploadRecord,
+  listenUploadStatus,
+  type UploadRecord,
+} from './upload.ts'
 
 const date = new Intl.DateTimeFormat('zh-CN', { dateStyle: 'short', timeStyle: 'short' })
 const pageSize = 100
@@ -14,6 +20,7 @@ function itemSize(bytes: number): string {
 
 export function Inbox({ onSettings }: { readonly onSettings: () => void }): ReactElement {
   const [items, setItems] = useState<InboxItem[]>([])
+  const [uploads, setUploads] = useState<UploadRecord[]>([])
   const [entry, setEntry] = useState<(InboxItem & { readonly text: string; readonly complete: boolean }) | null>(null)
   const [draft, setDraft] = useState<{ title: string; text: string } | null>(null)
   const [confirmDelete, setConfirmDelete] = useState(false)
@@ -68,6 +75,28 @@ export function Inbox({ onSettings }: { readonly onSettings: () => void }): Reac
     }
   }, [load])
 
+  useEffect(() => {
+    let active = true
+    let unlisten: (() => void) | undefined
+    const refresh = (): void => {
+      void invoke<UploadRecord[]>('list_uploads').then((list) => {
+        if (active) setUploads(list)
+      }).catch((cause: unknown) => {
+        if (active) setNotice(errorMessage(cause))
+      })
+    }
+    void listenUploadStatus((record) => {
+      if (active) setUploads(previous => mergeUploadRecord(previous, record))
+    }, 'main').then((stop) => {
+      if (active) unlisten = stop
+      else stop()
+    }).catch(() => {
+      if (active) setNotice('自动刷新上传状态不可用，可在重试或刷新后查看。')
+    })
+    refresh()
+    return () => { active = false; unlisten?.() }
+  }, [])
+
   async function act(action: () => Promise<void>): Promise<void> {
     if (working.current) return
     working.current = true
@@ -105,13 +134,53 @@ export function Inbox({ onSettings }: { readonly onSettings: () => void }): Reac
     }
   }
 
+  const uploadByItem = new Map(uploads.map(upload => [upload.itemId, upload]))
+  const activeUpload = entry ? uploadByItem.get(entry.id) : undefined
+
+  function openSources(): void {
+    void invoke('open_service_page', { page: 'sources' }).catch((cause: unknown) => setNotice(errorMessage(cause)))
+  }
+
+  function queueUpload(itemId: number, retry: boolean): void {
+    void act(async () => {
+      const record = await invoke<UploadRecord>(retry ? 'retry_upload' : 'upload_item', { itemId })
+      setUploads(previous => mergeUploadRecord(previous, record))
+      setNotice(record.status === 'saved' ? '这份资料已生成知枝草稿。' : '已加入上传队列。')
+    })
+  }
+
   return (
     <section className="page" aria-labelledby="inbox-title">
       <header className="page-head">
-        <div><h1 id="inbox-title">收件箱</h1><p>文字、文本文件和图片只保存在这台电脑，不会上传。</p></div>
+        <div><h1 id="inbox-title">收件箱</h1><p>文字、文本文件和图片先保存在这台电脑；开启「拖入后自动上传」后也会同步到知枝并生成来源草稿。</p></div>
         <button className="quiet-button" type="button" onClick={onSettings}>设置悬浮卡片</button>
       </header>
       <DropTarget />
+      {uploads.length > 0 ? (
+        <section className="settings-sheet upload-sheet" aria-labelledby="upload-queue-title">
+          <header className="panel-head">
+            <h2 id="upload-queue-title">上传队列</h2>
+            <button className="quiet-button" type="button" onClick={openSources}>打开知枝来源页</button>
+          </header>
+          <ul>
+            {uploads.map(upload => (
+              <li key={upload.itemId} className="upload-row">
+                <div>
+                  <strong>{upload.title}</strong>
+                  <span>{uploadStatusLabel(upload.status)} · {itemSize(upload.sizeBytes)}</span>
+                  {upload.message ? (
+                    <p className={upload.status === 'failed' || upload.status === 'unknown' ? 'error' : 'hint'}>{upload.message}</p>
+                  ) : null}
+                  {upload.sourceId ? <p className="hint path">草稿：<code>{upload.sourceId}</code></p> : null}
+                </div>
+                {upload.status === 'failed' || upload.status === 'unknown' ? (
+                  <button className="quiet-button" type="button" disabled={busy} onClick={() => queueUpload(upload.itemId, true)}>重试上传</button>
+                ) : null}
+              </li>
+            ))}
+          </ul>
+        </section>
+      ) : null}
       <div className="inbox-workspace">
         <section className="inbox-list" aria-labelledby="inbox-recent">
           <header className="panel-head">
@@ -131,7 +200,10 @@ export function Inbox({ onSettings }: { readonly onSettings: () => void }): Reac
                   onClick={() => { void act(async () => { await showEntry(await invoke<InboxItem>('get_entry', { id: item.id })) }) }}
                 >
                   <strong>{item.title}</strong>
-                  <span>{item.kind === 'text' ? '纯文本' : `.${item.kind}`} · {itemSize(item.sizeBytes)} · {date.format(item.createdAt)}</span>
+                  <span>
+                    {item.kind === 'text' ? '纯文本' : `.${item.kind}`} · {itemSize(item.sizeBytes)} · {date.format(item.createdAt)}
+                    {uploadByItem.get(item.id) ? ` · ${uploadStatusLabel(uploadByItem.get(item.id)?.status ?? 'queued')}` : ''}
+                  </span>
                 </button>
               </li>
             ))}
@@ -210,6 +282,19 @@ export function Inbox({ onSettings }: { readonly onSettings: () => void }): Reac
                         if (await invoke<boolean>('export_entry', { id: entry.id })) setNotice('已导出到所选位置。')
                       })
                     }}>导出文件</button>
+                    {activeUpload?.status === 'saved' ? (
+                      <button className="quiet-button" type="button" disabled={busy} onClick={openSources}>打开知枝草稿</button>
+                    ) : (
+                      <button className="quiet-button" type="button" disabled={busy || activeUpload?.status === 'queued' || activeUpload?.status === 'uploading'} onClick={() => {
+                        queueUpload(entry.id, activeUpload?.status === 'failed' || activeUpload?.status === 'unknown')
+                      }}>
+                        {activeUpload?.status === 'failed' || activeUpload?.status === 'unknown'
+                          ? '重试上传'
+                          : activeUpload?.status === 'queued' || activeUpload?.status === 'uploading'
+                            ? '正在上传…'
+                            : '上传到知枝'}
+                      </button>
+                    )}
                     <button className="quiet-button danger-button" type="button" disabled={busy} onClick={() => setConfirmDelete(true)}>删除</button>
                   </div>
                 )}

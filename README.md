@@ -80,7 +80,7 @@
 - **并行推进中的 4 条业务线**（接口边界见 [docs/architecture.md](docs/architecture.md)）：
   1. **A 线（底座与 Wiki）**：知识卡与主题页 CRUD、预览保存与历史版本回退、中文全文检索。
   2. **B 线（插槽与中间层）**：网页/视频截帧与本地文件插件、AI 解析子循环 Worker、外部 Python MCP 插件模板。
-  3. **C 线（Git 与地图）**：Git 已有离线预览与独立接收接口；Win/Mac 桌面与上传接线、知识地图图谱与掌握状态着色待补。
+  3. **C 线（Git 与地图）**：Git 已有离线预览与独立接收接口；Win/Mac 桌面采集器已接本机收件箱、Git 预览确认上传与本地文件拖拽上传队列，知识地图图谱与掌握状态着色待补。
   4. **D 线（Agent 与知返）**：真实检索与联网工具接线、入库异步 2 题与改卡判重 Worker、独立错题页（归档/删除）与地图驱动雷达。
 
 ## 快速开始与开发
@@ -115,7 +115,7 @@ docker compose -f deploy/docker-compose.yml up -d
 
 ### 知枝桌面采集器（开发版）
 
-[`apps/collector-desktop`](apps/collector-desktop/README.md) 是独立的 Rust + Tauri 2 应用，详细用户操作见[桌面采集器使用说明](apps/collector-desktop/USER_GUIDE.md)。悬浮卡片接收拖入的文字、`.txt` / `.md` 和 PNG、JPEG、WebP 图片，全部留在本机。收件箱没有单条限额，文字和图片共用 100 MiB 总容量。同一个应用可选择多个 Git 仓库，预览提交差异，或经确认上传。Windows / macOS 实机拖放、安装与签名尚未验收。
+[`apps/collector-desktop`](apps/collector-desktop/README.md) 是独立的 Rust + Tauri 2 应用，详细用户操作见[桌面采集器使用说明](apps/collector-desktop/USER_GUIDE.md)。悬浮卡片接收拖入的文字、`.txt` / `.md` 和 PNG、JPEG、WebP 图片并保存到本机收件箱；开启「拖入后自动上传到知枝」并配置独立 `text:ingest` 令牌后，新资料会自动经 `POST /api/v1/ingest/local-file` 生成来源草稿，队列可重试。收件箱没有单条限额，文字和图片共用 100 MiB 总容量；单份上传上限 10 MiB，文本最多 120,000 字符。同一个应用可选择多个 Git 仓库，预览提交差异，或经确认上传。Windows / macOS 实机拖放、安装与签名尚未验收。
 
 迁移验证期间，旧 TypeScript CLI 保留为离线对照，不是桌面应用的依赖。使用支持 `--attr-source` 的 Git（建议 2.45 或更新版本），从仓库根目录运行：
 
@@ -125,7 +125,7 @@ pnpm --silent --filter @zhizhi/git-collector run collect --repo /path/to/project
 
 CLI 只读取已提交内容，输出过滤后的 JSON 供核对，不联网、不读取令牌，也不改动仓库。过滤文件名不能识别所有硬编码凭据；请在共享预览前检查 Diff、提交说明和项目摘要。
 
-在知枝网页「知识来源」管理仅限 Git 采集的 PAT，并在桌面设置添加令牌。Git 页可上传已查看的预览；开启「启用批量上传（确认后发送）」后，也可在一次确认后逐个发送选中的仓库。上传只生成来源草稿，正式存卡仍在网页确认。旧 CLI 不联网。
+在知枝网页「知识来源 → 桌面采集」管理两种用途隔离的 PAT：`git:ingest` 仅用于 Git 采集，`text:ingest` 仅用于桌面拖拽上传文字与图片，并在桌面设置分别添加令牌。Git 页可上传已查看的预览；开启「启用批量上传（确认后发送）」后，也可在一次确认后逐个发送选中的仓库。上传只生成来源草稿，正式存卡仍在网页确认。旧 CLI 不联网。
 
 服务端的 Git 接收接口独立于持久化任务队列，需要配置真实的解析子循环模型（例如通过服务端的 `DEEPSEEK_API_KEY`）。使用云模型时，接口接收的素材会发送给该模型服务，即使知枝自身不保存原始请求。共享部署推荐使用 HTTPS 和独立的 `ZHIZHI_JWT_SECRET`（仅数字回环或私有局域网 IP 可按桌面端使用说明使用 HTTP，明文仅限可信内网），且不能在代理或观测系统记录采集请求体或认证头。
 

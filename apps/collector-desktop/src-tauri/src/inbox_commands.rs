@@ -200,6 +200,7 @@ pub(crate) async fn finish_capture(
         if transfer.received != transfer.size {
             return Err(INVALID.into());
         }
+        let is_edit = transfer.draft.is_edit();
         let item = inbox::save(
             &mut *state.db()?,
             transfer.draft,
@@ -208,6 +209,9 @@ pub(crate) async fn finish_capture(
         )?;
         if app.emit_to("main", "inbox-changed", ()).is_err() {
             eprintln!("Could not notify the inbox window about a saved item");
+        }
+        if !is_edit {
+            crate::local_upload::auto_enqueue(&app, &item);
         }
         Ok(item)
     })

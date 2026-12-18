@@ -23,6 +23,10 @@ const COMMANDS: &[&str] = &[
     "prepare_git_batch",
     "upload_git_batch",
     "cancel_git",
+    "set_upload_token",
+    "upload_item",
+    "retry_upload",
+    "list_uploads",
     "show_inbox",
     "hide_float",
 ];

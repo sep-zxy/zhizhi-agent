@@ -109,6 +109,23 @@ describe('Git collector workbench HTTP', () => {
     })
   })
 
+  it('creates a separately scoped local upload token', async () => {
+    const textPat = { ...pat, id: 'pat_0000000000000000002', name: 'Drag upload', scope: 'text:ingest' }
+    const token = `zzpat_${'B'.repeat(43)}`
+    const fetchImpl = vi.fn<typeof fetch>()
+      .mockResolvedValueOnce(Response.json({ pat: textPat, token }, { status: 201 }))
+    const client = new ZhizhiApiClient({ fetchImpl })
+
+    const created = await client.createGitCollectorPat('web-session', { name: 'Drag upload', scope: 'text:ingest' })
+    expect(created).toEqual({ pat: textPat, token })
+    expect(fetchImpl).toHaveBeenCalledWith('/api/v1/pats', {
+      method: 'POST',
+      headers: jsonHeaders,
+      cache: 'no-store',
+      body: JSON.stringify({ name: 'Drag upload', expiresInDays: 30, scope: 'text:ingest' }),
+    })
+  })
+
   it('validates PAT settings before sending and propagates HTTP errors', async () => {
     const fetchImpl = vi.fn<typeof fetch>().mockResolvedValueOnce(Response.json({
       error: { code: 'UNAUTHORIZED', message: 'Session expired' },

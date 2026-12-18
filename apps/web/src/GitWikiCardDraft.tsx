@@ -23,17 +23,24 @@ export function GitWikiCardDraft({ source, saveState, onSave, renderPreview }: G
   const [showPreview, setShowPreview] = useState(false)
   const id = useId()
   const saving = saveState?.status === 'saving'
+  const isGit = source.sourceType === 'git_summary'
 
   return (
     <section className="mt-3 rounded-lg border border-[#b8d4c4] bg-[#f4faf6] p-3" aria-labelledby={`${id}-title`}>
-      <h3 id={`${id}-title`} className="text-sm font-extrabold text-[#14362a]">Git 知识卡草稿</h3>
+      <h3 id={`${id}-title`} className="text-sm font-extrabold text-[#14362a]">
+        {isGit ? 'Git 知识卡草稿' : '本地资料知识卡草稿'}
+      </h3>
       {saveState?.status === 'saved' ? (
         <p role="status" className="mt-2 break-words text-sm font-semibold text-[#1f5e47]">
           已保存「{saveState.title}」 · 卡 ID：<code>{saveState.cardId}</code>
         </p>
       ) : (
         <>
-          <p className="mt-1 text-xs text-[#495b53]">确认草稿后再保存；新卡会引用此 Git 来源，原摘要不会被修改。</p>
+          <p className="mt-1 text-xs text-[#495b53]">
+            {isGit
+              ? '确认草稿后再保存；新卡会引用此 Git 来源，原摘要不会被修改。'
+              : '确认草稿后再保存；新卡会引用此本地来源，原资料不会被修改。'}
+          </p>
           <form
             className="mt-3 space-y-2.5"
             onSubmit={(event) => {

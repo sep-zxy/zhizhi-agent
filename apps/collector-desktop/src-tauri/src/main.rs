@@ -4,6 +4,7 @@ mod git_commands;
 mod git_upload;
 mod inbox;
 mod inbox_commands;
+mod local_upload;
 mod settings;
 mod windows;
 
@@ -20,6 +21,7 @@ struct Desktop {
     db: Mutex<Connection>,
     captures: inbox_commands::Captures,
     git: git_commands::GitState,
+    uploads: local_upload::UploadState,
 }
 
 impl Desktop {
@@ -34,14 +36,17 @@ struct SettingsView {
     #[serde(flatten)]
     saved: Settings,
     token_configured: bool,
+    upload_token_configured: bool,
     git_generation: u64,
 }
 
 fn settings_view(state: &Desktop, saved: Settings) -> Result<SettingsView, String> {
     let (token_configured, git_generation) = state.git.status(&saved.input.api_url)?;
+    let upload_token_configured = state.uploads.status(&saved.input.api_url)?;
     Ok(SettingsView {
         saved,
         token_configured,
+        upload_token_configured,
         git_generation,
     })
 }
@@ -71,6 +76,9 @@ async fn save_settings(
         settings::save(&db, &saved)?;
         if git_changed {
             state.git.settings_changed(api_changed)?;
+        }
+        if api_changed {
+            state.uploads.settings_changed(true)?;
         }
         (settings_view(&state, saved)?, float_changed)
     };
@@ -162,6 +170,7 @@ fn main() {
                 db: Mutex::new(db),
                 captures: inbox_commands::Captures::new(data),
                 git: git_commands::GitState::default(),
+                uploads: local_upload::UploadState::default(),
             });
             // Create views only after IPC state exists, including when restoring the float.
             for config in &app.config().app.windows {
@@ -204,6 +213,10 @@ fn main() {
             git_commands::prepare_git_batch,
             git_commands::upload_git_batch,
             git_commands::cancel_git,
+            local_upload::set_upload_token,
+            local_upload::upload_item,
+            local_upload::retry_upload,
+            local_upload::list_uploads,
             show_inbox,
             hide_float,
         ])

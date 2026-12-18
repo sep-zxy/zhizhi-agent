@@ -21,6 +21,8 @@ pub struct SettingsInput {
     pub default_alias: String,
     #[serde(default)]
     pub auto_upload: bool,
+    #[serde(default)]
+    pub upload_on_drop: bool,
 }
 
 pub fn ensure_table(db: &Connection) -> rusqlite::Result<()> {
@@ -149,6 +151,7 @@ mod tests {
         .unwrap();
         assert!(parsed.floating_enabled);
         assert!(!parsed.auto_upload);
+        assert!(!parsed.upload_on_drop);
     }
 
     #[test]

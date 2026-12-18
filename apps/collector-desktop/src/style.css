@@ -131,6 +131,12 @@ pre { margin: 0; max-height: 34rem; overflow: auto; padding: 0.8rem; background:
 .inbox-row span { font: 400 0.82rem/1.4 var(--body); color: var(--quiet); }
 .note-body { line-height: 1.6; }
 .settings-sheet, .preview-sheet { padding: 0.9rem 1rem; border: 1px solid var(--edge); border-radius: 8px; background: var(--surface); }
+.upload-sheet ul { display: grid; max-height: 18rem; overflow: auto; }
+.upload-row { display: flex; align-items: start; justify-content: space-between; gap: 0.75rem; padding: 0.45rem 0; border-top: 1px solid var(--edge); }
+.upload-row:first-child { border-top: 0; }
+.upload-row > div { display: grid; min-width: 0; gap: 0.15rem; }
+.upload-row span { color: var(--quiet); font-size: 0.82rem; }
+.upload-row button { flex: none; }
 .git-row-head { flex-wrap: wrap; }
 .git-row-head .check { flex: 1 1 12rem; min-height: 44px; }
 .git-row-head input[type='checkbox'] { flex: none; }

@@ -8,12 +8,14 @@ interface SettingsInput {
   readonly siteUrl: string
   readonly defaultAlias: string
   readonly autoUpload: boolean
+  readonly uploadOnDrop: boolean
 }
 
 export interface Settings {
   readonly input: SettingsInput
   readonly gitPath: string | null
   readonly tokenConfigured: boolean
+  readonly uploadTokenConfigured: boolean
   readonly gitGeneration: number
 }
 
@@ -29,6 +31,7 @@ export function SettingsPanel({ settings, onSave }: SettingsProps): ReactElement
   const [error, setError] = useState('')
   const working = useRef(false)
   const tokenInput = useRef<HTMLInputElement>(null)
+  const uploadTokenInput = useRef<HTMLInputElement>(null)
   const target = settings.input.apiUrl
   const changedTarget = draft.apiUrl !== target
   const canSetToken = target !== '' && !changedTarget
@@ -60,8 +63,18 @@ export function SettingsPanel({ settings, onSave }: SettingsProps): ReactElement
     onSave(await invoke<Settings>('get_settings'))
     setNotice(
       token === null
-        ? '已清除本次会话的令牌。'
-        : '令牌格式有效，已加入本次会话；是否有效或已过期会在首次上传时由服务端验证，上传前仍需确认。',
+        ? '已清除本次会话的 Git 令牌。'
+        : 'Git 令牌格式有效，已加入本次会话；是否有效或已过期会在首次上传时由服务端验证，上传前仍需确认。',
+    )
+  }
+
+  async function setUploadToken(token: string | null): Promise<void> {
+    await invoke('set_upload_token', { target, token })
+    onSave(await invoke<Settings>('get_settings'))
+    setNotice(
+      token === null
+        ? '已清除本次会话的上传令牌。'
+        : '上传令牌格式有效，已加入本次会话；是否有效或已过期会在首次上传时由服务端验证。',
     )
   }
 
@@ -93,6 +106,14 @@ export function SettingsPanel({ settings, onSave }: SettingsProps): ReactElement
           <label>API 地址 <span className="hint">（可选）</span><input value={draft.apiUrl} maxLength={1024} placeholder="https://zhizhi.example" onChange={event => setDraft({ ...draft, apiUrl: event.currentTarget.value })} /></label>
           <label>网页地址 <span className="hint">（与 API 地址不同时填写）</span><input value={draft.siteUrl} maxLength={1024} placeholder="https://knowledge.example" onChange={event => setDraft({ ...draft, siteUrl: event.currentTarget.value })} /></label>
           <p className="hint">远程地址须用 HTTPS；本机回环或私有局域网 IP 可用 HTTP，令牌与提交内容会明文传输，仅限可信网络。</p>
+        </fieldset>
+        <fieldset disabled={busy} className="stack">
+          <legend>本地上传</legend>
+          <label className="check">
+            <input type="checkbox" checked={draft.uploadOnDrop} onChange={event => setDraft({ ...draft, uploadOnDrop: event.currentTarget.checked })} />
+            拖入文字或文件后自动上传到知枝
+          </label>
+          <p className="hint">开启后，主窗口与悬浮窗新收集的资料会先保存在本机收件箱，再自动上传并生成知枝来源草稿。需要先配置下方的桌面上传令牌；超过 10 MiB 的资料只保存在本机。知识卡仍需在知枝网页确认保存。</p>
         </fieldset>
         <fieldset disabled={busy} className="stack">
           <legend>Git 采集</legend>
@@ -151,6 +172,42 @@ export function SettingsPanel({ settings, onSave }: SettingsProps): ReactElement
             if (tokenInput.current) tokenInput.current.value = ''
             void run(() => setToken(null))
           }}>清除令牌</button>
+        </div>
+      </form>
+      <form className="stack settings-sheet" aria-labelledby="upload-token" onSubmit={(event) => {
+        event.preventDefault()
+        const field = uploadTokenInput.current
+        if (!field || !canSetToken || working.current) return
+        const token = field.value.trim()
+        field.value = ''
+        void run(() => setUploadToken(token))
+      }}>
+        <h2 id="upload-token">知枝连接 · 桌面上传令牌</h2>
+        <p className="hint path" role="status">{target ? `已保存的 API：${target}。${settings.uploadTokenConfigured ? '本次会话已配置上传令牌。' : '本次会话未配置上传令牌。'}` : '请先保存知枝 API 地址。'}</p>
+        {changedTarget ? <p className="hint">请先保存修改后的 API 地址，再为它添加令牌。</p> : null}
+        <p className="hint" id="upload-token-help">在知枝网页的「知识来源 → 桌面采集 → 管理采集令牌」创建，用途选择「拖拽上传（text:ingest）」。该令牌与 Git 令牌互不通用，只用于当前地址；退出或更换 API 地址后清除。</p>
+        <label htmlFor="upload-token-input">
+          本次会话上传令牌
+          <input
+            key={`upload-${target}`}
+            id="upload-token-input"
+            ref={uploadTokenInput}
+            type="&#112;assword"
+            autoComplete="off"
+            autoCapitalize="off"
+            spellCheck={false}
+            maxLength={128}
+            required
+            disabled={busy || !canSetToken}
+            aria-describedby="upload-token-help"
+          />
+        </label>
+        <div className="actions">
+          <button type="submit" disabled={busy || !canSetToken}>使用上传令牌</button>
+          <button className="quiet-button" type="button" disabled={busy || !settings.uploadTokenConfigured} onClick={() => {
+            if (uploadTokenInput.current) uploadTokenInput.current.value = ''
+            void run(() => setUploadToken(null))
+          }}>清除上传令牌</button>
         </div>
       </form>
       <section className="stack settings-sheet" aria-labelledby="git-installation">

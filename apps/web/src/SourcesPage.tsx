@@ -160,7 +160,7 @@ export function SourcesScenePage(): ReactElement {
     }
   }
 
-  async function saveGitWikiCard(source: ClientSourceItem, title: string, bodyMarkdown: string): Promise<void> {
+  async function saveDraftWikiCard(source: ClientSourceItem, title: string, bodyMarkdown: string): Promise<void> {
     if (!session || currentSession.current !== session || wikiSaveLocks.current.has(source.id)) return
     // Keep the lock across source selection changes and after success, not just until the form rerenders.
     wikiSaveLocks.current.add(source.id)
@@ -190,9 +190,11 @@ export function SourcesScenePage(): ReactElement {
 
   const selectedSource = sources.find(s => s.id === selectedSourceId) ?? sources[0] ?? null
   const isGitSource = selectedSource?.sourceType === 'git_summary'
-  const gitWikiSaveState = selectedSource && isGitSource ? wikiSaveStates.get(selectedSource.id) : undefined
-  const draftLabel = isGitSource
-    ? (gitWikiSaveState?.status === 'saved' ? '已保存知识卡' : '知识卡草稿')
+  const canSaveDraft = selectedSource?.disposition === 'wiki_card'
+    && (isGitSource || selectedSource.sourceType === 'local_file')
+  const draftSaveState = selectedSource && canSaveDraft ? wikiSaveStates.get(selectedSource.id) : undefined
+  const draftLabel = canSaveDraft
+    ? (draftSaveState?.status === 'saved' ? '已保存知识卡' : '知识卡草稿')
     : '知识卡草稿（未写正式库）'
   const selectedSourceJob = selectedSource
     ? jobs.find(j => j.result?.sourceId === selectedSource.id) ?? null
@@ -366,12 +368,12 @@ export function SourcesScenePage(): ReactElement {
                 </div>
               </div>
 
-              {isGitSource && selectedSource.disposition === 'wiki_card' ? (
+              {selectedSource && canSaveDraft ? (
                 <GitWikiCardDraft
                   key={selectedSource.id}
                   source={selectedSource}
-                  saveState={gitWikiSaveState}
-                  onSave={(title, bodyMarkdown) => saveGitWikiCard(selectedSource, title, bodyMarkdown)}
+                  saveState={draftSaveState}
+                  onSave={(title, bodyMarkdown) => saveDraftWikiCard(selectedSource, title, bodyMarkdown)}
                   renderPreview={markdown => (
                     <MarkdownPreview markdown={markdown} accessToken={session.accessToken} api={api} allowRemoteImages={false} />
                   )}

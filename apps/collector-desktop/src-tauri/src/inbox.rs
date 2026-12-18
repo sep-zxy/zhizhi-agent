@@ -67,6 +67,10 @@ impl Draft {
             edit_id,
         })
     }
+
+    pub fn is_edit(&self) -> bool {
+        self.edit_id.is_some()
+    }
 }
 
 pub fn open(path: &Path) -> Result<Connection, String> {
@@ -275,6 +279,16 @@ pub fn read_chunk(conn: &Connection, id: i64, offset: usize) -> Result<Vec<u8>, 
     let mut bytes = vec![0; blob.len().saturating_sub(offset).min(CHUNK_BYTES)];
     blob.read_at_exact(&mut bytes, offset)
         .map_err(storage_error)?;
+    Ok(bytes)
+}
+
+pub fn read_body(conn: &Connection, id: i64) -> Result<Vec<u8>, String> {
+    get(conn, id)?;
+    let blob = conn
+        .blob_open(MAIN_DB, c"inbox_items", c"body", id, true)
+        .map_err(storage_error)?;
+    let mut bytes = vec![0; blob.len()];
+    blob.read_at_exact(&mut bytes, 0).map_err(storage_error)?;
     Ok(bytes)
 }
 

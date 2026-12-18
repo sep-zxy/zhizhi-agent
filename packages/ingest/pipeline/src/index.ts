@@ -68,6 +68,7 @@ export interface RunIngestPipelineParams extends Pick<PluginExtractRuntime, 'sig
   readonly disposition: SourceDisposition
   readonly pluginId?: PluginId
   readonly maxKeyframes?: number
+  readonly requireLiveProvider?: boolean
 }
 
 export interface IngestPipelineResult {
@@ -269,6 +270,7 @@ export class IngestPipelineService {
         ].join('\n\n'),
         ...(modelRoute !== undefined ? { modelRoute } : {}),
         ...(modelRoute?.maxTokens !== undefined ? { maxTokens: modelRoute.maxTokens } : {}),
+        ...(params.requireLiveProvider === true ? { requireLiveProvider: true } : {}),
       })
       bodyMarkdown = result.text.trim().replace(/^```(?:markdown|md)\r?\n([\s\S]*)\r?\n```$/i, '$1').trim()
       subLoopModel = result.modelId

@@ -29,6 +29,10 @@
     "allow-upload-git-preview",
     "allow-prepare-git-batch",
     "allow-upload-git-batch",
-    "allow-cancel-git"
+    "allow-cancel-git",
+    "allow-set-upload-token",
+    "allow-upload-item",
+    "allow-retry-upload",
+    "allow-list-uploads"
   ]
 }

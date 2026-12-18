@@ -1,9 +1,12 @@
 import { asBrand, type PatId, type SourceId } from '@zhizhi/brand'
 import { z } from 'zod'
+import { LOCAL_FILE_INGEST_SCOPE } from './local-file.ts'
 
 export const GIT_SUMMARY_INGEST_PATH = '/api/v1/ingest/git-summary'
 export const GIT_COLLECTOR_PATS_PATH = '/api/v1/pats'
 export const GIT_COLLECTOR_PAT_SCOPE = 'git:ingest'
+export const CollectorPatScopeSchema = z.enum([GIT_COLLECTOR_PAT_SCOPE, LOCAL_FILE_INGEST_SCOPE])
+export type CollectorPatScope = z.infer<typeof CollectorPatScopeSchema>
 export const GIT_SUMMARY_MAX_BODY_BYTES = 256 * 1024
 export const GIT_SUMMARY_MAX_COMMITS = 60
 export const GIT_SUMMARY_MAX_MESSAGE_CHARS = 300
@@ -44,13 +47,14 @@ export const CreateGitCollectorPatInputSchema = z.strictObject({
     .refine(value => !/[\p{Cc}\p{Cf}]/u.test(value))
     .refine(isSafeCollectorText),
   expiresInDays: z.number().int().min(1).max(90).default(30),
+  scope: CollectorPatScopeSchema.optional(),
 })
 export type CreateGitCollectorPatInput = z.infer<typeof CreateGitCollectorPatInputSchema>
 
 export const GitCollectorPatSummarySchema = z.object({
   id: GitCollectorPatIdSchema,
   name: z.string(),
-  scope: z.literal(GIT_COLLECTOR_PAT_SCOPE),
+  scope: CollectorPatScopeSchema,
   createdAt: z.iso.datetime(),
   expiresAt: z.iso.datetime(),
   revokedAt: z.iso.datetime().nullable(),
