@@ -55,11 +55,10 @@
 .settings-page .zz-field-control::placeholder { color: var(--zz-text-color-disabled); }
 .settings-page .zz-field small { font-size: 12px; font-weight: 400; }
 .settings-page .zz-pill--primary {
-  background: var(--settings-ink);
   padding-inline: var(--zz-spacing-xl);
   font-weight: 550;
 }
-.settings-page .zz-pill--primary:hover:not(:disabled) { background: var(--zz-brand-color); }
+
 .settings-page .zz-pill--ghost { border-color: var(--settings-line); color: var(--zz-brand-color); }
 .settings-page .zz-pill--ghost:hover:not(:disabled) { background: var(--zz-brand-color-light); }
 .settings-page .zz-pill svg { width: 17px; height: 17px; }
@@ -93,29 +92,10 @@
   box-shadow: var(--zz-shadow-card-glass), 0 28px 72px -46px var(--zz-brand-color);
 }
 .auth-picture {
-  display: grid;
-  place-items: center;
-  isolation: isolate;
-  overflow: hidden;
-  border-radius: calc(var(--zz-radius-lg) - var(--zz-spacing-sm));
-  background:
-    radial-gradient(var(--zz-pattern-source-dot) .85px, transparent .9px) center / 18px 18px,
-    radial-gradient(ellipse at 90% 10%, var(--zz-brand-color-glow), transparent 65%),
-    linear-gradient(145deg, var(--zz-bg-color-page), var(--zz-brand-color-light));
+  display: grid; align-items: end; isolation: isolate; overflow: hidden; position: relative;
+  border-radius: 20px; background: linear-gradient(var(--meadow-sky),#eafae5);
 }
-.auth-picture::before, .auth-picture::after, .auth-figure { grid-area: 1 / 1; }
-.auth-picture::before, .auth-picture::after {
-  content: '';
-  width: 88%;
-  aspect-ratio: 1;
-  border: 1px solid var(--zz-border-color-nav-glass);
-  border-radius: var(--zz-radius-round);
-}
-.auth-picture::after {
-  width: 72%;
-  background: linear-gradient(to top, transparent 5%, color-mix(in srgb, var(--zz-bg-color-source-paper) 56%, transparent));
-}
-.auth-figure { z-index: 1; width: min(54%, 215px); }
+.auth-picture .meadow-drawing { height: auto; margin: 0 auto 20px; }
 .auth-form {
   min-width: 0;
   align-self: center;
@@ -152,15 +132,9 @@
   box-shadow: var(--zz-shadow-card-glass);
 }
 .settings-page .settings-profile {
-  display: flex;
-  align-items: center;
-  gap: var(--zz-spacing-xl);
-  padding-block: var(--zz-spacing-sm);
-  background:
-    radial-gradient(var(--zz-pattern-source-dot) .7px, transparent .9px) center / 16px 16px,
-    linear-gradient(105deg, var(--settings-glow), var(--zz-bg-color-source-paper) 52%, var(--zz-bg-color-glass));
+  display: flex; align-items: center; gap: 10px; padding: 8px 16px;
 }
-.settings-profile-figure { width: 53px; flex: none; }
+
 .settings-identity { min-width: 0; flex: 1; overflow-wrap: anywhere; }
 .settings-identity h2 { font-size: 22px; }
 .settings-identity p { margin-top: 5px; }
@@ -176,7 +150,7 @@
 .settings-body > nav button:hover { background:var(--zz-brand-color-light); }
 .settings-body > nav button[aria-pressed=true] { background:var(--zz-brand-color); color:white; }
 .settings-page .settings-heading h1 { font-family:'STSong','SimSun',serif; font-weight:700; }
-.settings-page .settings-panel .zz-text-button, .settings-page .settings-endpoint summary { min-height:40px; line-height:32px; }
+.settings-page .settings-panel .zz-text-button { min-height:40px; line-height:32px; }
 .settings-model-form, .settings-panel { display: grid; min-width: 0; align-content: start; gap: var(--zz-spacing-md); }
 .settings-panel .zz-feedback { min-width: 0; overflow-wrap: anywhere; }
 .settings-section-head, .settings-toggle {
@@ -188,8 +162,7 @@
 .settings-section-head h2 { display: inline-flex; align-items: center; gap: 10px; font-size: 19px; }
 .settings-section-head h2 svg { color: var(--zz-brand-color); width: 22px; height: 22px; }
 .settings-model-form { gap: 14px; }
-.settings-endpoint summary { padding-block: 4px; font-size: 13px; color: var(--zz-brand-color); }
-.settings-endpoint[open] .zz-field { margin-top: 10px; }
+
 .settings-model-pair { display: grid; grid-template-columns: .9fr 1.1fr; gap: var(--zz-spacing-md); }
 .settings-actions, .settings-scene-note, .settings-inline-confirm {
   display: flex;
@@ -252,8 +225,6 @@
     border-radius: 0;
     background: transparent;
   }
-  .auth-picture::before, .auth-picture::after { display: none; }
-  .auth-figure { width: 63px; }
   .auth-form { padding: 0; }
   .auth-form h1 { font-size: 25px; }
   .auth-form > p { width: calc(100% - 66px); font-size: 13px; }
@@ -261,9 +232,8 @@
   .settings-page .zz-field-control { font-size: 16px; }
   .settings-body > nav button svg { display:none; }
   .settings-body > nav button { font-size:13px; padding-inline: 3px; }
-  .settings-page .settings-profile { gap: 12px; flex-wrap: wrap; padding: 16px; }
-  .settings-profile-figure { width: 43px; }
-  .settings-identity { flex-basis: 50%; }
+  .settings-page .settings-profile { padding: 4px 12px; }
+
   .settings-identity h2 { font-size: 18px; }
   .settings-panel .zz-segment { font-size: 12px; }
   .settings-profile .zz-pill { margin-inline-start: auto; }
@@ -272,9 +242,6 @@
   .settings-model-pair { gap: 10px; grid-template-columns: minmax(0, .85fr) minmax(0, 1.15fr); }
   .settings-model-pair .zz-field-control { padding-inline: 10px; }
   .settings-actions .settings-remove { margin-left: 0; }
-  .settings-page .settings-profile { display: grid; grid-template-columns: auto minmax(0, 1fr) auto; }
-  .settings-profile .settings-identity { display: contents; }
-  .settings-identity p { grid-column: 1 / -1; grid-row: 2; margin-top: 0; }
   .settings-profile .zz-pill { min-height: 44px; padding-inline: 11px; }
   .settings-profile .zz-pill svg { display: none; }
   .settings-profile .zz-tag { font-size: 11px; }
@@ -283,7 +250,6 @@
 @media (max-width: 365px) {
   .auth-sheet { padding: 18px; }
   .auth-picture { right: 12px; width: 56px; }
-  .auth-figure { width: 53px; }
   .auth-form h1 { font-size: 23px; }
   .settings-dashboard .zz-panel { padding: 16px; }
   .settings-section-head h2 { font-size: 16px; }
@@ -292,7 +258,7 @@
   .settings-dashboard { --settings-pad: 20px; gap: 12px; padding-block: 0 16px; }
   .settings-heading h1 { font-size: 26px; }
   .settings-page .settings-profile { padding-block: 6px; }
-  .settings-profile-figure { width: 44px; }
+
   .settings-model-form, .settings-panel { gap: 12px; }
   .settings-page .settings-actions { padding-top: 12px; }
   .auth-form { padding-block: 30px; }
@@ -301,15 +267,7 @@
 @media (max-width: 346px) {
   .settings-model-pair { grid-template-columns: minmax(0, 1fr); }
 }
-.app-shell[data-bottom-nav] .settings-page {
-  flex: 1;
-  contain: size;
-  overflow-y: auto;
-  overscroll-behavior: contain;
-  scrollbar-width: thin;
-  min-height: 230px;
-  padding-block-end: 12px;
-}
+
 .app-shell[data-bottom-nav] .settings-auth { align-items: safe center; }
 @media (max-width: 719px) and (max-height: 700px) {
   .auth-sheet { padding-block: 15px; }
@@ -318,5 +276,68 @@
   .auth-form .zz-stack { gap: 10px; }
   .auth-form .zz-pill--primary { margin-top: 0; }
   .auth-picture { top: 10px; }
-  .auth-figure { width: 49px; }
+}
+
+.settings-dashboard, .settings-auth { width: min(90vw,1080px); }
+.settings-page .zz-panel, .settings-body > nav {
+  background: #fffffc; border: 1.5px solid var(--meadow-line); box-shadow: 0 3px #2e521710;
+}
+.settings-page :is(.settings-section-head h2,.settings-identity h2,.auth-form h1) {
+  font: 26px/1.3 var(--meadow-hand);
+}
+.settings-page .settings-profile { background: #f2f8e5; }
+.settings-page .settings-identity p { margin-top: 3px; }
+.settings-body > nav button[aria-pressed=true] { color: var(--meadow-ink); background: var(--zz-brand-color-light); }
+.settings-page .zz-segment[aria-selected=true] { background: var(--meadow-paper); color: var(--meadow-ink); }
+.settings-page .auth-form h1 { font-size: 37px; }
+.settings-auth { max-width: 930px; }
+.auth-sheet { border: var(--meadow-rule); background: #fffefa; box-shadow: 0 4px var(--meadow-ink); }
+.app-shell:has(.settings-auth) { background: linear-gradient(var(--meadow-sky),var(--meadow-paper) 70%); }
+@media(max-width:719px) {
+  .settings-auth { padding-top: 16px; max-width: 470px; }
+  .auth-picture { width: 88px; top: 25px; right: 13px; overflow: visible; }
+  .auth-picture .meadow-field { display: none; }
+  .settings-page .auth-form h1 { font-size: 27px; }
+  .settings-page .auth-form > p { width: calc(100% - 54px); }
+  .settings-page .settings-section-head h2 { font-size: 22px; }
+  .settings-page .settings-identity p { display: none; }
+  .settings-page .settings-profile { padding: 11px; gap: 9px; }
+
+  .settings-page .settings-identity h2 { font-size: 22px; }
+  .settings-page .settings-profile .zz-tag { display: none; }
+  .settings-page .settings-profile .zz-pill { padding-inline: 12px; }
+}
+
+.meadow-settings .meadow-stage { min-height: 114px; padding-block: 10px 34px; }
+.meadow-settings .meadow-field { height: 58px; }
+.meadow-settings .meadow-art { width: 250px; right: 0; bottom: 0; }
+.meadow-settings h1 { font-size: clamp(30px,3.5vw,44px); }
+.settings-dashboard .settings-identity h2, .settings-dashboard .settings-section-head h2 { font-size: 22px; }
+.settings-model-pair .meadow-select { width: 100%; min-height: 44px; }
+.settings-page .zz-segment[aria-selected=true] { background: var(--zz-brand-color-light); font-weight: 650; }
+.settings-page .settings-model { gap: 12px; }
+.settings-dashboard { --settings-pad: clamp(16px,2vw,24px); }
+.settings-page .settings-actions { border: none; padding-top: 3px; }
+@media (min-width: 851px) {
+  .settings-dashboard { grid-template-columns: 230px minmax(0,1fr); align-items: start; grid-template-rows: auto 1fr; }
+  .settings-body { display: contents; }
+  .settings-body > nav { grid-area: 2 / 1; }
+  .settings-body > :not(nav) { grid-area: 1 / 2 / 3; min-width: 0; }
+  .settings-page .settings-profile { flex-wrap: wrap; padding: 14px 20px; }
+  .settings-profile .zz-pill { padding-inline: 12px; min-height: 36px; }
+  .settings-identity { flex-basis: 100%; }
+}
+@media (max-width: 719px) {
+  .settings-dashboard { width: calc(100% - 28px); gap: 8px; }
+  .settings-body { gap: 8px; }
+  .settings-body > nav button { font-size: 14px; }
+  .settings-dashboard .settings-identity h2 { font-size: 18px; }
+  .meadow-settings .meadow-stage { min-height: 88px; padding-bottom: 27px; }
+  .meadow-settings .meadow-art { width: 40%; }
+  .settings-page .settings-model-form { gap: 12px; }
+  .settings-scene-note { gap: 6px; }
+  .settings-scene-note p { flex: 1; font-size: 13px; }
+  .settings-page .meadow-select { padding-inline: 9px; gap: 4px; font-size: 13px; }
+  .settings-page .settings-actions .zz-pill { padding-inline: 14px; flex: 1; min-height: 44px; }
+  .settings-page .settings-remove { flex: 1 0 100%; }
 }

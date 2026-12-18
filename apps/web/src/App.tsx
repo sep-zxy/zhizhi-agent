@@ -7,7 +7,8 @@ import { Feedback, Icon } from './components/ui/index.tsx'
 import { errorMessage } from './format.ts'
 import { useSession } from './useSession.ts'
 import { FloatingAssistant } from './FloatingAssistant.tsx'
-import { MapPage } from './MapPage.tsx'
+import { MeadowFace, MeadowSymbols } from './Meadow.tsx'
+const MapPage = lazy(() => import('./MapPage.tsx').then(module => ({ default: module.MapPage })))
 
 const api = new ZhizhiApiClient()
 const SourcesScenePage = lazy(() => import('./SourcesPage.tsx').then(module => ({ default: module.SourcesScenePage })))
@@ -24,12 +25,12 @@ const pages = [
   { to: '/map', label: '知识地图', icon: 'map' as const, short: '地图' },
 ]
 
-function Navigation({ mobile = false }: { mobile?: boolean }) {
+function Navigation({ mobile = false, chat }: { mobile?: boolean, chat?: ReactElement }) {
   const { pathname } = useLocation()
   return <nav className={mobile ? 'bottom-nav' : 'main-nav'} aria-label={mobile ? '移动端主导航' : '主导航'}>
-    {mobile && <Link to="/chat" className="dock-chat" aria-label="问知枝" aria-current={pathname === '/chat' ? 'page' : undefined}>
-      <img alt="" src="/brand/avatar.svg" width="48" height="48"/>
-    </Link>}
+    {mobile && (chat ?? <Link to="/chat" className="dock-chat" aria-label="问知枝" aria-current={pathname === '/chat' ? 'page' : undefined}>
+      <MeadowFace/>
+    </Link>)}
     {pages.map(page => <Link key={page.to} className="nav-pill" to={page.to}
       aria-current={(page.to === pathname || (!mobile && page.to === '/' && pathname === '/chat') ||
         (page.to === '/wiki' && (pathname === '/wrong-book' || pathname.startsWith('/wiki/')))) ? 'page' : undefined}>
@@ -108,6 +109,8 @@ function Workspace({ session, onSessionChange, guestDraft, onGuestDraft }: {
   jobsParams.set('view', 'jobs')
   const common = { api, session }
   const workspace = { ...common, jobs, guestDraft, onGuestDraft, onJobsChanged: () => setRefreshVersion(value => value + 1) }
+  const reading = (location.pathname === '/sources' && params.has('source')) || location.pathname.startsWith('/wiki/cards/')
+  const hasAssistant = location.pathname !== '/' && location.pathname !== '/chat'
   const [bottomNav, setBottomNav] = useState(() => window.matchMedia('(max-width: 939px)').matches)
   useEffect(() => {
     const mobile = window.matchMedia('(max-width: 939px)')
@@ -132,16 +135,16 @@ function Workspace({ session, onSessionChange, guestDraft, onGuestDraft }: {
   }, [navigate])
 
   return <>
+    <MeadowSymbols/>
     <a className="zz-skip zz-pill zz-pill--primary" href="#main-content">跳到主要内容</a>
-    <div className="app-shell" data-bottom-nav={bottomNav || undefined}>
+    <div className="app-shell" data-bottom-nav={(bottomNav && !reading) || undefined}>
       <header className="topbar">
         <Link to="/" className="brand" aria-label="知枝，返回首页">
-          <img className="logo" src="/brand/navigation.svg" width="32" height="32" alt=""/><span>知枝</span>
+          <MeadowFace/><span>知枝</span>
         </Link>
         {!bottomNav && <Navigation/>}
         <div className="top-actions">
-          {!bottomNav && location.pathname !== '/' && location.pathname !== '/chat' &&
-            <FloatingAssistant key={location.key} {...workspace} />}
+
           <NavLink className="icon-btn" to="/search" aria-label="全局搜索" title="全局搜索（Ctrl / ⌘ K）">
             <svg width="18" height="18" viewBox="0 0 24 24" aria-hidden="true"><circle cx="10.8" cy="10.8" r="6.8"/><path d="m16 16 4.5 4.5"/></svg>
           </NavLink>
@@ -174,7 +177,9 @@ function Workspace({ session, onSessionChange, guestDraft, onGuestDraft }: {
         </Suspense>
       </main>
     </div>
-    {bottomNav && <Navigation mobile/>}
+    {bottomNav && !reading ? <Navigation mobile {...(hasAssistant ? {
+      chat: <FloatingAssistant key={location.pathname} {...workspace} docked />,
+    } : {})}/> : hasAssistant && <FloatingAssistant key={location.pathname} {...workspace} />}
     {overlay && <TaskCenter onClose={() => {
       params.delete('view')
       void navigate({ search: params.toString() }, { replace: true })

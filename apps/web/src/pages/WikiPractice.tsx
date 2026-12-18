@@ -4,7 +4,7 @@ import type { DrawnQuestion, SubmitQuizAttemptResult, WikiCardSummary, WrongBook
 import { CircularPaginator } from '../CircularPaginator.tsx'
 import { Icon } from '../components/ui/index.tsx'
 import { formatDate } from '../format.ts'
-import { cardUrl, ReadingStatus, useAction, useReading, type LibraryAccess } from './WikiShared.tsx'
+import { WikiConfirm, cardUrl, ReadingStatus, useAction, useReading, type LibraryAccess } from './WikiShared.tsx'
 
 type OptionKey = DrawnQuestion['options'][number]['key']
 
@@ -68,7 +68,7 @@ export function PracticeHistory({ api, token, cardId, cards, questions }: Librar
   const attempts = useReading(cardId ?? 'all', () => api.listAttempts(token, cardId))
   if (!attempts.data) return <ReadingStatus state={attempts}/>
   return <>
-    <div className="row-between"><h2>练习记录</h2><span className="caption muted">最近 {attempts.data.length} 次</span></div>
+    <div className="row-between"><h2>{cardId ? '练习记录' : '最近作答'}</h2><span className="caption muted">{attempts.data.length} 次</span></div>
     {!attempts.data.length && <p className="empty">完成一道题后，作答结果会保存在这里。</p>}
     {attempts.data.map((attempt) => {
       const question = questions?.find(q => q.id === attempt.questionId)
@@ -155,7 +155,7 @@ function Review({ api, token, entry, refresh, pin }: LibraryAccess & {
   const question = variant ?? entry.question
   return <article className="glass stack reading-face wiki-paper wiki-review">
     <div className="row-between">
-      <span className="eyebrow">REVIEW / 错题回顾</span>
+      <span className="eyebrow">错题回顾</span>
       <Link className="text-btn" to={cardUrl(entry.cardId)}>回看知识卡 ↗</Link>
     </div>
     <div className="wrap">
@@ -183,12 +183,11 @@ function Review({ api, token, entry, refresh, pin }: LibraryAccess & {
           refresh()
         })}>归档</button>
       </>}
-      <button className="text-btn error-text" disabled={busy} onClick={() => {
-        if (window.confirm('从错题本删除这道题？')) void run(async () => {
+      <WikiConfirm label="删除错题" busy={busy} message="确认从错题本删除这道题？"
+        confirm={() => void run(async () => {
           await api.deleteWrong(token, entry.id)
           refresh()
-        })
-      }}>删除错题</button>
+        })}/>
     </div>
     {failure}
   </article>

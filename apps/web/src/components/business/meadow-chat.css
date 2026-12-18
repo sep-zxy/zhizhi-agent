@@ -1,0 +1,418 @@
+/* 首页、对话与悬浮球共用同一份输入控件。 */
+.meadow-chat {
+  min-width: 0;
+  width: 100%;
+  color: var(--meadow-ink);
+  --chat-paper: #fffefa;
+}
+.meadow-chat .meadow-home .meadow-intro h1 { font-size: clamp(38px, 4.1vw, 55px); }
+.meadow-chat .meadow-home .meadow-stage { min-height: 162px; padding-block: 12px 45px; }
+.meadow-chat .meadow-home .meadow-field { height: 65px; }
+.meadow-chat .meadow-home .meadow-art { width: 39%; height: 100%; right: 1%; }
+.meadow-home h1 br { display: none; }
+.meadow-compose {
+  position: relative;
+  display: grid;
+  gap: 12px;
+  grid-template-columns: minmax(0, 1fr);
+}
+.meadow-chat .meadow-compose.meadow-wrap { margin-block: 7px 12px; }
+.meadow-compose > :not(.meadow-chat-sheet, .meadow-tasks) { grid-column: 1 / -1; }
+.meadow-examples, .meadow-examples > div { display: flex; align-items: center; gap: 10px; }
+.meadow-examples {
+  color: var(--meadow-muted);
+  font-size: 14px;
+  min-width: 0;
+  padding-top: 5px;
+}
+.meadow-examples > span { flex: none; font-weight: 600; }
+.meadow-examples > div { min-width: 0; overflow-x: auto; scrollbar-width: thin; padding: 4px; }
+.meadow-examples button {
+  color: var(--zz-brand-color);
+  background: #edf5e2;
+  border-radius: 20px;
+  font-size: 14px;
+  min-height: 35px;
+  padding-inline: 15px;
+  flex: none;
+  white-space: nowrap;
+}
+.meadow-examples button:hover { background: #e0efcc; }
+.meadow-chat-sheet {
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+  background: var(--chat-paper);
+  border: 2px solid var(--meadow-ink);
+  border-radius: 21px;
+  box-shadow: 0 4px var(--meadow-ink);
+  padding: 7px 18px 13px;
+}
+.meadow-chat-sheet:focus-within { box-shadow: 0 4px var(--meadow-ink), 0 2px 0 6px #c8e9a772; }
+.meadow-mode, .meadow-mode button, .meadow-chat-foot, .meadow-quote,
+.meadow-skills summary, .meadow-byline, .meadow-skills label {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.meadow-mode { gap: 26px; }
+.meadow-mode button {
+  color: var(--meadow-muted);
+  font-size: 16px;
+  white-space: nowrap;
+  position: relative;
+  min-height: 44px;
+  isolation: isolate;
+  padding: 0 2px;
+}
+.meadow-mode button[aria-pressed="true"] { color: var(--meadow-ink); font-weight: 700; }
+.meadow-mode button[aria-pressed="true"]::before {
+  content: "";
+  position: absolute;
+  inset: auto -2px 8px;
+  height: 9px;
+  background: var(--meadow-sun);
+  border-radius: 70% 45% 48% 35%;
+  transform: rotate(-2deg);
+  z-index: -1;
+}
+.meadow-mode > span, .meadow-key {
+  margin-inline-start: auto;
+  color: var(--meadow-muted);
+  font-size: 13px;
+}
+.meadow-message { min-width: 0; }
+.meadow-chat .meadow-message > textarea {
+  display: block;
+  width: 100%;
+  min-width: 0;
+  min-height: 55px;
+  max-height: min(34dvh, 320px);
+  background: transparent;
+  color: var(--meadow-ink);
+  border: 0;
+  border-radius: 0;
+  outline: 0;
+  resize: vertical;
+  padding: 5px 2px;
+  font: inherit;
+  font-size: 16px;
+  line-height: 1.56;
+  field-sizing: content;
+}
+.meadow-message > textarea::placeholder { color: var(--meadow-muted); opacity: .9; }
+.meadow-message > small { display: block; padding-block: 4px; }
+.meadow-chat-foot {
+  position: relative;
+  border-top: 1px solid var(--meadow-line);
+  padding-top: 7px;
+  margin-top: 4px;
+  gap: 16px;
+}
+.meadow-key { font-size: 12px; }
+.meadow-chat-foot .zz-text-button, .meadow-skills summary {
+  min-height: 44px;
+  padding: 0;
+  font-size: 14px;
+  color: var(--zz-brand-color);
+  font-weight: 550;
+  white-space: nowrap;
+}
+.meadow-chat-foot .zz-pill {
+  border: 2px solid var(--meadow-ink);
+  box-shadow: 0 3px var(--meadow-ink);
+  font-size: 15px;
+  font-weight: 700;
+  min-height: 40px;
+  padding-inline: 18px;
+  background: var(--zz-brand-color-accent);
+  color: var(--meadow-ink);
+}
+.meadow-chat-foot .zz-pill:hover:not(:disabled) {
+  color: var(--meadow-ink);
+  background: var(--zz-brand-color-accent-hover);
+}
+.meadow-chat-foot .zz-pill:only-child { margin-left: auto; }
+.meadow-skills summary { list-style: none; }
+.meadow-skills summary::-webkit-details-marker { display: none; }
+.meadow-skills[open] summary, .meadow-skills summary:hover { color: var(--meadow-ink); }
+.meadow-skills > div {
+  position: absolute;
+  z-index: 2;
+  bottom: calc(100% - 4px);
+  left: 0;
+  min-width: 170px;
+  padding: 7px 14px;
+  background: var(--chat-paper);
+  border-radius: 16px;
+  border: 1.5px solid var(--meadow-ink);
+  box-shadow: 0 3px var(--meadow-ink);
+}
+.meadow-skills label { min-height: 44px; cursor: pointer; }
+.meadow-skills input { width: 18px; height: 18px; accent-color: var(--zz-brand-color); }
+.meadow-chat .zz-icon { width: 19px; height: 19px; stroke-width: 1.9; }
+.meadow-chat .zz-feedback, .meadow-compose > .zz-unit { overflow-wrap: anywhere; }
+.meadow-quote {
+  background: var(--zz-brand-color-light);
+  padding-inline: 14px;
+  margin-bottom: 6px;
+  min-height: 40px;
+  border-radius: 20px;
+  color: var(--zz-brand-color);
+  font-size: 14px;
+}
+
+/* 最近收集和最近保存保留标题与直接去向。 */
+.meadow-desk {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  column-gap: clamp(28px, 5vw, 72px);
+  row-gap: 22px;
+  padding-bottom: 42px;
+}
+.meadow-desk > :not(.meadow-tray) { grid-column: 1 / -1; }
+.meadow-tasks { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); }
+.meadow-tasks a, .meadow-tray-heading, .meadow-tray-heading a, .meadow-tray-row,
+.meadow-tray-empty, .meadow-tray-card, .meadow-practice, .meadow-tray-row small {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+.meadow-tasks a {
+  min-height: 52px;
+  font-size: 15px;
+  justify-content: center;
+  color: var(--meadow-ink);
+}
+.meadow-tasks a + a { border-left: 1px solid var(--meadow-line); }
+.meadow-tasks b { font: 24px/1 var(--meadow-hand); color: var(--zz-brand-color); }
+.meadow-tasks svg:last-child { width: 15px; color: var(--meadow-muted); }
+@media (min-width: 840px) {
+  .meadow-compose.meadow-wrap:has(.meadow-tasks) {
+    grid-template-columns: minmax(0, 1fr) minmax(190px, 23%);
+    column-gap: clamp(24px, 4vw, 55px);
+  }
+  .meadow-tasks { grid-template-columns: minmax(0, 1fr); grid-template-rows: repeat(3, 1fr); align-self: start; }
+  .meadow-tasks a { min-height: 61px; gap: 12px; justify-content: flex-start; padding: 0 6px; }
+  .meadow-tasks a + a { border: 0; border-top: 1px solid var(--meadow-line); }
+  .meadow-tasks b { margin-left: auto; }
+  .meadow-tasks svg:first-child { color: var(--zz-brand-color); }
+  .meadow-tasks a:hover { color: var(--zz-brand-color); background: #f3f7eb; }
+}
+.meadow-tray-heading { justify-content: space-between; border-bottom: 1px solid var(--meadow-line); padding-bottom: 4px; }
+.meadow-tray-heading h2 { font: 27px/1.35 var(--meadow-hand); }
+.meadow-tray-heading a, .meadow-practice {
+  color: var(--zz-brand-color);
+  font-size: 14px;
+  gap: 4px;
+  min-height: 44px;
+  flex: none;
+}
+.meadow-tray-heading .zz-icon, .meadow-practice .zz-icon { width: 16px; }
+.meadow-tray > .meadow-tray-row, .meadow-tray-card { border-bottom: 1px solid var(--meadow-line); }
+.meadow-tray-row { min-width: 0; flex: 1; min-height: 73px; gap: 14px; }
+.meadow-tray-row > span:not(.meadow-tray-symbol) { flex: 1; min-width: 0; }
+.meadow-tray-row strong {
+  display: block;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-size: 16px;
+  font-weight: 650;
+}
+.meadow-tray-row small { gap: 6px; margin-top: 4px; color: var(--meadow-muted); flex-wrap: wrap; }
+.meadow-tray-row i { width: 3px; height: 3px; border-radius: 50%; background: currentColor; }
+.meadow-tray-row > .zz-icon { color: var(--meadow-muted); }
+.meadow-tray-row .meadow-stamp, .meadow-tray-symbol {
+  flex: none;
+  width: 48px;
+  height: 48px;
+  color: var(--zz-brand-color);
+}
+.meadow-tray-symbol {
+  display: grid;
+  place-items: center;
+  position: relative;
+  border: 1px solid #d8e3c9;
+  background: var(--zz-brand-color-light);
+  border-radius: 13px;
+}
+.meadow-tray-symbol::after {
+  position: absolute;
+  content: "";
+  top: 0;
+  right: 7px;
+  width: 8px;
+  height: 12px;
+  background: var(--meadow-sun);
+  clip-path: polygon(0 0, 100% 0, 100% 100%, 50% 76%, 0 100%);
+}
+.meadow-tray-symbol .zz-icon { width: 23px; height: 23px; }
+.meadow-tray-empty { padding: 26px 2px; color: var(--meadow-muted); font-size: 14px; }
+.meadow-desk a:hover, .meadow-mode button:hover { color: var(--zz-brand-color); }
+
+/* 对话消息和钉住的内容共用一个阅读高度。 */
+.meadow-chat[data-chatting] .meadow-compose.meadow-wrap { max-width: 1060px; margin-top: 14px; }
+.meadow-transcript { min-width: 0; position: relative; display: flex; flex-direction: column; }
+.meadow-jump {
+  position: absolute;
+  bottom: 8px;
+  left: 50%;
+  transform: translateX(-50%);
+  background: var(--meadow-ink);
+  color: var(--meadow-paper);
+  border-radius: 22px;
+  font-size: 13px;
+  white-space: nowrap;
+  min-height: 37px;
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  padding-inline: 15px;
+  box-shadow: 0 3px 8px #203c3224;
+}
+.meadow-jump .zz-icon { transform: rotate(90deg); width: 16px; }
+.meadow-log, .meadow-chat-slots {
+  display: flex;
+  min-width: 0;
+  flex-direction: column;
+  gap: 18px;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  padding: 4px 10px 10px 2px;
+  scrollbar-width: thin;
+  overflow-wrap: anywhere;
+}
+.meadow-log { min-height: 0; flex: 1 1 auto; max-height: max(180px, calc(100dvh - 385px)); }
+.meadow-log > * { flex: none; }
+.meadow-chat:not(.zz-chat-compact)[data-chatting] .meadow-chat-sheet {
+  max-height: max(340px, calc(100dvh - 132px));
+}
+.meadow-chat:not(.zz-chat-compact)[data-chatting] .meadow-transcript { min-height: 96px; overflow: hidden; }
+.meadow-chat:not(.zz-chat-compact)[data-chatting] .meadow-log { max-height: 100%; }
+.meadow-chat[data-chatting] .meadow-mode, .meadow-chat[data-chatting] .meadow-message { flex: none; }
+.meadow-chat-slots { max-height: 32dvh; }
+.meadow-chat-slots article { flex: none; }
+.meadow-question {
+  background: var(--zz-brand-color-light);
+  border-radius: 17px 17px 3px 17px;
+  padding: 11px 16px;
+  max-width: 86%;
+  margin-left: auto;
+  white-space: pre-wrap;
+}
+.meadow-byline { font: 21px/1.4 var(--meadow-hand); color: var(--zz-brand-color); }
+.meadow-byline .meadow-face { width: 32px; height: 37px; }
+.meadow-reply { display: grid; gap: 9px; grid-template-columns: minmax(0, 1fr); }
+.meadow-reply .zz-citation { justify-self: start; max-width: 100%; }
+.meadow-chat[data-chatting] .meadow-message { padding-top: 8px; border-top: 1px solid var(--meadow-line); }
+.meadow-chat[data-chatting] .meadow-message textarea { min-height: 60px; max-height: 21dvh; }
+@media (min-width: 940px) {
+  .meadow-chat:not(.zz-chat-compact) .meadow-chat-sheet:has(.meadow-log):has(.meadow-chat-slots) {
+    display: grid;
+    grid-template-columns: minmax(0, 1.35fr) minmax(0, 1fr);
+    column-gap: 22px;
+  }
+  .meadow-chat-sheet > :not(.meadow-transcript, .meadow-chat-slots) { grid-column: 1 / -1; }
+  .meadow-chat:not(.zz-chat-compact) .meadow-chat-sheet:has(.meadow-log) .meadow-chat-slots {
+    max-height: max(210px, calc(100dvh - 394px));
+  }
+}
+
+/* 悬浮球外壳负责边框，内部只保留输入区和消息。 */
+.meadow-chat.zz-chat-compact {
+  flex: 1 1 auto;
+  min-height: 0;
+  overflow: auto;
+  overscroll-behavior: contain;
+  scrollbar-width: thin;
+}
+.zz-chat-compact .meadow-chat-sheet {
+  background: none;
+  border: none;
+  box-shadow: none;
+  padding: 0 2px 5px;
+  gap: 8px;
+}
+.zz-chat-compact .meadow-mode { gap: 22px; }
+.zz-chat-compact .meadow-mode button { font-size: 15px; }
+.zz-chat-compact .meadow-log { max-height: min(36dvh, 330px); font-size: 14px; }
+.zz-chat-compact .meadow-chat-slots { max-height: 27dvh; }
+.zz-chat-compact .meadow-chat-sheet:has(.meadow-chat-slots) .meadow-log { max-height: 21dvh; }
+.zz-chat-compact .meadow-message > textarea {
+  border: 1.5px solid var(--meadow-line);
+  border-radius: 17px;
+  padding: 10px 12px;
+  line-height: 1.6;
+  font-size: 16px;
+  max-height: 20dvh;
+  resize: none;
+}
+.zz-chat-compact .meadow-message > textarea:focus { border-color: var(--zz-brand-color); }
+.zz-chat-compact .meadow-chat-foot { border-top: 0; padding-top: 4px; }
+.zz-chat-compact .meadow-skills summary span,
+.zz-chat-compact .meadow-key, .zz-chat-compact .meadow-chat-foot:has(.meadow-skills) .zz-text-button span { display: none; }
+.zz-chat-compact .meadow-chat-foot .zz-pill { margin-left: auto; padding-inline: 16px; }
+.zz-chat-compact .meadow-chat-foot { gap: 4px; }
+.zz-chat-compact .meadow-chat-foot :is(summary, .zz-text-button) { min-width: 44px; justify-content: center; }
+@media (max-width: 939px) {
+  .meadow-desk { grid-template-columns: minmax(0, 1fr); }
+  .meadow-chat[data-chatting] .meadow-compose.meadow-wrap { margin-top: 10px; }
+  .meadow-chat:not(.zz-chat-compact)[data-chatting] .meadow-chat-sheet {
+    max-height: max(336px, calc(100dvh - 94px - var(--dock-clearance)));
+  }
+  .meadow-chat-slots { max-height: 26dvh; }
+  .meadow-key { display: none; }
+  .meadow-chat-foot .zz-pill { margin-left: auto; }
+}
+@media (max-width: 740px) {
+  .meadow-chat .meadow-home .meadow-stage { min-height: 128px; padding-block: 12px 36px; }
+  .meadow-chat .meadow-home .meadow-field { height: 46px; }
+  .meadow-chat .meadow-home .meadow-art { width: 51%; right: -5%; height: 112px; }
+  .meadow-examples { gap: 4px; font-size: 13px; padding: 0; }
+  .meadow-examples button { font-size: 13px; min-height: 40px; padding-inline: 12px; }
+  .meadow-examples > div {
+    scrollbar-width: none;
+    mask-image: linear-gradient(to right,#000 calc(100% - 26px),transparent);
+    padding-right: 27px;
+    scroll-snap-type: x proximity;
+  }
+  .meadow-examples button { scroll-snap-align: start; }
+  .meadow-chat .meadow-compose { row-gap: 8px; }
+  .meadow-home h1 br { display: initial; }
+  .meadow-chat .meadow-home .meadow-intro h1 { max-width: 5em; font-size: clamp(29px, 7.9vw, 40px); }
+  .meadow-chat .meadow-compose.meadow-wrap { margin-block: 0 14px; }
+  .meadow-chat-sheet { padding: 7px 15px 15px; gap: 6px; border-radius: 21px; }
+  .meadow-chat .meadow-message textarea { font-size: 16px; line-height: 1.65; resize: none; }
+  .meadow-mode { gap: 20px; }
+  .meadow-mode button { font-size: 15px; }
+  .meadow-mode > span, .meadow-skills summary span, .meadow-tasks svg:last-child { display: none; }
+  .meadow-skills summary { min-width: 44px; justify-content: center; }
+  .meadow-chat-foot { gap: 8px; }
+  .meadow-chat-foot .zz-pill { padding-inline: 16px; }
+  .meadow-tasks a { gap: 5px; font-size: 14px; min-height: 44px; }
+  .meadow-tasks b { font-size: 20px; }
+  .meadow-desk { row-gap: 12px; }
+  .meadow-tray-heading h2 { font-size: 24px; }
+  .meadow-tray-row { min-height: 68px; gap: 11px; }
+  .meadow-tray-row .meadow-stamp, .meadow-tray-symbol { width: 43px; height: 43px; }
+  .meadow-tray-row small { font-size: 12px; gap: 4px; }
+  .meadow-tray-row > .zz-icon { display: none; }
+}
+@media (max-width: 390px) {
+  .meadow-tasks svg:first-child { display: none; }
+  .meadow-chat-foot:has(.meadow-skills) .zz-text-button { min-width: 44px; }
+  .meadow-chat-foot:has(.meadow-skills) .zz-text-button span { display: none; }
+}
+@media (prefers-reduced-motion: no-preference) {
+  .meadow-waiting { animation: meadow-breathe 1.4s ease-in-out infinite alternate; }
+  .meadow-mode button[aria-pressed="true"]::before { animation: meadow-mark .18s ease-out; transform-origin: left; }
+  .meadow-question:last-of-type, .meadow-skills[open] > div { animation: meadow-rise .18s ease-out; }
+  .meadow-desk svg { transition: transform .2s; }
+  .meadow-tray-row:hover .meadow-stamp { transform: rotate(-6deg); }
+  .meadow-desk a:hover > svg:last-child { transform: translateX(3px); }
+  @keyframes meadow-breathe { to { opacity: .58; } }
+  @keyframes meadow-mark { from { scale: .1 1; } }
+  @keyframes meadow-rise { from { transform: translateY(5px); opacity: 0; } }
+}

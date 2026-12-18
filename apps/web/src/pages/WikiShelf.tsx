@@ -2,7 +2,8 @@ import { useEffect, useLayoutEffect, useRef } from 'react'
 import { Link, useLocation } from 'react-router'
 import type { CardLearningState, WikiCardSummary, WikiTopic } from '@zhizhi/contracts'
 import { MarkdownPreview } from '../components/business/MarkdownPreview.tsx'
-import { Icon, PageJump } from '../components/ui/index.tsx'
+import { PageJump } from '../components/ui/PageJump.tsx'
+import { Icon } from '../components/ui/index.tsx'
 import { cardUrl, ReadingStatus, useReading, type LibraryAccess } from './WikiShared.tsx'
 
 export const kinds = { entity: '实体', concept: '概念', playbook: '方法' }
@@ -22,23 +23,6 @@ const paths = {
 export function ShelfIcon({ name }: { name: keyof typeof paths }) {
   return <svg aria-hidden="true" viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor"
     strokeWidth="1.65" strokeLinecap="round" strokeLinejoin="round"><path d={paths[name]}/></svg>
-}
-
-export function BookIllustration() {
-  return <svg className="wiki-books" viewBox="0 0 130 84" fill="none" aria-hidden="true">
-    <g stroke="currentColor" strokeWidth="1.7" strokeLinejoin="round" strokeLinecap="round">
-      <path d="M7 76h116" opacity=".35"/>
-      <path fill="var(--wiki-sheet)" d="M86 59H29a8 8 0 0 0 0 16h57q-6-8 0-16Z"/>
-      <path d="M27 59h58M27 75h59M35 65h29M40 69h36"/>
-      <path d="M31 44h70a7 7 0 1 1 0 14H31q6-7 0-14Z" fill="var(--zz-brand-color-accent)"/>
-      <path d="M92 44v14m5-14v14M48 51h29M81 53v14l-4-3-4 3V53" fill="var(--wiki-sheet)"/>
-      <path d="m81 16-61 13q-7 2-6 9t9 6l61-13q-8-5-3-15Z" fill="var(--wiki-sheet)"/>
-      <path d="m28 33 40-9m-18 9 20-4M27 29l3 13M32 28l3 13"/>
-      <path d="M96 42q-2-18 10-27m-8 12Q85 28 84 13q14 2 14 14Z"/>
-      <path d="M98 25Q97 8 118 5q-1 17-20 20Z" fill="var(--zz-brand-color-accent)"/>
-      <path d="M98 25q6-8 13-13M34 7v10m-5-5h10M116 38v6m-3-3h6"/>
-    </g>
-  </svg>
 }
 
 export function progressKey(card: WikiCardSummary, progress?: CardLearningState) {
@@ -84,22 +68,22 @@ export function ShelfCard({ card, topicNames, progress, preview }: {
   const category = progressKey(card, progress)
   const names = card.topicIds.map(id => topicNames.get(id)).filter(Boolean)
   const summary = card.summary.replace(/^#+\s*/u, '').replaceAll('**', '')
-  return <article className="wiki-tile" data-kind={card.cardKind}>
+  const theme = Array.from(topicNames.keys()).findIndex(id => card.topicIds.includes(id))
+  return <article className="wiki-tile" data-theme={theme % 3}>
     <div className="wiki-tile-meta">
-      <span className="wiki-kind"><ShelfIcon name={card.cardKind}/>{kinds[card.cardKind]}</span>
       <span className="wiki-tile-topic" title={names.join(' · ')}>{names[0] ?? '未分类'}{names.length > 1 && ` +${names.length - 1}`}</span>
     </div>
     <Link state={{ shelf: true }} to={cardUrl(card.id)} className="wiki-tile-open" title={card.title}>
       <h2>{card.title}</h2>
       {summary && summary !== '核心定义与解决的问题' && <p>{summary}</p>}
     </Link>
-    <time dateTime={card.updatedAt}>{dateFormat.format(new Date(card.updatedAt))}{card.questionCount > 0 && ` · ${card.questionCount} 道练习`}</time>
+    <time dateTime={card.updatedAt}>{kinds[card.cardKind]} · {dateFormat.format(new Date(card.updatedAt))}{card.questionCount > 0 && ` · ${card.questionCount} 道练习`}</time>
     <div className="wiki-tile-foot">
       <span className="wiki-progress" data-progress={category}>
         {category === 'done' && progress ? `正确率 ${Math.round(progress.accuracy * 100)}%`
           : category === 'reviewing' ? `${progress?.activeWrongCount} 道错题` : progressNames[category]}
       </span>
-      <button aria-label={'预览《' + card.title + '》'} title="预览知识卡" onClick={preview}><ShelfIcon name="preview"/>预览</button>
+      <button aria-label={'预览《' + card.title + '》'} title="预览知识卡" onClick={preview}><ShelfIcon name="preview"/></button>
       <Link state={{ shelf: true }} to={cardUrl(card.id) + '?face=practice'} aria-label={'练习《' + card.title + '》'}>
         <ShelfIcon name="practice"/>{card.questionCount ? '练习' : '出题'}
       </Link>

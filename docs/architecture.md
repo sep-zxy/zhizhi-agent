@@ -6,7 +6,7 @@
 
 | 架构层 | 对应包 / 应用 | 核心职责 |
 | :--- | :--- | :--- |
-| **L1 展示与多页情境层** | `apps/web` + `packages/client/core` | Green Glass 响应式导航、对话收集与问答、来源工作台、知识库、地图、搜索、错题本、任务与设置入口、页内受控卡片槽与 Pin、零 DOM API 客户端 |
+| **L1 展示与多页情境层** | `apps/web` + `packages/client/core` | [草地阅读室](specs/zhizhi-meadow.html) 响应式导航、悬浮对话与收集、来源工作台、知识库、地图、搜索、错题本、任务与设置入口、页内受控卡片槽与 Pin、零 DOM API 客户端 |
 | **L2 接入与多租户鉴权层** | `apps/server` | Hono HTTP + SSE 网关、租户上下文注入、来源上传与编辑、模型和 B 站凭证管理 |
 | **L3-A Agent 主循环层** | `packages/agent/runtime` | 封装 Pi Agent、按 UI 开关裁剪工具、桥接 SSE 与 `canvas_op`、租户隔离的 JSONL 会话回放与压缩、注册并执行隔离子循环 |
 | **L3-B 公共能力与插槽解析层** | `packages/capabilities/*` + `packages/ingest/*` | MCP、ASR、截帧与文档解析能力，抖音、B 站、网页、文本摘录和本地文档进程内插件，采集子循环分别保留原文、整篇导读与候选知识卡，执行 `StandardMarkdown` 校验 |

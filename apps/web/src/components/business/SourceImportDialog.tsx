@@ -2,6 +2,7 @@ import { useState, type ReactElement } from 'react'
 import { classifySource, type IngestSourceResponse, type ZhizhiApiClient } from '@zhizhi/client-core'
 import { MaxSourceUploadBytes, SourceDispositionSchema, type SourceDisposition } from '@zhizhi/contracts'
 import { Dialog, Feedback, Icon, PillButton, SegmentTab, TextField } from '../ui/index.tsx'
+import { MeadowSelect } from '../../MeadowSelect.tsx'
 import { errorMessage } from '../../format.ts'
 
 export function DispositionField({ value, onChange, disabled = false, editing = false }: {
@@ -10,14 +11,14 @@ export function DispositionField({ value, onChange, disabled = false, editing = 
   readonly disabled?: boolean
   readonly editing?: boolean
 }): ReactElement {
-  return <label className="zz-field">资料去向
-    <select className="zz-field-control" value={value} disabled={disabled}
+  return <div className="zz-field">资料去向
+    <MeadowSelect aria-label="资料去向" className="zz-field-control" value={value} disabled={disabled}
       onChange={event => onChange(SourceDispositionSchema.parse(event.target.value))}>
       <option value="wiki_card">{editing ? '知识卡素材' : '生成导读与候选卡'}</option>
       <option value="archive_only">仅归档</option>
       <option value="todo_queue">加入待学</option>
-    </select>
-  </label>
+    </MeadowSelect>
+  </div>
 }
 
 export function SourceImportDialog({ api, token, onClose, onImported, initialText = '', initialMode = 'link' }: {
@@ -108,8 +109,6 @@ export function SourceImportDialog({ api, token, onClose, onImported, initialTex
           </label>
           <p className="zz-small zz-muted">{!rawText.trim() && mode !== 'text' ? '自动识别来源' : material.sourceType === 'video_note'
             ? '视频与图文' : material.sourceType === 'web_article' ? '公开网页' : '文字摘录'}</p>
-          {material.sourceType === 'video_note' && <TextField label="最大截帧数" type="number" min={1} max={8} step={1} required value={maxKeyframes}
-            disabled={busy} onChange={event => setMaxKeyframes(event.target.value)} />}
         </> : <div className="zz-dropzone zz-stack" onDragOver={(event) => { event.preventDefault() }} onDrop={(event) => {
           event.preventDefault()
           if (!busy) chooseFile(event.dataTransfer.files[0])
@@ -122,13 +121,21 @@ export function SourceImportDialog({ api, token, onClose, onImported, initialTex
           </label>
           <p className="zz-small">{file ? `${file.name} · ${(file.size / 1024 / 1024).toFixed(2)} MB` : '支持 MD、TXT、PDF、DOCX，最大 20 MB。'}</p>
         </div>}
-        <TextField label="标题提示（可选）" value={titleHint} maxLength={200} disabled={busy}
-          onChange={event => setTitleHint(event.target.value)} />
         <DispositionField value={disposition} onChange={setDisposition} disabled={busy} />
-        {disposition === 'wiki_card' && <label className="zz-check zz-small">
-          <input type="checkbox" checked={splitCards} disabled={busy} onChange={event => setSplitCards(event.target.checked)} />
-          按知识点拆分多张候选卡
-        </label>}
+        <details className="source-extra">
+          <summary>更多选项</summary>
+          <div className="zz-stack">
+            <TextField label="标题提示（可选）" value={titleHint} maxLength={200} disabled={busy}
+              onChange={event => setTitleHint(event.target.value)} />
+            {mode !== 'file' && material.sourceType === 'video_note' &&
+              <TextField label="最大截帧数" type="number" min={1} max={8} step={1} required value={maxKeyframes}
+                disabled={busy} onChange={event => setMaxKeyframes(event.target.value)} />}
+            {disposition === 'wiki_card' && <label className="zz-check zz-small">
+              <input type="checkbox" checked={splitCards} disabled={busy} onChange={event => setSplitCards(event.target.checked)} />
+              按知识点拆分多张候选卡
+            </label>}
+          </div>
+        </details>
         <PillButton type="submit" variant="accent" loadingLabel={busy ? '提交中…' : undefined}>开始整理</PillButton>
       </form>
     </SegmentTab>

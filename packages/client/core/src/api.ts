@@ -142,6 +142,7 @@ const WikiCardDraftSchema = z.object({
 })
 
 const SourceJobResultSchema = z.object({
+  skippedReason: z.string().optional(),
   title: z.string().optional(),
   sourceId: RawSourceIdSchema.optional(),
   disposition: SourceDispositionSchema.optional(),

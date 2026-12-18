@@ -11,6 +11,7 @@
     "preview": "vite preview"
   },
   "dependencies": {
+    "@radix-ui/react-select": "2.5.1",
     "@zhizhi/client-core": "workspace:*",
     "@zhizhi/contracts": "workspace:*",
     "qrcode": "^1.5.4",

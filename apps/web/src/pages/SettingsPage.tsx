@@ -4,8 +4,11 @@ import type { AuthSession, ZhizhiApiClient } from '@zhizhi/client-core'
 import type { ApiKeySummary, BilibiliPoll, BilibiliStatus, ModelKeyInput, ModelKeyScene } from '@zhizhi/contracts'
 import { Feedback, GlassPanel, Icon, PillButton, SegmentTab, StatusTag, TextButton, TextField } from '../components/ui/index.tsx'
 import { errorMessage } from '../format.ts'
-import { Mascot } from '../Mascot.tsx'
+import { MeadowDrawing, MeadowField, MeadowHero } from '../Meadow.tsx'
+import { MeadowSelect } from '../MeadowSelect.tsx'
 import './settings.css'
+
+const previewOnly = Boolean(document.querySelector('meta[name="zhizhi-demo"]'))
 
 interface SettingsProps {
   readonly api: ZhizhiApiClient
@@ -64,10 +67,9 @@ function AccountPanel({ api, onSessionChange }: SettingsProps): ReactElement {
   return <section className="settings-page settings-auth" aria-labelledby="account-heading">
     <div className="auth-sheet">
       <div className="auth-picture" aria-hidden="true">
-        <div className="auth-figure"><Mascot /></div>
+        <MeadowDrawing/><MeadowField/>
       </div>
       <div className="auth-form">
-        <div className="eyebrow">ZHIZHI / 知枝</div>
         <h1 id="account-heading">{registering ? '创建知枝账号' : '欢迎回来'}</h1>
         <p className="muted">{registering ? '把读到的内容整理成知识卡。' : '登录后查看你的资料和知识卡。'}</p>
         <SegmentTab label="账号操作" active={mode} onChange={(next) => {
@@ -117,11 +119,29 @@ const sceneDescriptions: Record<ModelKeyScene, string> = {
   quiz_gen: '根据知识卡生成练习题，帮助你巩固理解。',
 }
 
+// 使用运行时已注册的 Pi 模型 ID。兼容服务的模型名称由对应的服务提供。
+const presets = [
+  { id: 'deepseek', label: 'DeepSeek', models: [
+    { id: 'deepseek-flash', name: 'DeepSeek Flash' },
+    { id: 'deepseek-v4-pro', name: 'DeepSeek V4 Pro' },
+  ] },
+  { id: 'openai', label: 'OpenAI', models: [
+    { id: 'gpt-5.4-mini', name: 'GPT-5.4 mini' },
+    { id: 'gpt-5.4', name: 'GPT-5.4' },
+    { id: 'gpt-5.4-nano', name: 'GPT-5.4 nano' },
+    { id: 'gpt-5-mini', name: 'GPT-5 mini' },
+    { id: 'gpt-4.1-mini', name: 'GPT-4.1 mini' },
+    { id: 'gpt-4o-mini', name: 'GPT-4o mini' },
+  ] },
+] as const
+
 function ModelPanel({ api, token }: { readonly api: ZhizhiApiClient; readonly token: string }): ReactElement {
   const [entries, setEntries] = useState<ApiKeySummary[]>([])
   const [scene, setScene] = useState<ModelKeyScene>('main_loop')
-  const [provider, setProvider] = useState('deepseek')
-  const [modelId, setModelId] = useState('deepseek-chat')
+  const [provider, setProvider] = useState<string>(presets[0].id)
+  const [modelId, setModelId] = useState<string>(presets[0].models[0].id)
+  const [custom, setCustom] = useState(false)
+  const [manual, setManual] = useState(false)
   const [baseUrl, setBaseUrl] = useState('')
   const [apiKey, setApiKey] = useState('')
   const [busy, setBusy] = useState<'save' | 'test' | 'delete' | null>(null)
@@ -132,6 +152,8 @@ function ModelPanel({ api, token }: { readonly api: ZhizhiApiClient; readonly to
   const [confirmDelete, setConfirmDelete] = useState(false)
   const [loadFailure, setLoadFailure] = useState<string | null>(null)
   const current = entries.find(entry => entry.scene === scene)
+  const preset = presets.find(item => item.id === provider)
+  const valid = Boolean(apiKey.trim() && provider.trim() && modelId.trim() && (!custom || baseUrl.trim()))
 
   useEffect(() => {
     let active = true
@@ -153,16 +175,36 @@ function ModelPanel({ api, token }: { readonly api: ZhizhiApiClient; readonly to
     const entry = options.find(item => item.scene === next)
     setConfirmDelete(false)
     setScene(next)
-    setProvider(entry?.provider ?? 'deepseek')
-    setModelId(entry?.modelId ?? 'deepseek-chat')
+    const service = entry ? presets.find(item => item.id === entry.provider) : presets[0]
+    setCustom(!service || Boolean(entry?.baseUrl))
+    setManual(Boolean(entry && !service?.models.some(model => model.id === entry.modelId)))
+    setProvider(entry?.provider ?? presets[0].id)
+    setModelId(entry?.modelId ?? presets[0].models[0].id)
     setBaseUrl(entry?.baseUrl ?? '')
     setApiKey('')
     setError(null)
     setNotice(null)
   }
 
+  function changeProvider(id: string): void {
+    const service = presets.find(item => item.id === id)
+    setCustom(!service)
+    setProvider(service?.id ?? 'openai-compatible')
+    setModelId(service?.models[0].id ?? '')
+    setBaseUrl('')
+    setApiKey('')
+    setManual(false)
+    clearFeedback()
+  }
+
+  function clearFeedback(): void {
+    setNotice(null)
+    setError(null)
+    setConfirmDelete(false)
+  }
+
   async function perform(operation: 'save' | 'test' | 'delete'): Promise<void> {
-    if (busy || loading || loadFailure) return
+    if (busy || loading || loadFailure || (!valid && operation !== 'delete')) return
     setBusy(operation)
     setConfirmDelete(false)
     setError(null)
@@ -205,7 +247,7 @@ function ModelPanel({ api, token }: { readonly api: ZhizhiApiClient; readonly to
 
   return <GlassPanel className="settings-panel settings-model">
     <div className="settings-section-head">
-      <h2><SettingsIcon name="model" />服务与模型连接</h2>
+      <h2><SettingsIcon name="model" />选择模型</h2>
       <button type="button" className="settings-icon-action" disabled={locked} aria-label="重新读取配置" title="重新读取配置" onClick={reload}>
         <SettingsIcon name="refresh" />
       </button>
@@ -215,11 +257,7 @@ function ModelPanel({ api, token }: { readonly api: ZhizhiApiClient; readonly to
         : <SegmentTab label="模型场景" items={modelScenes} active={scene} onChange={(next) => {
           if (!locked && next !== scene) selectScene(next)
         }}>
-          <form className="settings-model-form" onChange={() => {
-            setNotice(null)
-            setError(null)
-            setConfirmDelete(false)
-          }} onSubmit={(event) => {
+          <form className="settings-model-form" onChange={clearFeedback} onSubmit={(event) => {
             event.preventDefault()
             if (!confirmDelete) void perform('save')
           }}>
@@ -228,20 +266,37 @@ function ModelPanel({ api, token }: { readonly api: ZhizhiApiClient; readonly to
               <p className="small muted">{sceneDescriptions[scene]}</p>
             </div>
             <div className="settings-model-pair">
-              <TextField label="模型提供商" value={provider} onChange={event => setProvider(event.target.value)}
-                placeholder="deepseek / openai" required pattern="[a-zA-Z0-9_\-]{1,50}" disabled={locked} />
-              <TextField label="模型 ID" value={modelId} onChange={event => setModelId(event.target.value)}
-                required maxLength={150} disabled={locked} />
+              <div className="zz-field">服务商
+                <MeadowSelect aria-label="服务商" value={custom ? 'custom' : provider} disabled={locked}
+                  onChange={event => changeProvider(event.target.value)}>
+                  {presets.map(item => <option key={item.id} value={item.id}>{item.label}</option>)}
+                  <option value="custom">自定义服务</option>
+                </MeadowSelect>
+              </div>
+              {custom ? <TextField label="提供商标识" value={provider} onChange={event => setProvider(event.target.value)}
+                required pattern="[a-zA-Z0-9_\-]{1,50}" disabled={locked} />
+                : <div className="zz-field">模型
+                  <MeadowSelect aria-label="模型" value={manual ? 'manual' : modelId} disabled={locked}
+                    onChange={({ target }) => {
+                      setManual(target.value === 'manual')
+                      setModelId(target.value === 'manual' ? '' : target.value)
+                      clearFeedback()
+                    }}>
+                    {preset?.models.map(model => <option key={model.id} value={model.id}>{model.name}</option>)}
+                    <option value="manual">其他模型…</option>
+                  </MeadowSelect>
+                </div>}
             </div>
+            {(custom || manual) && <TextField label="模型 ID" value={modelId} onChange={event => setModelId(event.target.value)}
+              required maxLength={150} placeholder="填写服务商提供的模型 ID" disabled={locked} />}
+            {custom && <TextField label="兼容 OpenAI 的服务地址" type="url" value={baseUrl} required
+              onChange={(event) => { setBaseUrl(event.target.value); setApiKey('') }}
+              placeholder="https://…/v1" description="仅支持管理员允许的地址。更改地址后需重新输入密钥。" maxLength={500} disabled={locked} />}
             <TextField label="API Key" type="password" autoComplete="off" value={apiKey} onChange={event => setApiKey(event.target.value)}
-              placeholder={current ? '已保存，输入新密钥可更新' : '请输入模型服务的密钥'}
-              description={current ? '更新配置或测试连接时，请重新输入密钥。' : '密钥由服务端加密保存。'}
-              maxLength={4096} required disabled={locked} />
-            <details className="settings-endpoint" key={scene} open={Boolean(current?.baseUrl)}>
-              <summary>自定义服务地址{baseUrl.trim() ? '' : '（可选）'}</summary>
-              <TextField label="服务地址" type="url" value={baseUrl} onChange={event => setBaseUrl(event.target.value)}
-                placeholder="留空使用提供商地址" description="自定义地址的域名需由管理员预先登记。" maxLength={500} disabled={locked} />
-            </details>
+              placeholder={previewOnly ? '演示环境不接收密钥' : current ? '已保存，输入新密钥可更新' : '请输入模型服务的密钥'}
+              description={previewOnly ? '可以试选模型，连接测试和保存仅在正式环境开放。'
+                : current ? '更新配置或测试连接时，请重新输入密钥。' : '密钥由服务端加密保存。'}
+              maxLength={4096} required disabled={locked || previewOnly} />
             {error && <Feedback tone="error">{error}</Feedback>}
             {notice && <div role="status"><Feedback tone="success">{notice}</Feedback></div>}
             {confirmDelete ? <div className="settings-inline-confirm">
@@ -249,8 +304,8 @@ function ModelPanel({ api, token }: { readonly api: ZhizhiApiClient; readonly to
               <TextButton onClick={() => setConfirmDelete(false)}>取消</TextButton>
               <TextButton className="settings-remove" onClick={() => void perform('delete')}>确认清除</TextButton>
             </div> : <div className="settings-actions">
-              <PillButton type="submit" disabled={locked} loadingLabel={busy === 'save' ? '保存中…' : undefined}>保存配置</PillButton>
-              <PillButton variant="ghost" disabled={locked || !apiKey.trim() || !provider.trim() || !modelId.trim()}
+              <PillButton type="submit" disabled={locked || !valid} loadingLabel={busy === 'save' ? '保存中…' : undefined}>保存配置</PillButton>
+              <PillButton variant="ghost" disabled={locked || !valid}
                 onClick={() => void perform('test')}>{busy === 'test' ? '测试中…' : '测试连接'}</PillButton>
               {current && <TextButton className="settings-remove" disabled={locked} onClick={() => setConfirmDelete(true)}>
                 {busy === 'delete' ? '清除中…' : '清除当前配置'}
@@ -364,8 +419,9 @@ function BilibiliPanel({ api, token }: { readonly api: ZhizhiApiClient; readonly
       </> : <PillButton variant="ghost" disabled={busy} onClick={() => setConfirmDisconnect(true)}>
         {busy ? '解除中…' : '解除绑定'}
       </PillButton>)}
-      {status && !status.connected && <PillButton variant="ghost" disabled={busy} loadingLabel={busy ? '生成中…' : undefined} onClick={() => void generate()}>
-        <Icon name="link" />{qr ? '重新生成二维码' : '扫码绑定'}
+      {status && !status.connected && <PillButton variant="ghost" disabled={busy || previewOnly}
+        loadingLabel={busy ? '生成中…' : undefined} onClick={() => void generate()}>
+        <Icon name="link" />{previewOnly ? '演示环境不绑定账号' : qr ? '重新生成二维码' : '扫码绑定'}
       </PillButton>}
       {qr && <TextButton onClick={() => setQr(null)}>停止扫码</TextButton>}
       {!status && error && <TextButton onClick={() => {
@@ -424,29 +480,27 @@ export function SettingsPage(props: SettingsProps): ReactElement {
   const { session, api, onSessionChange } = props
   const [section, setSection] = useState<typeof settingsSections[number]['id']>('model')
   if (!session) return <AccountPanel {...props} />
-  return <div className="settings-page settings-dashboard">
-    <header className="settings-heading">
-      <h1>账号与设置</h1>
-    </header>
-    <GlassPanel className="settings-profile">
-      <div className="settings-profile-figure"><Mascot /></div>
-      <div className="settings-identity">
-        <div className="zz-row">
-          <h2>{session.user.displayName}</h2>
-          <StatusTag status="review">已登录</StatusTag>
+  return <>
+    <MeadowHero variant="settings" title="账号与设置"/>
+    <div className="settings-page settings-dashboard">
+      <GlassPanel className="settings-profile">
+        <div className="settings-identity">
+          <div className="zz-row">
+            <h2>{session.user.displayName}</h2>
+            <StatusTag status="review">已登录</StatusTag>
+          </div>
         </div>
-        <p className="small muted">资料、知识卡和练习记录保存在当前账号下。</p>
+        <PillButton variant="ghost" onClick={() => onSessionChange(null)}><SettingsIcon name="exit" />退出登录</PillButton>
+      </GlassPanel>
+      <div className="settings-body">
+        <nav aria-label="设置分区">
+          {settingsSections.map(item => <button key={item.id} aria-pressed={section === item.id}
+            onClick={() => setSection(item.id)}><SettingsIcon name={item.id}/>{item.label}<Icon name="arrow"/></button>)}
+        </nav>
+        <div hidden={section !== 'model'}><ModelPanel api={api} token={session.accessToken} /></div>
+        {section === 'bili' && <BilibiliPanel api={api} token={session.accessToken} />}
+        {section === 'quiz' && <QuizPreferences api={api} token={session.accessToken} />}
       </div>
-      <PillButton variant="ghost" onClick={() => onSessionChange(null)}><SettingsIcon name="exit" />退出登录</PillButton>
-    </GlassPanel>
-    <div className="settings-body">
-      <nav aria-label="设置分区">
-        {settingsSections.map(item => <button key={item.id} aria-pressed={section === item.id}
-          onClick={() => setSection(item.id)}><SettingsIcon name={item.id}/>{item.label}<Icon name="arrow"/></button>)}
-      </nav>
-      <div hidden={section !== 'model'}><ModelPanel api={api} token={session.accessToken} /></div>
-      {section === 'bili' && <BilibiliPanel api={api} token={session.accessToken} />}
-      {section === 'quiz' && <QuizPreferences api={api} token={session.accessToken} />}
     </div>
-  </div>
+  </>
 }

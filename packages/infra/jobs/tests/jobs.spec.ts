@@ -30,6 +30,16 @@ describe('DbJobQueue background worker', () => {
     return tenant
   }
 
+  it('reports skipped quiz generation in the compact task feed without exposing the full result', async () => {
+    const tenant = await seedUser()
+    const queue = new DbJobQueue(dbHandle)
+    queue.registerHandler('card_auto_quiz', async () => ({ generated: 0, skippedReason: 'model_unavailable' }))
+    const job = await queue.enqueue(tenant, { jobType: 'card_auto_quiz', payload: {} })
+    await queue.runNextForTenant(tenant, job)
+    const [summary] = await queue.listByTenant(tenant, 'progress')
+    expect(summary?.result).toEqual({ skippedReason: 'model_unavailable' })
+  })
+
   it('consumes queued jobs across tenants via startWorker while preserving TenantContext isolation', async () => {
     const tenantA = await seedUser('user')
     const tenantB = await seedUser('admin')

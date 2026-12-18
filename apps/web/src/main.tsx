@@ -4,7 +4,8 @@ import { BrowserRouter } from 'react-router'
 import { App } from './App.tsx'
 import '../../../Design/zhizhi-tokens.css'
 import './tailwind.css'
-import './grove.css'
+import './meadow.css'
+import './meadow-controls.css'
 
 const container = document.getElementById('root')
 if (!container) {

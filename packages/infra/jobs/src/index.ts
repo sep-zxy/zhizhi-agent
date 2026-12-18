@@ -108,6 +108,7 @@ export class DbJobQueue {
           resultJson: view === 'full' ? asyncJobs.resultJson : sql`case when ${asyncJobs.resultJson} is not null
             then jsonb_strip_nulls(jsonb_build_object('sourceId', ${asyncJobs.resultJson}->'sourceId',
               'title', ${asyncJobs.resultJson} #>> '{document,frontmatter,title}',
+              'skippedReason', ${asyncJobs.resultJson}->'skippedReason',
               'warnings', ${asyncJobs.resultJson}->'warnings')) end`,
         })
         .from(asyncJobs)

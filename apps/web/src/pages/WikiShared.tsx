@@ -1,4 +1,4 @@
-import { useEffect, useEffectEvent, useState } from 'react'
+import { useEffect, useEffectEvent, useRef, useState } from 'react'
 import { Link } from 'react-router'
 import type { AuthSession, ZhizhiApiClient } from '@zhizhi/client-core'
 import type { WikiCardSummary } from '@zhizhi/contracts'
@@ -84,4 +84,38 @@ export function LibraryTabs({ active }: { active: string }) {
       {label}
     </Link>)}
   </nav>
+}
+
+
+export function WikiConfirm({ label, message, busy, confirm, danger = true }: {
+  label: string
+  message: string | (() => Promise<string>)
+  busy: boolean
+  confirm: () => void
+  danger?: boolean
+}) {
+  const dialog = useRef<HTMLDialogElement>(null)
+  const [reason, setReason] = useState('')
+  const check = useAction()
+  return <>
+    <button type="button" className={danger ? 'text-btn error-text' : 'btn compact'} disabled={busy || check.busy}
+      onClick={() => void check.run(async () => {
+        const text = typeof message === 'string' ? message : await message()
+        setReason(text)
+        dialog.current?.showModal()
+      })}>{check.busy ? '正在确认影响…' : label}</button>
+    {check.failure}
+    <dialog ref={dialog} aria-label={label} className="wiki-confirm">
+      <h2>{label}</h2>
+      <p>{reason}</p>
+      <div className="wrap">
+        <button type="button" className="btn" onClick={() => dialog.current?.close()}>取消</button>
+        <button type="button" className={danger ? 'btn wiki-destructive' : 'btn dark'} disabled={busy}
+          onClick={() => {
+            dialog.current?.close()
+            confirm()
+          }}>确认{label}</button>
+      </div>
+    </dialog>
+  </>
 }

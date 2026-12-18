@@ -1,3 +1,4 @@
+import { MeadowFace } from '../../Meadow.tsx'
 import { useState, type ReactElement } from 'react'
 import { Link } from 'react-router'
 import type { ClientJobItem } from '@zhizhi/client-core'
@@ -12,11 +13,23 @@ const jobLabels: ReadonlyMap<string, string> = new Map([
   ['card_auto_link', '关联知识卡'],
 ])
 
+const skipReasons = new Map([
+  ['auto_quiz_disabled', '已关闭自动出题'],
+  ['card_not_found', '知识卡已不存在'],
+  ['version_not_found', '未找到该版本的正文'],
+  ['already_covered', '已有练习覆盖了这些知识点'],
+  ['auto_cap_reached', '已达到自动出题上限'],
+  ['formatting_only', '仅调整了排版，无需补题'],
+  ['model_unavailable', '出题模型不可用，未生成新题'],
+  ['invalid_model_output', '出题结果格式有误，未保存新题'],
+])
+
 const statuses: Record<string, { readonly label: string; readonly tone: TagStatus }> = {
   queued: { label: '排队中', tone: 'neutral' },
   pending: { label: '排队中', tone: 'neutral' },
   running: { label: '处理中', tone: 'learning' },
   succeeded: { label: '已就绪', tone: 'review' },
+  skipped: { label: '已跳过', tone: 'neutral' },
   failed: { label: '失败', tone: 'error' },
   cancelled: { label: '已取消', tone: 'neutral' },
 }
@@ -68,7 +81,7 @@ export function TaskCenter({ onClose, jobs, signedIn, onAction, error, loading }
     { label: '全部', rows: jobs },
     { label: '进行中', rows: jobs.filter(job => isActiveJob(job.status)) },
     { label: '失败', rows: jobs.filter(job => job.status === 'failed') },
-    { label: '已完成', rows: jobs.filter(job => job.status === 'succeeded') },
+    { label: '已结束', rows: jobs.filter(job => job.status === 'succeeded' || job.status === 'cancelled') },
   ]
   const visible = groups.find(group => group.label === filter)?.rows ?? jobs
 
@@ -85,7 +98,7 @@ export function TaskCenter({ onClose, jobs, signedIn, onAction, error, loading }
     <div className="zz-stack">
       {error && <Feedback tone="error" title="任务请求失败">{error}</Feedback>}
       {!signedIn && <Feedback>登录后可查看和管理当前账号的任务。</Feedback>}
-      {signedIn && jobs.length === 0 && !error && <Feedback>{loading ? '正在读取后台任务…' : '暂无后台任务。'}</Feedback>}
+      {signedIn && jobs.length === 0 && !error && <Feedback><span className="task-empty"><MeadowFace/>{loading ? '正在读取后台任务…' : '暂无后台任务'}</span></Feedback>}
       {signedIn && jobs.length > 0 && <nav className="task-tabs" aria-label="任务状态">
         {groups.map(group => <button key={group.label} aria-pressed={group.label === filter}
           onClick={() => setFilter(group.label)}>{group.label} <span>{group.rows.length}</span></button>)}
@@ -95,9 +108,10 @@ export function TaskCenter({ onClose, jobs, signedIn, onAction, error, loading }
         {visible.slice().reverse().map(job => <li key={job.id} className="zz-unit zz-stack">
           <div className="zz-row zz-spread">
             <span className="zz-row"><Icon name={job.jobType === 'ingest_sub_loop' ? 'sources' : 'wiki'} /><strong>{jobTitle(job)}</strong></span>
-            <JobStatus status={job.status} />
+            <JobStatus status={job.result?.skippedReason ? 'skipped' : job.status} />
           </div>
           {isActiveJob(job.status) && <JobProgress job={job} />}
+          {job.result?.skippedReason && <p className="small muted">{skipReasons.get(job.result.skippedReason) ?? '本次无需处理'}</p>}
           {job.result?.warnings?.map(warning => <p key={warning} className="small muted">{warning}</p>)}
           {job.errorText && <p className="zz-field-error zz-small">{job.errorText}</p>}
           <div className="zz-row">

@@ -1,7 +1,9 @@
+import { MeadowSelect } from './MeadowSelect.tsx'
 import { useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { Link, useSearchParams } from 'react-router'
 import type { WikiCardDetail, WikiCardSummary, WikiTopic } from '@zhizhi/contracts'
 import { Icon } from './components/ui/index.tsx'
+import { MeadowField, MeadowDrawing } from './Meadow.tsx'
 import { Mascot } from './Mascot.tsx'
 import { cardUrl, ReadingStatus, useReading, type LibraryAccess, type WikiProps } from './pages/WikiShared.tsx'
 
@@ -77,7 +79,7 @@ function MapIntroduction({ guest }: { guest: boolean }) {
         <Link className={guest ? 'map-link' : 'btn dark'} to="/chat">{guest ? '先去对话' : '去收集资料'}<Icon name="arrow" /></Link>
       </div>
     </div>
-    <div className="map-intro-ip"><Mascot /></div>
+    <div className="map-intro-ip"><MeadowDrawing/></div><MeadowField/>
   </section>
 }
 
@@ -140,6 +142,17 @@ function MapFocus({ api, token, library, card, topic }: LibraryAccess & {
   const page = Math.max(1, Math.min(pages, Math.floor(Number(params.get(pageKey))) || 1))
   const visible = nodes.slice((page - 1) * pageSize, page * pageSize)
   const [group, setGroup] = useState(0)
+  const [compact, setCompact] = useState(() => window.matchMedia('(max-width:699px)').matches)
+  useLayoutEffect(() => {
+    const screen = window.matchMedia('(max-width:699px)')
+    const updateLayout = () => {
+      setCompact(screen.matches)
+      setGroup(0)
+    }
+    screen.addEventListener('change', updateLayout)
+    return () => screen.removeEventListener('change', updateLayout)
+  }, [])
+  const positions = compact ? branchMobile : branchDesktop
   const groups = Math.ceil(visible.length / positions.length)
   const offset = Math.min(group, Math.max(0, groups - 1)) * positions.length
   const points = visible.slice(offset, offset + positions.length)
@@ -169,7 +182,7 @@ function MapFocus({ api, token, library, card, topic }: LibraryAccess & {
   const target = card ? cardUrl(card.id) : topic ? '/wiki?topic=' + encodeURIComponent(topic.id) : '/wiki'
   const [highlight, setHighlight] = useState<MapNode['id']>()
   return <div className="map-layout map-paper">
-    <section className="map-desktop" aria-label="知识地图">
+    <section className="map-desktop" aria-label="知识地图"><MeadowField/>
       <Terrain />
       <header className="map-heading">
         <h1>{focus ? '关联地图' : '知识地图'}</h1>
@@ -178,7 +191,7 @@ function MapFocus({ api, token, library, card, topic }: LibraryAccess & {
           换一组 <span>{group + 1} / {groups}</span><Icon name="arrow" />
         </button>}
       </header>
-      <MapCanvas key={page} title={title} target={target} nodes={points} highlight={highlight}
+      <MapCanvas key={page} compact={compact} title={title} target={target} nodes={points} highlight={highlight}
         onHighlight={setHighlight} focused={Boolean(focus)} />
       <div className="map-key" aria-hidden="true">
         <i className="map-mark topic" />主题<i className="map-mark card" />知识卡
@@ -186,7 +199,6 @@ function MapFocus({ api, token, library, card, topic }: LibraryAccess & {
     </section>
     <aside className="map-detail" aria-label="地图列表">
       <header className="map-detail-head">
-        <div className="map-mobile-ip"><Mascot /></div>
         <div className="row-between">
           <span className="map-overline"><Icon name={card ? 'file' : topic ? 'wiki' : 'map'} />
             {card ? '知识卡' : topic ? '主题' : '知识地图'}
@@ -214,9 +226,9 @@ function MapFocus({ api, token, library, card, topic }: LibraryAccess & {
           <h3 role="status">{focus ? '相关节点' : '共'} {nodes.length} 项</h3>
           {pages > 1 && <div className="map-pager">
             <button aria-label="上一页" disabled={page === 1} onClick={() => update(pageKey, String(page - 1))}><Icon name="arrow" /></button>
-            <select aria-label="跳转到页码" value={page} onChange={event => update(pageKey, event.target.value)}>
+            <MeadowSelect aria-label="跳转到页码" value={page} onChange={event => update(pageKey, event.target.value)}>
               {Array.from({ length: pages }, (_, i) => <option key={i} value={i + 1}>{i + 1} / {pages}</option>)}
-            </select>
+            </MeadowSelect>
             <button aria-label="下一页" disabled={page === pages} onClick={() => update(pageKey, String(page + 1))}><Icon name="arrow" /></button>
           </div>}
         </div>
@@ -246,7 +258,11 @@ function nodeUrl(node: MapNode, params: URLSearchParams) {
 }
 
 // Positions leave room beneath each bud for a title and its relationship.
-const positions = [
+const branchMobile = [
+  { x: 336, y: 102 }, { x: 664, y: 102 }, { x: 336, y: 346 }, { x: 664, y: 346 },
+]
+
+const branchDesktop = [
   { x: 140, y: 182 }, { x: 856, y: 316 }, { x: 666, y: 62 }, { x: 287, y: 415 },
   { x: 344, y: 65 }, { x: 682, y: 425 }, { x: 135, y: 313 }, { x: 864, y: 180 },
 ]
@@ -268,9 +284,10 @@ function Branch({ x, y, active, topic }: { x: number, y: number, active: boolean
   </g>
 }
 
-function MapCanvas({ title, target, nodes, highlight, onHighlight, focused }: {
+function MapCanvas({ compact, title, target, nodes, highlight, onHighlight, focused }: {
   title: string
   target: string
+  compact: boolean
   nodes: MapNode[]
   focused: boolean
   highlight: MapNode['id'] | undefined
@@ -287,18 +304,20 @@ function MapCanvas({ title, target, nodes, highlight, onHighlight, focused }: {
     const element = canvas.current
     if (!element) return
     const observer = new ResizeObserver(() => {
-      setFit(Math.min(element.clientWidth / 1000, (element.clientHeight - 76) / 560))
+      setFit(compact
+        ? Math.min(element.clientWidth / 620, (element.clientHeight - 94) / 448)
+        : Math.min(element.clientWidth / 1000, (element.clientHeight - 76) / 560))
     })
     observer.observe(element)
     return () => observer.disconnect()
-  }, [])
+  }, [compact])
 
   function resetView() {
     setPan(origin)
     setZoom(10)
   }
 
-  const points = positions.flatMap(({ x, y }, i) => {
+  const points = (compact ? branchMobile : branchDesktop).flatMap(({ x, y }, i) => {
     const node = nodes[i]
     return node ? [{ node, x, y }] : []
   })

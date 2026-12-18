@@ -9,11 +9,12 @@ import {
 } from '@zhizhi/contracts'
 import { Icon } from '../components/ui/index.tsx'
 import { MarkdownPreview } from '../components/business/MarkdownPreview.tsx'
+import { MeadowHero } from '../Meadow.tsx'
 import { CardStack, type StackPage } from '../CardStack.tsx'
 import { formatDate } from '../format.ts'
 import { Reorganize } from './WikiReorganize.tsx'
 import { Practice } from './WikiPractice.tsx'
-import { cardUrl, LoginPrompt, ReadingStatus, useAction, useReading, type LibraryAccess, type WikiProps } from './WikiShared.tsx'
+import { WikiConfirm, cardUrl, LoginPrompt, ReadingStatus, useAction, useReading, type LibraryAccess, type WikiProps } from './WikiShared.tsx'
 
 import { kinds } from './WikiShelf.tsx'
 
@@ -89,11 +90,10 @@ function Versions({ api, token, card, saved }: Omit<DetailProps, 'deleted' | 'to
       <div className="stack">
         {version.changeSummary && <p className="small muted">{version.changeSummary}</p>}
         <MarkdownPreview api={api} token={token} markdown={version.bodyMarkdown}/>
-        {version.versionNo !== card.currentVersionNo && <button className="btn compact self-start" disabled={busy} onClick={() => {
-          if (window.confirm(`确认恢复 v${version.versionNo} 的内容？`)) void run(async () => {
+        {version.versionNo !== card.currentVersionNo && <WikiConfirm label="恢复此版本" busy={busy} danger={false}
+          message={`确认恢复 v${version.versionNo} 的内容？`} confirm={() => void run(async () => {
             saved(await api.rollbackWikiCard(token, card.id, version.versionNo))
-          })
-        }}>恢复此版本</button>}
+          })}/>}
       </div>
     </details>) : <ReadingStatus state={versions}/>}
   </div>
@@ -110,7 +110,6 @@ function Body({ api, token, card, topics, saved, deleted, mode, setMode, practic
     setMode('read')
   }
   if (mode === 'edit') return <Editor api={api} token={token} card={card} topics={topics} saved={finish} cancel={() => setMode('read')}/>
-  const tags = topics.filter(t => card.topicIds.includes(t.id))
   const related = Object.entries(card.relations).flatMap(([key, items]) =>
     items.map(item => ({ key, item, label: relationLabels[key as keyof typeof relationLabels] })))
   return <>
@@ -122,12 +121,6 @@ function Body({ api, token, card, topics, saved, deleted, mode, setMode, practic
       </svg>
       <span>v{card.currentVersionNo}</span>
     </button>
-    <div className="wrap wiki-byline">
-      <span>{kinds[card.cardKind]}</span>
-      {tags.map(t => <Link key={t.id} to={'/wiki?topic=' + encodeURIComponent(t.id)}># {t.title}</Link>)}
-      {card.needsSplit && <span className="tag">建议拆分</span>}
-      <time dateTime={card.updatedAt} title={formatDate(card.updatedAt)}>{card.updatedAt.slice(0, 10)}</time>
-    </div>
     {mode === 'read' ? <div className="wrap wiki-actions">
       <button className="btn compact dark" onClick={practice}>
         <Icon name="wiki"/>{card.questionCount ? `开始练习 · ${card.questionCount}` : '关联练习'}
@@ -135,7 +128,7 @@ function Body({ api, token, card, topics, saved, deleted, mode, setMode, practic
       <Link className="btn compact" to={'/chat?q=' + encodeURIComponent(`请基于知识卡《${card.title}》举一个实际应用的例子。`)}>
         <Icon name="chat"/>继续追问
       </Link>
-      <button className="text-btn" onClick={() => setMode('edit')}>编辑知识卡</button>
+      <button className="text-btn" onClick={() => setMode('edit')} aria-label="编辑知识卡">编辑</button>
     </div> : <button className="btn compact self-start" onClick={() => setMode('read')}>← 返回正文</button>}
     {mode === 'organize' ? <Reorganize api={api} token={token} card={card} saved={finish}/>
       : mode === 'versions' ? <Versions api={api} token={token} card={card} saved={finish}/> : <>
@@ -158,23 +151,23 @@ function Body({ api, token, card, topics, saved, deleted, mode, setMode, practic
         <div className="wrap wiki-footer">
           <Link className="text-btn" to={'/map?node=' + encodeURIComponent(card.id)}><Icon name="map"/>在地图中探索</Link>
           <button className="text-btn" onClick={() => setMode('organize')}>合并或拆分</button>
-          <button className="text-btn error-text" disabled={busy} onClick={() => void run(async () => {
+          <WikiConfirm label="删除知识卡" busy={busy} message={async () => {
             const impact = await api.wikiCardDeleteImpact(token, card.id)
-            const message = `删除《${card.title}》？关联 ${impact.questionCount} 道题、${impact.attemptCount} 次练习、` +
-            `${impact.wrongBookCount} 条错题和 ${impact.edgeCount} 条知识关系。删除后无法撤销。`
-            if (window.confirm(message)) {
-              await api.deleteWikiCard(token, card.id)
-              deleted()
-            }
-          })}>删除知识卡</button>
+            return `删除《${card.title}》？关联 ${impact.questionCount} 道题、${impact.attemptCount} 次练习、` +
+              `${impact.wrongBookCount} 条错题和 ${impact.edgeCount} 条知识关系。删除后无法撤销。`
+          }} confirm={() => void run(async () => {
+            await api.deleteWikiCard(token, card.id)
+            deleted()
+          })}/>
         </div>
         {failure}
       </>}
   </>
 }
 
-export function KnowledgeCard({ api, token, id, topics, onChange, deleted }: LibraryAccess & {
+function KnowledgeCard({ api, token, id, topics, onChange, deleted, back }: LibraryAccess & {
   id: WikiCardDetail['id']
+  back: () => void
   topics: WikiTopic[]
   onChange: () => void
   deleted: () => void
@@ -198,7 +191,7 @@ export function KnowledgeCard({ api, token, id, topics, onChange, deleted }: Lib
   }
   const pages: [StackPage, StackPage] = [
     {
-      id: 'body', label: '知识正文', title: card.title, eyebrow: 'KNOWLEDGE  /  知识卡', faceClass: 'reading-face wiki-paper',
+      id: 'body', label: '知识正文', title: '知识正文', eyebrow: '', faceClass: 'reading-face wiki-paper',
       content: <Body mode={mode} setMode={setMode} practice={() => selectFace('practice')}
         api={api} token={token} card={card} topics={topics} deleted={deleted} saved={(value) => {
           setUpdated(value)
@@ -206,7 +199,7 @@ export function KnowledgeCard({ api, token, id, topics, onChange, deleted }: Lib
         }}/>,
     },
     {
-      id: 'practice', label: '关联练习', title: card.title, eyebrow: 'PRACTICE  /  关联练习', faceClass: 'reading-face wiki-paper wiki-practice',
+      id: 'practice', label: '关联练习', title: '关联练习', eyebrow: '', faceClass: 'reading-face wiki-paper wiki-practice',
       content: <Practice api={api} token={token} cardId={card.id} onChange={() => {
         setUpdated(undefined)
         detail.refresh()
@@ -214,8 +207,24 @@ export function KnowledgeCard({ api, token, id, topics, onChange, deleted }: Lib
       }} back={() => selectFace('body')}/>,
     },
   ]
-  return <CardStack pages={mode === 'edit' || mode === 'organize' ? [pages[0]] : pages} selected={practice ? 'practice' : 'body'} onSelect={selectFace}
-    rearHint={practice ? '回看知识卡' : card.questionCount ? `${card.questionCount} 道题` : '开始练习'}/>
+  const tags = topics.filter(t => card.topicIds.includes(t.id))
+  return <>
+    <MeadowHero variant="read" title={card.title}
+      actions={<div className="wiki-reader-links">
+        <button onClick={back}>← 知识库</button>
+        <Link to="/search" aria-label="搜索知识库"><Icon name="search"/></Link>
+      </div>}
+      meta={<div className="wiki-byline">
+        <span>{kinds[card.cardKind]}</span>
+        {tags.map(t => <Link key={t.id} to={'/wiki?topic=' + encodeURIComponent(t.id)}># {t.title}</Link>)}
+        {card.needsSplit && <span className="tag">建议拆分</span>}
+        <time dateTime={card.updatedAt} title={formatDate(card.updatedAt)}>{card.updatedAt.slice(0, 10)}</time>
+      </div>}/>
+    <div className="wiki-single">
+      <CardStack pages={mode === 'edit' || mode === 'organize' ? [pages[0]] : pages} selected={practice ? 'practice' : 'body'}
+        onSelect={selectFace} rearHint={practice ? '回看知识卡' : card.questionCount ? `${card.questionCount} 道题` : '开始练习'}/>
+    </div>
+  </>
 }
 
 function SingleCard({ api, token, id }: LibraryAccess & { id: WikiCardDetail['id'] }) {
@@ -227,12 +236,8 @@ function SingleCard({ api, token, id }: LibraryAccess & { id: WikiCardDetail['id
     else void navigate('/wiki', { replace: true })
   }
   const topics = useReading('topics', () => api.listWikiTopics(token))
-  return <div className="wiki-single stack">
-    <div className="wrap"><button className="btn compact" onClick={back}>← 返回知识库</button>
-      <Link className="btn compact" to="/search">搜索知识库</Link></div>
-    {topics.data ? <KnowledgeCard api={api} token={token} id={id} topics={topics.data}
-      onChange={topics.refresh} deleted={back}/> : <ReadingStatus state={topics}/>}
-  </div>
+  return topics.data ? <KnowledgeCard api={api} token={token} id={id} topics={topics.data}
+    back={back} onChange={topics.refresh} deleted={back}/> : <ReadingStatus state={topics}/>
 }
 
 export function WikiCardPage({ api, session }: WikiProps) {

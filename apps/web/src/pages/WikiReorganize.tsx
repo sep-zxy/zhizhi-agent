@@ -1,3 +1,4 @@
+import { MeadowSelect } from '../MeadowSelect.tsx'
 import { useState } from 'react'
 import { useNavigate } from 'react-router'
 import type { MergePreviewResult, SplitPreviewResult, WikiCardDetail } from '@zhizhi/contracts'
@@ -16,6 +17,9 @@ export function Reorganize({ api, token, card, saved }: LibraryAccess & {
   const [mode, setMode] = useState<'merge' | 'split'>(card.needsSplit ? 'split' : 'merge')
   const cards = useReading('cards', () => api.listWikiCards(token))
   const [sourceId, setSourceId] = useState('')
+  const [search, setSearch] = useState('')
+  const matches = cards.data?.filter(item => item.id !== card.id &&
+    item.title.toLocaleLowerCase().includes(search.trim().toLocaleLowerCase())) ?? []
   const [instruction, setInstruction] = useState('')
   const [preview, setPreview] = useState<Preview>()
   const { busy, run, failure } = useAction()
@@ -56,12 +60,20 @@ export function Reorganize({ api, token, card, saved }: LibraryAccess & {
         <button className="filter" aria-pressed={merging} onClick={() => setMode('merge')}>合并到此卡</button>
         <button className="filter" aria-pressed={!merging} onClick={() => setMode('split')}>拆分此卡</button>
       </div>
-      {merging && (!cards.data ? <ReadingStatus state={cards}/> : <label>选择并入的知识卡
-        <select className="input" value={sourceId} onChange={e => setSourceId(e.target.value)}>
-          <option value="">{cards.data.length > 1 ? '请选择' : '没有其他知识卡'}</option>
-          {cards.data.filter(item => item.id !== card.id).map(item => <option value={item.id} key={item.id}>{item.title}</option>)}
-        </select>
-      </label>)}
+      {merging && (!cards.data ? <ReadingStatus state={cards}/> : <>
+        {cards.data.length > 12 && <input type="search" className="input" placeholder="按标题筛选要合并的卡片"
+          aria-label="按标题筛选要合并的卡片" value={search} onChange={(event) => {
+            setSearch(event.target.value)
+            setSourceId('')
+          }}/>}
+        <label>选择并入的知识卡
+          <MeadowSelect aria-label="选择并入的知识卡" className="input" value={sourceId}
+            disabled={!matches.length || busy || !!preview} onChange={e => setSourceId(e.target.value)}>
+            <option value="">{matches.length ? `请选择 · ${matches.length} 张` : '没有匹配的知识卡'}</option>
+            {matches.map(item => <option value={item.id} key={item.id}>{item.title}</option>)}
+          </MeadowSelect>
+        </label>
+      </>)}
       <label>整理要求（可选）<textarea className="input" value={instruction} rows={2} onChange={e => setInstruction(e.target.value)}/></label>
     </fieldset>
     {!preview ? <button className="btn self-start" disabled={busy || (merging && !source)} onClick={() => void run(loadPreview)}>
