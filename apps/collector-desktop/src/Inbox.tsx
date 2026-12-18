@@ -27,6 +27,12 @@ export function Inbox({ onSettings }: { readonly onSettings: () => void }): Reac
   const working = useRef(false)
   const body = useRef<HTMLTextAreaElement>(null)
 
+  useEffect(() => {
+    if (!notice) return
+    const timer = window.setTimeout(() => setNotice(''), 4000)
+    return () => window.clearTimeout(timer)
+  }, [notice])
+
   const load = useCallback(async (before: number | null): Promise<void> => {
     const generation = ++request.current
     setLoading(true)
@@ -125,7 +131,7 @@ export function Inbox({ onSettings }: { readonly onSettings: () => void }): Reac
                   onClick={() => { void act(async () => { await showEntry(await invoke<InboxItem>('get_entry', { id: item.id })) }) }}
                 >
                   <strong>{item.title}</strong>
-                  <span>{item.kind === 'text' ? '纯文本' : `.${item.kind}`} · {date.format(item.createdAt)}</span>
+                  <span>{item.kind === 'text' ? '纯文本' : `.${item.kind}`} · {itemSize(item.sizeBytes)} · {date.format(item.createdAt)}</span>
                 </button>
               </li>
             ))}

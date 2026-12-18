@@ -51,7 +51,7 @@ export function Desk(): ReactElement {
             <button key={id} type="button" aria-current={page === id ? 'page' : undefined} onClick={() => setPage(id)}>{title}</button>
           ))}
         </nav>
-        <span className="rail-note">本机工作台</span>
+        <span className="rail-note">本机工作台 · 关闭窗口仅隐藏至托盘</span>
       </aside>
       <main className="workspace">
         {error ? <p role="alert" className="error">{error}</p> : null}

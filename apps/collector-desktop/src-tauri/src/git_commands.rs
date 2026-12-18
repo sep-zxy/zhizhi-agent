@@ -259,10 +259,14 @@ pub(crate) async fn choose_repositories(
         .values()
         .map(|repo| repo.path.clone())
         .collect();
+    let picked = choices.len();
     let distinct: Vec<_> = choices
         .into_iter()
         .filter(|(path, _)| existing.insert(path.clone()))
         .collect();
+    if picked > 0 && distinct.is_empty() {
+        return Err("所选仓库已在当前列表中。".into());
+    }
     if existing.len() > MAX_REPOS {
         return Err(format!(
             "一次会话最多选择 {MAX_REPOS} 个仓库，可移除不用的仓库。"
@@ -473,12 +477,44 @@ struct Scope {
     commit_range: String,
 }
 
+#[derive(Deserialize)]
+#[serde(rename_all = "camelCase")]
+struct BatchPayload {
+    #[serde(flatten)]
+    scope: Scope,
+    commit_messages: Vec<String>,
+    filtered_diff: String,
+}
+
 #[derive(Serialize)]
 #[serde(rename_all = "camelCase")]
 struct BatchRow {
     repo_id: u32,
     #[serde(flatten)]
     scope: Scope,
+    size_bytes: usize,
+    commit_count: usize,
+    diff_lines: usize,
+    changed_files: usize,
+    raw: String,
+}
+
+fn batch_row(repo_id: u32, bytes: &[u8]) -> Result<BatchRow, String> {
+    let payload: BatchPayload = serde_json::from_slice(bytes).map_err(|_| FAILED)?;
+    let raw = std::str::from_utf8(bytes).map_err(|_| FAILED)?.to_owned();
+    Ok(BatchRow {
+        repo_id,
+        scope: payload.scope,
+        size_bytes: bytes.len(),
+        commit_count: payload.commit_messages.len(),
+        diff_lines: payload.filtered_diff.lines().count(),
+        changed_files: payload
+            .filtered_diff
+            .lines()
+            .filter(|line| line.starts_with("diff --git "))
+            .count(),
+        raw,
+    })
 }
 
 #[derive(Serialize)]
@@ -529,8 +565,7 @@ pub(crate) async fn prepare_git_batch(
             let repo_id = input.repo_id;
             match collect(&git, &repo, &input, &alias, &cancel) {
                 Ok(bytes) => {
-                    let scope = serde_json::from_slice(&bytes).map_err(|_| FAILED)?;
-                    rows.push(BatchRow { repo_id, scope });
+                    rows.push(batch_row(repo_id, &bytes)?);
                     ready.push((repo_id, bytes));
                 }
                 Err(message) => rejected.push(RejectedRepo { repo_id, message }),
@@ -699,6 +734,26 @@ mod tests {
         assert!(session
             .take_preview(1, 2, "https://fixture.invalid")
             .is_err());
+    }
+
+    #[test]
+    fn batch_rows_include_payload_summary_for_review() {
+        let raw = concat!(
+            r#"{"repoLabel":"fixture","commitRange":"aaa..bbb","#,
+            r#""commitMessages":["one","two"],"#,
+            r#""filteredDiff":"diff --git a/x b/x\n@@ -1 +1 @@\n-a\n+b\ndiff --git a/y b/y\n+new\n","#,
+            r#""projectBrief":"brief"}"#
+        );
+        let row = batch_row(7, raw.as_bytes()).unwrap();
+        let value = serde_json::to_value(&row).unwrap();
+        assert_eq!(value["repoId"], 7);
+        assert_eq!(value["repoLabel"], "fixture");
+        assert_eq!(value["commitRange"], "aaa..bbb");
+        assert_eq!(value["sizeBytes"], raw.len());
+        assert_eq!(value["commitCount"], 2);
+        assert_eq!(value["diffLines"], 6);
+        assert_eq!(value["changedFiles"], 2);
+        assert_eq!(value["raw"], raw);
     }
 
     #[test]

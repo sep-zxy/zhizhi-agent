@@ -67,6 +67,8 @@ pub(crate) struct Edit {
 #[serde(deny_unknown_fields)]
 pub(crate) struct CaptureInput {
     filename: Option<String>,
+    #[serde(default)]
+    title: Option<String>,
     size: u64,
     edit: Option<Edit>,
 }
@@ -84,7 +86,7 @@ pub(crate) async fn begin_capture(
         .edit
         .as_ref()
         .map(|edit| (edit.id, edit.title.as_str()));
-    let draft = Draft::new(input.filename.as_deref(), edit)?;
+    let draft = Draft::with_title(input.filename.as_deref(), input.title.as_deref(), edit)?;
     let capacity = inbox::capacity(&*state.db()?, &draft)?;
     if input.size == 0 {
         return Err("inbox_empty_text".into());

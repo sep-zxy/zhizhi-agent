@@ -33,6 +33,15 @@ type Delivery =
 
 type RepoDelivery = Delivery & { readonly repoId: number }
 
+interface SentSnapshot {
+  readonly raw: string
+  readonly sizeBytes: number
+  readonly repoLabel: string
+  readonly commitRange: string
+  readonly commitCount: number
+  readonly target: string
+}
+
 interface Repo extends RepoChoice {
   readonly selected: boolean
   readonly from: string
@@ -41,12 +50,22 @@ interface Repo extends RepoChoice {
   readonly commits: readonly Commit[]
   readonly preview: Preview | null
   readonly delivery: Delivery | null
+  readonly lastSent: SentSnapshot | null
 }
 
 interface BatchReview {
   readonly id: number | null
   readonly target: string
-  readonly rows: readonly { readonly repoId: number; readonly repoLabel: string; readonly commitRange: string }[]
+  readonly rows: readonly {
+    readonly repoId: number
+    readonly repoLabel: string
+    readonly commitRange: string
+    readonly sizeBytes: number
+    readonly commitCount: number
+    readonly diffLines: number
+    readonly changedFiles: number
+    readonly raw: string
+  }[]
   readonly rejected: readonly { readonly repoId: number; readonly message: string }[]
 }
 
@@ -74,8 +93,23 @@ function completeRange(repo: Repo): boolean {
   return Boolean(repo.from.trim() && repo.to.trim())
 }
 
+function formatBytes(bytes: number): string {
+  if (bytes < 1024) return `${bytes} 字节`
+  return `${(bytes / 1024).toFixed(1)} KiB（${bytes.toLocaleString('zh-CN')} 字节）`
+}
+
 function freshRepo(choice: RepoChoice): Repo {
-  return { ...choice, selected: true, from: 'HEAD~1', to: 'HEAD', label: '', commits: [], preview: null, delivery: null }
+  return {
+    ...choice,
+    selected: true,
+    from: 'HEAD~1',
+    to: 'HEAD',
+    label: '',
+    commits: [],
+    preview: null,
+    delivery: null,
+    lastSent: null,
+  }
 }
 
 export function GitPanel({ settings, onSettings }: { readonly settings: Settings | null; readonly onSettings: () => void }): ReactElement {
@@ -108,6 +142,12 @@ export function GitPanel({ settings, onSettings }: { readonly settings: Settings
 
   useEffect(() => { if (review) submitFocus.current?.focus() }, [review])
 
+  useEffect(() => {
+    setRepos(previous => previous.some(repo => repo.preview || repo.delivery || repo.lastSent)
+      ? previous.map(repo => ({ ...repo, preview: null, delivery: null, lastSent: null }))
+      : previous)
+  }, [generation, target])
+
   async function run(kind: Activity, action: () => Promise<void>): Promise<void> {
     if (working.current) return
     working.current = true
@@ -118,7 +158,7 @@ export function GitPanel({ settings, onSettings }: { readonly settings: Settings
     } catch (cause) {
       const detail = errorMessage(cause)
       setError(kind === 'previewSend' || kind === 'batchSend'
-        ? `上传未能确认：${detail} 请先到知枝来源页核对是否已有草稿。`
+        ? `上传未完成：${detail}。如无法确认是否已发出，请先到知枝来源页核对，不要直接重发。`
         : detail)
     } finally {
       working.current = false
@@ -130,19 +170,23 @@ export function GitPanel({ settings, onSettings }: { readonly settings: Settings
     setRepos(previous => previous.map(repo => repo.id === id ? { ...repo, ...patch } : repo))
   }
 
+  function updateScope(id: number, patch: Partial<Pick<Repo, 'from' | 'to' | 'label'>>): void {
+    update(id, { ...patch, preview: null, delivery: null, lastSent: null })
+  }
+
   async function choose(): Promise<void> {
     const added = await invoke<RepoChoice[]>('choose_repositories')
     setRepos(previous => [...previous, ...added.map(freshRepo)])
   }
 
   async function preview(repo: Repo): Promise<void> {
-    update(repo.id, { preview: null })
+    update(repo.id, { preview: null, delivery: null, lastSent: null })
     const result = await invoke<FrozenPreview>('preview_git', { input: inputFor(repo) })
     const sizeBytes = new TextEncoder().encode(result.raw).byteLength
-    if (sizeBytes > GIT_SUMMARY_MAX_BODY_BYTES) throw new Error('Invalid local preview size')
+    if (sizeBytes > GIT_SUMMARY_MAX_BODY_BYTES) throw new Error('本地预览超过 256 KiB，无法上传。')
     const value: unknown = JSON.parse(result.raw)
     const checked = GitSummaryIngestPayloadSchema.safeParse(value)
-    if (!checked.success) throw new Error('Invalid local preview')
+    if (!checked.success) throw new Error('本地预览格式不符合契约，无法上传。')
     update(repo.id, { preview: { ...result, data: checked.data, sizeBytes, generation } })
   }
 
@@ -151,7 +195,12 @@ export function GitPanel({ settings, onSettings }: { readonly settings: Settings
     const batch = await invoke<BatchReview>('prepare_git_batch', { inputs: selected.map(inputFor) })
     setRepos(previous => previous.map((repo) => {
       const rejected = batch.rejected.find(item => item.repoId === repo.id)
-      return rejected ? { ...repo, delivery: { status: 'rejected', message: rejected.message } } : repo
+      if (rejected) {
+        return { ...repo, preview: null, delivery: { status: 'rejected', message: rejected.message }, lastSent: null }
+      }
+      return batch.rows.some(row => row.repoId === repo.id)
+        ? { ...repo, delivery: null, lastSent: null }
+        : repo
     }))
     if (batch.id !== null) setConfirmation({ kind: 'batch', batch, generation, target: batch.target })
     else setError('没有可发送的仓库。请核对各仓库的采集结果。')
@@ -161,14 +210,41 @@ export function GitPanel({ settings, onSettings }: { readonly settings: Settings
     setConfirmation(null)
     if (confirmed.kind === 'preview') {
       const { repoId, preview } = confirmed
-      update(repoId, { preview: null, delivery: null })
+      update(repoId, {
+        preview: null,
+        delivery: null,
+        lastSent: {
+          raw: preview.raw,
+          sizeBytes: preview.sizeBytes,
+          repoLabel: preview.data.repoLabel,
+          commitRange: preview.data.commitRange,
+          commitCount: preview.data.commitMessages.length,
+          target: confirmed.target,
+        },
+      })
       const delivery = await invoke<Delivery>('upload_git_preview', { repoId, previewId: preview.id, target: confirmed.target })
       update(repoId, { delivery })
       return
     }
     const { batch } = confirmed
-    const ids = new Set(batch.rows.map(row => row.repoId))
-    setRepos(previous => previous.map(repo => ids.has(repo.id) ? { ...repo, preview: null, delivery: null } : repo))
+    const rowsById = new Map(batch.rows.map(row => [row.repoId, row]))
+    setRepos(previous => previous.map((repo) => {
+      const row = rowsById.get(repo.id)
+      if (!row) return repo
+      return {
+        ...repo,
+        preview: null,
+        delivery: null,
+        lastSent: {
+          raw: row.raw,
+          sizeBytes: row.sizeBytes,
+          repoLabel: row.repoLabel,
+          commitRange: row.commitRange,
+          commitCount: row.commitCount,
+          target: confirmed.target,
+        },
+      }
+    }))
     const reports = await invoke<RepoDelivery[]>('upload_git_batch', { id: batch.id, target: confirmed.target })
     setRepos(previous => previous.map((repo) => {
       const delivery = reports.find(report => report.repoId === repo.id)
@@ -220,10 +296,22 @@ export function GitPanel({ settings, onSettings }: { readonly settings: Settings
                 <strong>{row.repoLabel}</strong>
                 <p className="hint">{repos.find(repo => repo.id === row.repoId)?.path}</p>
                 <code>{row.commitRange}</code>
+                <p className="hint">
+                  {row.commitCount} 条提交 · {row.changedFiles} 个文件 · {row.diffLines} 行差异 · {formatBytes(row.sizeBytes)}
+                </p>
+                <details>
+                  <summary>查看过滤后预览</summary>
+                  <pre tabIndex={0} aria-label={`${row.repoLabel} 的过滤后 JSON 预览`}>{row.raw}</pre>
+                </details>
               </li>)}
             </ul>
             {review.batch.rejected.length ? <p className="error">另有 {review.batch.rejected.length} 个仓库采集失败，不会发送。详情见各仓库。</p> : null}
-          </> : <p className="path"><strong>{review.preview.data.repoLabel}</strong> <code>{review.preview.data.commitRange}</code></p>}
+          </> : <>
+            <p className="path"><strong>{review.preview.data.repoLabel}</strong> <code>{review.preview.data.commitRange}</code></p>
+            <p className="hint">
+              {review.preview.data.commitMessages.length} 条提交 · {formatBytes(review.preview.sizeBytes)}
+            </p>
+          </>}
           <div className="actions">
             <button type="button" disabled={pending !== null} onClick={() => { void run(review.kind === 'batch' ? 'batchSend' : 'previewSend', () => send(review)) }}>
               {review.kind === 'batch' ? `确认发送 ${review.batch.rows.length} 个仓库` : '确认发送这份预览'}
@@ -247,11 +335,11 @@ export function GitPanel({ settings, onSettings }: { readonly settings: Settings
               }) }}>移除</button>
             </div>
             <div className="commit-fields">
-              <label>起始提交<input list={`commits-${repo.id}`} maxLength={1024} value={repo.from} disabled={locked} onChange={event => update(repo.id, { from: event.currentTarget.value, preview: null })} /></label>
-              <label>结束提交<input list={`commits-${repo.id}`} maxLength={1024} value={repo.to} disabled={locked} onChange={event => update(repo.id, { to: event.currentTarget.value, preview: null })} /></label>
+              <label>起始提交<input list={`commits-${repo.id}`} maxLength={1024} value={repo.from} disabled={locked} onChange={event => updateScope(repo.id, { from: event.currentTarget.value })} /></label>
+              <label>结束提交<input list={`commits-${repo.id}`} maxLength={1024} value={repo.to} disabled={locked} onChange={event => updateScope(repo.id, { to: event.currentTarget.value })} /></label>
               <datalist id={`commits-${repo.id}`}>{repo.commits.map(commit => <option key={commit.id} value={commit.id}>{commit.subject || '无提交说明'}</option>)}</datalist>
             </div>
-            <label>项目别名<input maxLength={120} placeholder={settings?.input.defaultAlias || '未填写时使用仓库目录名'} value={repo.label} disabled={locked} onChange={event => update(repo.id, { label: event.currentTarget.value, preview: null })} /></label>
+            <label>项目别名<input maxLength={120} placeholder={settings?.input.defaultAlias || '未填写时使用仓库目录名'} value={repo.label} disabled={locked} onChange={event => updateScope(repo.id, { label: event.currentTarget.value })} /></label>
             <div className="actions">
               <button className="quiet-button" type="button" disabled={locked} onClick={() => { void run('list', async () => {
                 update(repo.id, { commits: await invoke<Commit[]>('list_commits', { repoId: repo.id }) })
@@ -261,9 +349,17 @@ export function GitPanel({ settings, onSettings }: { readonly settings: Settings
             {repo.delivery ? <p className={repo.delivery.status === 'saved' ? 'hint path' : 'error'} role="status">
               {repo.delivery.status === 'saved' ? `已生成知枝草稿：${repo.delivery.sourceId}` : repo.delivery.message}
             </p> : null}
+            {repo.lastSent && repo.delivery?.status !== 'saved' && repo.delivery?.status !== 'not_sent' ? (
+              <details className="preview-sheet">
+                <summary>查看本次发送的过滤后预览（{repo.lastSent.commitCount} 条提交 · {formatBytes(repo.lastSent.sizeBytes)}）</summary>
+                <p className="path">目标：<code>{repo.lastSent.target}</code></p>
+                <p className="path"><strong>{repo.lastSent.repoLabel}</strong> <code>{repo.lastSent.commitRange}</code></p>
+                <pre tabIndex={0} aria-label="本次发送的过滤后 JSON 预览">{repo.lastSent.raw}</pre>
+              </details>
+            ) : null}
             {current ? (
               <div className="stack preview-sheet" aria-label="本地 Git 预览">
-                <header className="panel-head git-row-head"><h2>{current.data.repoLabel}</h2><span className="hint">{current.data.commitMessages.length} 条提交 · {current.sizeBytes.toLocaleString('zh-CN')} 字节</span></header>
+                <header className="panel-head git-row-head"><h2>{current.data.repoLabel}</h2><span className="hint">{current.data.commitMessages.length} 条提交 · {formatBytes(current.sizeBytes)}</span></header>
                 <p className="path"><code>{current.data.commitRange}</code></p>
                 <pre tabIndex={0} aria-label="过滤后的 JSON 预览">{current.raw}</pre>
                 <div className="actions">

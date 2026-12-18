@@ -239,7 +239,7 @@
         <section id="server">
           <h2>服务端接入</h2>
           <h3>用户确认后，桌面端才发送 Git 资料</h3>
-          <p>先在桌面设置保存 API 地址并添加会话令牌。单仓库可发送已查看的预览。打开「采集后自动上传 Git」后，可勾选多个仓库并点「采集并上传」；先在本机冻结各仓库的素材，再一次核对目标和完整提交 SHA，确认后逐个发送。开关默认关闭，普通预览、启动和定时均不发送。</p>
+          <p>先在桌面设置保存 API 地址并添加会话令牌。单仓库可发送已查看的预览。打开「启用批量上传（确认后发送）」后，可勾选多个仓库并点「采集并上传」；先在本机冻结各仓库的素材，确认页展示各仓库提交数、文件数、字节数及可展开的过滤后预览，再次核对目标和完整提交 SHA 后逐个发送。开关默认关闭，普通预览、启动和定时均不发送。</p>
           <dl>
             <dt>身份</dt><dd>在知枝网页领取仅限 <code>git:ingest</code> 的 PAT，再贴到桌面设置。PAT 是知枝令牌，不是 GitHub 或模型密钥。首版只在本次运行的 Rust 状态中使用，修改 API 目标或退出时清除。令牌只在 <code>Authorization: Bearer …</code> 中发送；网页签发、撤销和 Wiki 读写仍用 JWT。</dd>
             <dt>请求</dt><dd><code>POST /api/v1/ingest/git-summary</code> 接收 <code>repoLabel</code>、<code>commitRange</code>、<code>commitMessages</code>、<code>filteredDiff</code>、<code>projectBrief</code>。范围是两个完整的 40 或 64 位小写 SHA，以 <code>..</code> 相连。不另传本机路径、远端地址或租户 ID；服务端从令牌确定账号。</dd>

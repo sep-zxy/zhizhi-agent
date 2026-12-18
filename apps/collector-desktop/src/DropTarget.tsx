@@ -1,5 +1,5 @@
 import { invoke } from '@tauri-apps/api/core'
-import { useRef, useState, type ReactElement } from 'react'
+import { useEffect, useRef, useState, type ReactElement } from 'react'
 import { BrandMark } from './brand.tsx'
 import { acceptedFiles, collectDrop, collectFiles, collectText, errorMessage, type CaptureResult } from './capture.ts'
 
@@ -9,6 +9,12 @@ export function DropTarget({ floating = false }: { readonly floating?: boolean }
   const [status, setStatus] = useState<CaptureResult | null>(null)
   const active = useRef(false)
   const fileInput = useRef<HTMLInputElement>(null)
+
+  useEffect(() => {
+    if (!status || status.skipped) return
+    const timer = window.setTimeout(() => setStatus(null), 4000)
+    return () => window.clearTimeout(timer)
+  }, [status])
 
   async function run(action: () => Promise<CaptureResult>): Promise<void> {
     if (active.current) return

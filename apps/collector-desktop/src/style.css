@@ -32,6 +32,7 @@
 
 * { box-sizing: border-box; }
 [hidden] { display: none !important; }
+html, body, #root { min-height: 100%; }
 body { margin: 0; color: var(--ink); background: var(--paper); }
 h1, h2, p, ul { margin: 0; }
 h1 { font: 750 2.15rem/1.25 var(--heading); }
@@ -79,6 +80,7 @@ pre { margin: 0; max-height: 34rem; overflow: auto; padding: 0.8rem; background:
 .page { gap: 1.15rem; }
 .hint { color: var(--quiet); font-size: 0.875rem; }
 .error { color: var(--error); font-size: 0.875rem; overflow-wrap: anywhere; }
+.settings-feedback { position: sticky; top: 0; z-index: 2; display: grid; gap: 0.35rem; padding: 0.35rem 0; background: var(--paper); }
 .path { overflow-wrap: anywhere; }
 .quiet-button { border-color: var(--edge); color: var(--green); background: var(--surface); }
 .danger-button { border-color: var(--error); color: var(--error); background: var(--surface); }
@@ -111,7 +113,7 @@ pre { margin: 0; max-height: 34rem; overflow: auto; padding: 0.8rem; background:
 .drop-surface > button { margin-left: auto; }
 .drop-surface[data-dragging='true'] { border-style: solid; outline: 2px solid var(--green); outline-offset: -3px; }
 .capture-footer p { min-width: 0; overflow-wrap: anywhere; }
-.floating-window { background: var(--surface); }
+.floating-window { background: var(--surface); overflow-y: auto; }
 .float { display: grid; gap: 0.52rem; padding: 0.7rem; border: 1px solid var(--edge); min-height: 100vh; }
 .float-bar .brand { align-self: stretch; flex: 1; cursor: move; user-select: none; }
 .float-bar .brand > * { pointer-events: none; }

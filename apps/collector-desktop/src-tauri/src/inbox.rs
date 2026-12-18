@@ -34,17 +34,32 @@ pub struct Draft {
 
 impl Draft {
     pub fn new(filename: Option<&str>, edit: Option<(i64, &str)>) -> Result<Self, String> {
-        let (title, kind, edit_id) = match (filename, edit) {
-            (Some(_), Some(_)) => return Err("inbox_invalid_transfer".into()),
-            (None, Some((id, title))) => {
+        Self::with_title(filename, None, edit)
+    }
+
+    pub fn with_title(
+        filename: Option<&str>,
+        title: Option<&str>,
+        edit: Option<(i64, &str)>,
+    ) -> Result<Self, String> {
+        let title = title.map(str::trim).filter(|value| !value.is_empty());
+        let (title, kind, edit_id) = match (filename, title, edit) {
+            (Some(_), _, Some(_)) | (_, Some(_), Some(_)) | (Some(_), Some(_), None) => {
+                return Err("inbox_invalid_transfer".into());
+            }
+            (None, Some(title), None) => {
+                validate_title(title)?;
+                (title, "text", None)
+            }
+            (None, None, Some((id, title))) => {
                 validate_title(title)?;
                 (title, "text", Some(id))
             }
-            (Some(filename), None) => {
+            (Some(filename), None, None) => {
                 let (title, kind) = file_metadata(filename)?;
                 (title, kind, None)
             }
-            (None, None) => ("纯文本", "text", None),
+            (None, None, None) => ("纯文本", "text", None),
         };
         Ok(Self {
             title: title.to_owned(),
@@ -485,6 +500,27 @@ mod tests {
             assert_eq!(item.size_bytes, text.len() as i64);
             assert_eq!(read_chunk(&conn, item.id, 0).unwrap(), text.as_bytes());
         }
+    }
+
+    #[test]
+    fn pasted_text_keeps_provided_title_and_rejects_invalid_combinations() {
+        let mut conn = open(Path::new(":memory:")).unwrap();
+        let draft = Draft::with_title(None, Some("  第一行标题  "), None).unwrap();
+        let item = submit(&mut conn, draft, "正文内容".as_bytes()).unwrap();
+        assert_eq!(item.title, "第一行标题");
+        assert_eq!(item.kind, "text");
+        assert_eq!(
+            Draft::with_title(Some("a.txt"), Some("标题"), None).unwrap_err(),
+            "inbox_invalid_transfer"
+        );
+        assert_eq!(
+            Draft::with_title(None, Some("bad\0title"), None).unwrap_err(),
+            "inbox_invalid_title"
+        );
+        assert_eq!(
+            Draft::with_title(None, Some("   "), None).unwrap().title,
+            "纯文本"
+        );
     }
 
     #[test]
