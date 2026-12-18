@@ -1,7 +1,7 @@
 import { lazy, Suspense, type ReactElement, useEffect, useState } from 'react'
 import { Link, NavLink, Navigate, Route, Routes, useLocation, useNavigate } from 'react-router'
 import { ZhizhiApiClient, type AuthSession, type ClientJobItem } from '@zhizhi/client-core'
-import { ChatWorkbench, type GuestDraft } from './components/business/ChatWorkbench.tsx'
+import { ChatSession, ChatWorkbench, type GuestDraft } from './components/business/ChatWorkbench.tsx'
 import { isActiveJob, TaskCenter } from './components/business/TaskCenter.tsx'
 import { Feedback, Icon } from './components/ui/index.tsx'
 import { errorMessage } from './format.ts'
@@ -28,9 +28,7 @@ const pages = [
 function Navigation({ mobile = false, chat }: { mobile?: boolean, chat?: ReactElement }) {
   const { pathname } = useLocation()
   return <nav className={mobile ? 'bottom-nav' : 'main-nav'} aria-label={mobile ? '移动端主导航' : '主导航'}>
-    {mobile && (chat ?? <Link to="/chat" className="dock-chat" aria-label="问知枝" aria-current={pathname === '/chat' ? 'page' : undefined}>
-      <MeadowFace/>
-    </Link>)}
+    {chat}
     {pages.map(page => <Link key={page.to} className="nav-pill" to={page.to}
       aria-current={(page.to === pathname || (!mobile && page.to === '/' && pathname === '/chat') ||
         (page.to === '/wiki' && (pathname === '/wrong-book' || pathname.startsWith('/wiki/')))) ? 'page' : undefined}>
@@ -110,7 +108,6 @@ function Workspace({ session, onSessionChange, guestDraft, onGuestDraft }: {
   const common = { api, session }
   const workspace = { ...common, jobs, guestDraft, onGuestDraft, onJobsChanged: () => setRefreshVersion(value => value + 1) }
   const reading = (location.pathname === '/sources' && params.has('source')) || location.pathname.startsWith('/wiki/cards/')
-  const hasAssistant = location.pathname !== '/' && location.pathname !== '/chat'
   const [bottomNav, setBottomNav] = useState(() => window.matchMedia('(max-width: 939px)').matches)
   useEffect(() => {
     const mobile = window.matchMedia('(max-width: 939px)')
@@ -134,7 +131,7 @@ function Workspace({ session, onSessionChange, guestDraft, onGuestDraft }: {
     return () => window.removeEventListener('keydown', search)
   }, [navigate])
 
-  return <>
+  return <ChatSession api={api} session={session} guestDraft={guestDraft} onGuestDraft={onGuestDraft}>
     <MeadowSymbols/>
     <a className="zz-skip zz-pill zz-pill--primary" href="#main-content">跳到主要内容</a>
     <div className="app-shell" data-bottom-nav={(bottomNav && !reading) || undefined}>
@@ -163,7 +160,7 @@ function Workspace({ session, onSessionChange, guestDraft, onGuestDraft }: {
         <Suspense fallback={<Feedback>正在打开页面…</Feedback>}>
           <Routes>
             <Route path="/" element={<ChatWorkbench {...workspace} />} />
-            <Route path="/chat" element={<ChatWorkbench key={params.get('q')} {...workspace} askFirst initialQuestion={params.get('q') ?? ''} />} />
+            <Route path="/chat" element={<ChatWorkbench {...workspace} askFirst />} />
             <Route path="/sources" element={<SourcesScenePage {...workspace} />} />
             <Route path="/settings" element={<SettingsPage {...common} onSessionChange={onSessionChange} />} />
             <Route path="/login" element={<Navigate to="/settings" replace />} />
@@ -177,14 +174,14 @@ function Workspace({ session, onSessionChange, guestDraft, onGuestDraft }: {
         </Suspense>
       </main>
     </div>
-    {bottomNav && !reading ? <Navigation mobile {...(hasAssistant ? {
-      chat: <FloatingAssistant key={location.pathname} {...workspace} docked />,
-    } : {})}/> : hasAssistant && <FloatingAssistant key={location.pathname} {...workspace} />}
+    {bottomNav && !reading
+      ? <Navigation mobile chat={<FloatingAssistant {...workspace} docked />} />
+      : <FloatingAssistant {...workspace} />}
     {overlay && <TaskCenter onClose={() => {
       params.delete('view')
       void navigate({ search: params.toString() }, { replace: true })
     }} jobs={jobs} signedIn={Boolean(session)} onAction={actOnJob} error={jobsError} loading={jobsLoading} />}
-  </>
+  </ChatSession>
 }
 
 export function App(): ReactElement {

@@ -37,7 +37,8 @@ export function SourceImage({ api, token, src, alt }: {
     : <span className="zz-muted zz-small">正在读取图片…</span>
 }
 
-export function MarkdownPreview({ markdown, token, api }: {
+export function MarkdownPreview({ markdown, token, api, highlight }: {
+  readonly highlight?: string | undefined
   readonly markdown: string
   readonly token: string
   readonly api: ZhizhiApiClient
@@ -48,6 +49,11 @@ export function MarkdownPreview({ markdown, token, api }: {
       if (/^https?:\/\//i.test(url) || (key === 'href' && /^(mailto:|\/(?!\/)|#)/i.test(url))) return url
       return ''
     }} components={{
+      p: ({ children }) => {
+        const offset = highlight && typeof children === 'string' ? children.indexOf(highlight) : -1
+        if (offset < 0 || !highlight || typeof children !== 'string') return <p>{children}</p>
+        return <p>{children.slice(0, offset)}<mark>{highlight}</mark>{children.slice(offset + highlight.length)}</p>
+      },
       a: ({ href, children }) => <a href={href} target="_blank" rel="noreferrer">{children}</a>,
       table: ({ children }) => <div className="zz-table-scroll" tabIndex={0}><table>{children}</table></div>,
       img: ({ src, alt }) => typeof src === 'string' && src.length > 0

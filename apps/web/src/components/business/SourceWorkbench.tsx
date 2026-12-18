@@ -1,23 +1,14 @@
 import { useEffect, useLayoutEffect, useRef, useState, type ReactElement, type ReactNode } from 'react'
 import { Link } from 'react-router'
 import type { ClientSourceItem, ZhizhiApiClient } from '@zhizhi/client-core'
-import { WIKI_CARD_HARD_MAX_CHARS, type SourceDisposition, type WikiCardDetail, type WikiCardDraftItem, type WikiCardSummary } from '@zhizhi/contracts'
+import { WIKI_CARD_HARD_MAX_CHARS, type SourceDisposition, type WikiCardDetail, type WikiCardSummary } from '@zhizhi/contracts'
 import { DispositionField } from './SourceImportDialog.tsx'
 import { MarkdownPreview, SourceImage } from './MarkdownPreview.tsx'
 import { Dialog, Feedback, Icon, PillButton, StatusTag, TextButton, TextField } from '../ui/index.tsx'
 import { errorMessage, formatDate } from '../../format.ts'
 import { MeadowHero } from '../../Meadow.tsx'
 import { MeadowSelect } from '../../MeadowSelect.tsx'
-
-interface EditableDraft {
-  readonly key: string
-  readonly sourceDraftId?: WikiCardDraftItem['draftId']
-  readonly title: string
-  readonly bodyMarkdown: string
-  readonly excerpt?: string
-  readonly appendTarget?: WikiCardDraftItem['targetCardId']
-  readonly selected: boolean
-}
+import { DraftReview, type EditableDraft } from './DraftReview.tsx'
 
 function sourceDrafts(source: ClientSourceItem): EditableDraft[] {
   const drafts = source.frontmatterJson.wikiCardDrafts
@@ -27,6 +18,8 @@ function sourceDrafts(source: ClientSourceItem): EditableDraft[] {
     title: draft.title,
     bodyMarkdown: draft.bodyMarkdown,
     selected: draft.selectedByDefault,
+    topics: draft.candidateTopics,
+    ...(draft.mergeReason ? { mergeReason: draft.mergeReason } : {}),
     ...(draft.excerptAnchor ? { excerpt: draft.excerptAnchor } : {}),
     ...(draft.actionHint === 'append_existing' && draft.targetCardId ? { appendTarget: draft.targetCardId } : {}),
   }))
@@ -94,7 +87,6 @@ export function SourceWorkbench({ back, source, api, token, onUpdated, onSaved, 
 }): ReactElement {
   const guide = source.frontmatterJson.readingGuide
   const [selected, setSelected] = useState<'guide' | 'original'>(guide ? 'guide' : 'original')
-  const [editingDraft, setEditingDraft] = useState<string | null>(null)
   const [panel, setPanel] = useState<'more' | 'details' | 'edit' | 'drafts' | 'saved' | null>(null)
   const [expanded, setExpanded] = useState<WikiCardSummary['id'] | null>(null)
   const readingPositions = useRef(new Map<string, number>())
@@ -210,7 +202,6 @@ export function SourceWorkbench({ back, source, api, token, onUpdated, onSaved, 
       setBusy(null)
       if (savedCardId && savedCount === items.length) {
         setPanel(null)
-        setEditingDraft(null)
         onSaved(<span className="source-saved">已保存 {savedCount} 张知识卡 · <Link to={`/wiki/cards/${savedCardId}`}>查看已保存知识卡</Link></span>)
       }
     }
@@ -245,13 +236,12 @@ export function SourceWorkbench({ back, source, api, token, onUpdated, onSaved, 
   function openPanel(next: typeof panel) {
     if (busy) return
     setError(null)
-    setEditingDraft(null)
     setPanel(next)
   }
 
   const dialogs = {
     more: '更多操作', details: '来源详情', edit: '编辑来源与配图',
-    drafts: '把想留下的存成卡', saved: '来自这份资料的知识卡',
+    drafts: '挑选知识卡', saved: '来自这份资料的知识卡',
   }
 
   return <>
@@ -372,44 +362,10 @@ export function SourceWorkbench({ back, source, api, token, onUpdated, onSaved, 
           {expanded === card.id && <SavedCard api={api} token={token} card={card} />}
         </section>)}
       </div>}
-      {panel === 'drafts' && <div className="source-picker">
-        {pending.map(draft => <section className="source-choice" key={draft.key}>
-          <div className="source-choice-heading">
-            <label><input type="checkbox" checked={draft.selected} disabled={busy !== null}
-              onChange={event => editDraft(draft.key, { selected: event.target.checked })} />
-            {draft.title || '未命名知识卡'}</label>
-            <button type="button" className="source-minor" disabled={busy !== null}
-              onClick={() => setEditingDraft(editingDraft === draft.key ? null : draft.key)}>
-              {editingDraft === draft.key ? '预览修改' : '编辑'}
-            </button>
-          </div>
-          {editingDraft === draft.key ? <div className="zz-stack">
-            <TextField label="知识卡标题" value={draft.title} disabled={busy !== null} maxLength={200}
-              onChange={event => editDraft(draft.key, { title: event.target.value })} />
-            <label className="zz-field">知识卡正文
-              <textarea className="zz-field-control zz-editor" value={draft.bodyMarkdown} disabled={busy !== null}
-                onChange={event => editDraft(draft.key, { bodyMarkdown: event.target.value })} />
-              <span className="caption muted">{draft.bodyMarkdown.length} / {WIKI_CARD_HARD_MAX_CHARS} 字</span>
-            </label>
-          </div> : <>
-            {draft.excerpt && <blockquote className="source-quote small">{draft.excerpt}</blockquote>}
-            <MarkdownPreview markdown={draft.bodyMarkdown} token={token} api={api} />
-            {draft.appendTarget && <Link className="zz-inline-link small" to={`/wiki/cards/${draft.appendTarget}`}>查看建议补入的旧卡（保存将新建）</Link>}
-          </>}
-        </section>)}
-        <div className="source-save">
-          {error && <Feedback tone="error">{error}</Feedback>}
-          {pending.length > 1 && <label className="zz-check">
-            <input type="checkbox" disabled={busy !== null} checked={selectedDrafts.length === pending.length}
-              onChange={event => setDrafts(items => items.map(item => ({ ...item, selected: event.target.checked })))} />
-            全选
-          </label>}
-          <PillButton variant="accent" disabled={!selectedDrafts.length || busy !== null}
-            loadingLabel={busy === 'drafts' ? '正在保存…' : undefined} onClick={() => void saveDrafts(selectedDrafts)}>
-            {selectedDrafts.length ? `保存 ${selectedDrafts.length} 张卡` : '请选择知识卡'}
-          </PillButton>
-        </div>
-      </div>}
+      {panel === 'drafts' && <DraftReview api={api} token={token} source={source} original={original}
+        drafts={pending} edit={editDraft} busy={busy !== null} error={error}
+        onSelectAll={selected => setDrafts(items => items.map(item => ({ ...item, selected })))}
+        save={() => void saveDrafts(selectedDrafts)} />}
     </Dialog>}
   </>
 }

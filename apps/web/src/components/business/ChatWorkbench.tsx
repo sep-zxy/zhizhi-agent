@@ -1,4 +1,4 @@
-import { lazy, Suspense, useEffect, useRef, useState, type ReactElement } from 'react'
+import { createContext, lazy, Suspense, useContext, useEffect, useRef, useState, type ReactElement, type ReactNode } from 'react'
 import { Link, useLocation } from 'react-router'
 import {
   applyCanvasOperation, collectPinnedSlotIds, toggleSlotPin, classifySource,
@@ -105,7 +105,6 @@ export interface GuestDraft {
 export interface ChatWorkbenchProps {
   readonly guestDraft: GuestDraft | null
   readonly onGuestDraft: (draft: GuestDraft | null) => void
-  readonly initialQuestion?: string
   readonly compact?: boolean
   readonly askFirst?: boolean
   readonly api: ZhizhiApiClient
@@ -114,47 +113,39 @@ export interface ChatWorkbenchProps {
   readonly onJobsChanged: () => void
 }
 
-export function ChatWorkbench({
-  api, session, jobs, onJobsChanged, compact, askFirst, initialQuestion = '', guestDraft, onGuestDraft,
-}: ChatWorkbenchProps): ReactElement {
+type SessionProps = Pick<ChatWorkbenchProps, 'api' | 'session' | 'guestDraft' | 'onGuestDraft'>
+
+// 随登录会话创建，切换页面或收起悬浮球不打断对话流。
+function useChatState({ api, session, guestDraft, onGuestDraft }: SessionProps) {
   const token = session?.accessToken
-  const [draft, setDraft] = useState(guestDraft?.text ?? initialQuestion)
+  const { pathname, search } = useLocation()
+  const question = pathname === '/chat' ? new URLSearchParams(search).get('q') : null
+  const [draft, setDraft] = useState(guestDraft?.text ?? question ?? '')
   const [slots, setSlots] = useState<CanvasSlotState[]>([])
   const [switches, setSwitches] = useState(() => UiSwitchStateSchema.parse({}))
-  const [wrongCount, setWrongCount] = useState(0)
-  const [study, setStudy] = useState<WikiCardSummary[]>([])
   const [revision, setRevision] = useState(0)
-  const initialMode = initialQuestion || compact || askFirst ? 'ask' : null
-  const [choice, setChoice] = useState<'collect' | 'ask' | null>(guestDraft?.mode ?? initialMode)
-  const [importMode, setImportMode] = useState<'file' | 'text' | null>(null)
+  const [choice, setChoice] = useState<'collect' | 'ask' | null>(guestDraft?.mode ?? null)
   const [busy, setBusy] = useState(false)
   const [failure, setFailure] = useState('')
   const [historyError, setHistoryError] = useState('')
-  const [recentError, setRecentError] = useState('')
   const [history, setHistory] = useState<ChatHistory | null>(null)
+  const [requested, requestHistory] = useState(false)
   const [pending, setPending] = useState<Turn[]>([])
-  const [recent, setRecent] = useState<ClientSourceSummary[]>([])
-  const [waiting, setWaiting] = useState<number>()
-  const [cards, setCards] = useState<WikiCardSummary[]>([])
   const [submitted, setSubmitted] = useState<IngestSourceResponse | null>(null)
   const controller = useRef<AbortController | null>(null)
-  const field = useRef<HTMLTextAreaElement>(null)
-  const { pathname, search } = useLocation()
-  const sourceId = compact && pathname === '/sources' ? new URLSearchParams(search).get('source') : null
-  const cardId = compact ? pathname.match(/^\/wiki\/cards\/([^/]+)$/)?.[1] : null
   const [quoting, setQuoting] = useState(false)
   const [quoted, setQuoted] = useState(false)
   useEffect(() => {
     if (token && guestDraft) onGuestDraft(null)
   }, [token, guestDraft, onGuestDraft])
-  const completed = jobs.filter(job => job.status === 'succeeded').map(job => job.id).join('|')
-  const materials = classifySource(draft)
-  const mode = choice ?? (materials.sourceType === 'chat_excerpt' && /[?？]$|^(怎么|为什么|如何|什么|查一下|有哪些|之前|上次|帮我查)/u.test(draft.trim()) ? 'ask' : 'collect')
-  const receipts = jobs.slice().reverse().filter(job => job.jobType === 'ingest_sub_loop' &&
-    (job.id === submitted?.jobId || isActiveJob(job.status))).slice(0, 4)
-
   useEffect(() => {
-    if (!token || mode !== 'ask' || history) return
+    if (question) {
+      setDraft(previous => previous || question)
+      setChoice('ask')
+    }
+  }, [question])
+  useEffect(() => {
+    if (!token || !requested || history) return
     let active = true
     setHistoryError('')
     void Promise.all([api.latestChat(token), api.chatCanvas(token)]).then(([result, canvas]) => {
@@ -162,13 +153,60 @@ export function ChatWorkbench({
       setHistory(result)
       setSlots(canvas)
     }).catch((reason: unknown) => {
-      if (active) setHistoryError(errorMessage(reason))
+      if (active) {
+        setHistoryError(errorMessage(reason))
+        requestHistory(false)
+      }
     })
-    return () => {
-      active = false
-    }
-  }, [api, token, mode, history])
+    return () => { active = false }
+  }, [api, token, requested, history])
   useEffect(() => () => controller.current?.abort(), [])
+  return {
+    draft, setDraft, slots, setSlots, switches, setSwitches, revision, setRevision, choice, setChoice,
+    busy, setBusy, failure, setFailure, historyError, history, setHistory, requestHistory, pending, setPending,
+    submitted, setSubmitted, controller, quoting, setQuoting, quoted, setQuoted,
+  }
+}
+
+const ChatContext = createContext<ReturnType<typeof useChatState> | null>(null)
+
+export function ChatSession({ children, ...props }: SessionProps & { children: ReactNode }) {
+  const state = useChatState(props)
+  return <ChatContext.Provider value={state}>{children}</ChatContext.Provider>
+}
+
+export function ChatWorkbench({
+  api, session, jobs, onJobsChanged, compact, askFirst, onGuestDraft,
+}: ChatWorkbenchProps): ReactElement {
+  const token = session?.accessToken
+  const state = useContext(ChatContext)
+  if (!state) throw new Error('ChatWorkbench requires ChatSession')
+  const {
+    draft, setDraft, slots, setSlots, switches, setSwitches, revision, setRevision, choice, setChoice,
+    busy, setBusy, failure, setFailure, historyError, history, setHistory, requestHistory, pending, setPending,
+    submitted, setSubmitted, controller, quoting, setQuoting, quoted, setQuoted,
+  } = state
+  const [wrongCount, setWrongCount] = useState(0)
+  const [study, setStudy] = useState<WikiCardSummary[]>([])
+  const [importMode, setImportMode] = useState<'file' | 'text' | null>(null)
+  const [recentError, setRecentError] = useState('')
+  const [recent, setRecent] = useState<ClientSourceSummary[]>([])
+  const [waiting, setWaiting] = useState<number>()
+  const [cards, setCards] = useState<WikiCardSummary[]>([])
+  const field = useRef<HTMLTextAreaElement>(null)
+  const { pathname, search } = useLocation()
+  const sourceId = compact && pathname === '/sources' ? new URLSearchParams(search).get('source') : null
+  const cardId = compact ? pathname.match(/^\/wiki\/cards\/([^/]+)$/)?.[1] : null
+  const completed = jobs.filter(job => job.status === 'succeeded').map(job => job.id).join('|')
+  const materials = classifySource(draft)
+  const looksLikeQuestion = materials.sourceType === 'chat_excerpt' && /[?？]$|^(怎么|为什么|如何|什么|查一下|有哪些|之前|上次|帮我查)/u.test(draft.trim())
+  const mode = choice ?? ((!draft && (compact || askFirst)) || looksLikeQuestion ? 'ask' : 'collect')
+  const receipts = jobs.slice().reverse().filter(job => job.jobType === 'ingest_sub_loop' &&
+    (job.id === submitted?.jobId || isActiveJob(job.status))).slice(0, 4)
+
+  useEffect(() => {
+    if (mode === 'ask') requestHistory(true)
+  }, [mode, requestHistory])
 
   useEffect(() => {
     if (!token || compact || (mode === 'ask' && history?.messages.length)) return
@@ -364,14 +402,16 @@ export function ChatWorkbench({
                 }}>保存知识卡</button>}
           </article>
         })}</div>}
-        {asking && historyError && <Feedback tone="error">{historyError}</Feedback>}
+        {asking && historyError && <Feedback tone="error">{historyError}
+          <TextButton onClick={() => requestHistory(true)}>重新读取对话</TextButton>
+        </Feedback>}
         {failure && <Feedback tone="error">{failure}</Feedback>}
         <form className="meadow-message" onSubmit={(event) => { event.preventDefault(); void submit() }}>
           {asking && token && (sourceId || cardId) && !quoted &&
             <button type="button" className="meadow-quote" disabled={busy || quoting} onClick={() => void quotePage()}>
               <Icon name="link"/>{quoting ? '正在读取…' : sourceId ? '引用当前资料' : '引用当前知识卡'}
             </button>}
-          <textarea ref={field} aria-label="输入资料或问题" rows={2}
+          <textarea ref={field} aria-label={compact ? '问知枝，输入资料或问题' : '输入资料或问题'} rows={2}
             onKeyDown={(event) => {
               if (event.key === 'Enter' && (event.metaKey || event.ctrlKey) && !event.nativeEvent.isComposing && token) {
                 event.preventDefault()
@@ -380,6 +420,7 @@ export function ChatWorkbench({
             }}
             value={draft} required disabled={busy} readOnly={quoting} maxLength={mode === 'ask' ? 8000 : 100_000}
             onChange={(event) => {
+              if (!draft && (compact || askFirst) && !choice) setChoice('ask')
               setDraft(event.target.value)
               if (!event.target.value) setQuoted(false)
             }}

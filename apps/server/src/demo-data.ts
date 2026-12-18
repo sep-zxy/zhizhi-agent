@@ -58,10 +58,21 @@ function sourceAt(index: number, tenant: TenantContext, now: number) {
   const guide = index === 0
     ? '## 从几行伪代码开始\n\n先离开编辑器，在纸上写出程序的输入和输出，再逐个补齐业务规则。这一步决定了后续测试应该覆盖哪些条件。\n\n> 先描述一个具体的输入，再写出你期望看到的结果。\n\n## 检查边界\n\n换成一批重复订单，只保留时间最早的那条。这次需要考虑时区和排序不稳定的问题。\n\n## 再试一次\n\n隔天换一个例子重新实现一次。'
     : '## ' + first + '\n\n' + summary + '\n\n## ' + second + '\n\n' + example + '\n\n## 自己试一次\n\n' + exercise
-  const standardMarkdown = '# ' + title + '\n\n今天讨论的是「' + first + '」。' + summary + '\n\n来看一个例子。' + example + '\n\n' + exercise
-  const drafts = [[first, summary], [second, example]].map(([name, text]) => ({
-    title: name + suffix, draftId: mintDraftId(), bodyMarkdown: text + '\n\n## 动手试试\n\n' + exercise,
-    candidateTopics: [topic], selectedByDefault: true, requiresUserSave: true,
+  const firstExample = '比如要给订单去重，我会先写下同一个订单的两条记录，时间分别是 10:02 和 10:01。输出只有一条，留下 10:01。'
+  const boundary = '先把时间换算到同一时区，再按时间比较。'
+  const standardMarkdown = '# ' + title + '\n\n' + (index === 0
+    ? [summary + firstExample, example, boundary + '要是时间完全相同，规则没说选谁，就先问清楚。输入顺序一换，结果不应该跟着变。',
+      '第二天把订单换成重复消息，合上编辑器，再把规则讲一遍。'].join('\n\n')
+    : '今天讨论的是「' + first + '」。' + summary + '\n\n来看一个例子。' + example + '\n\n' + exercise)
+  const bodies = index === 0 ? [
+    summary + '\n\n## 订单去重\n\n同一笔订单有两条记录，要求保留最早一条。\n\n'
+      + '| 输入 | 预期输出 |\n| --- | --- |\n| 10:02、10:01 | 10:01 |\n| 10:01、10:02 | 10:01 |\n\n交换输入顺序，结果应保持一致。',
+    boundary + '\n\n## 还要确认什么？\n\n- 同一订单的两个时间完全相同时，哪条优先？\n- 交换记录顺序后，保留的订单是否相同？\n\n'
+      + '遇到平局先补齐规则，避免把输入顺序当成业务规则。',
+  ] : [summary + '\n\n## 例子\n\n' + example, example + '\n\n## 动手试试\n\n' + exercise]
+  const drafts = [first, second].map((name, i) => ({
+    title: name + suffix, draftId: mintDraftId(), bodyMarkdown: at(bodies, i),
+    candidateTopics: [topic], selectedByDefault: i === 0, requiresUserSave: true,
   }))
   const frontmatterJson = SourcesFrontmatterSchema.parse({
     schemaVersion: '1.0', sourceId: id, userId: tenant.userId, sourceType, title, pluginId,

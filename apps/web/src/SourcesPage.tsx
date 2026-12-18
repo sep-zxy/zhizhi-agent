@@ -78,6 +78,10 @@ function SourceEntry({ source, api, token, updated, query }: {
   const age = (Date.UTC(now.getFullYear(), now.getMonth(), now.getDate())
     - Date.UTC(date.getFullYear(), date.getMonth(), date.getDate())) / 86_400_000
   const time = date.toLocaleTimeString('zh-CN', { hour: '2-digit', minute: '2-digit', hour12: false })
+  const summary = source.summary
+  const match = query.trim() && summary ? summary.toLowerCase().indexOf(query.trim().toLowerCase()) : -1
+  const excerpt = match > 12 ? '…' + summary?.slice(match - 12)
+    : match === -1 ? summary?.split(/(?<=[。！？])/u, 1)[0] : summary
   return <>
     <span className="archive-art" title={sourceTypeLabel(source)}>
       <span className="sr-only">{sourceTypeLabel(source)}</span>
@@ -87,7 +91,7 @@ function SourceEntry({ source, api, token, updated, query }: {
     </span>
     <span className="archive-copy">
       <strong title={source.title}>{highlight(source.title, query)}</strong>
-      {source.summary && <span className="archive-excerpt">{highlight(source.summary, query)}</span>}
+      {excerpt && <span className="archive-excerpt">{highlight(excerpt, query)}</span>}
     </span>
     {source.pendingCount > 0 && <span className="archive-pending"><ArchiveIcon name="cards" />{source.pendingCount} 张待选</span>}
     {!source.pendingCount && source.disposition === 'todo_queue' && <span className="archive-pending">待学</span>}

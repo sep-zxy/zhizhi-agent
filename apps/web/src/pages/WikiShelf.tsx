@@ -17,7 +17,7 @@ const paths = {
   concept: 'M8 16C-6 0 30 0 16 16l-1 2H9zM10 21h4M12 18v-6l-2-2m2 2 2-2',
   playbook: 'M4 6l2 2 4-5m3 3h8M4 16l2 2 4-5m3 3h8',
   preview: 'M2 12Q12-3 22 12Q12 27 2 12ZM15 12a3 3 0 1 1-6 0 3 3 0 1 1 6 0',
-  practice: 'm15 4 5 5M3 21l5-1L21 7l-4-4L4 16z',
+  practice: 'M8 5H5v16h14V5h-3M8 3h8v4H8zM8.5 14l2.3 2.3 4.7-5',
 }
 
 export function ShelfIcon({ name }: { name: keyof typeof paths }) {
@@ -84,7 +84,8 @@ export function ShelfCard({ card, topicNames, progress, preview }: {
           : category === 'reviewing' ? `${progress?.activeWrongCount} 道错题` : progressNames[category]}
       </span>
       <button aria-label={'预览《' + card.title + '》'} title="预览知识卡" onClick={preview}><ShelfIcon name="preview"/></button>
-      <Link state={{ shelf: true }} to={cardUrl(card.id) + '?face=practice'} aria-label={'练习《' + card.title + '》'}>
+      <Link state={{ shelf: true }} to={cardUrl(card.id) + '?face=practice'} aria-label={'练习《' + card.title + '》'}
+        title={card.questionCount ? '练习' : '出题'}>
         <ShelfIcon name="practice"/>{card.questionCount ? '练习' : '出题'}
       </Link>
     </div>

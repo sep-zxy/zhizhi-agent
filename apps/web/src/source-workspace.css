@@ -84,8 +84,8 @@
 }
 .archive-copy { min-width: 0; flex: 1; display: grid; gap: 3px; }
 .archive-copy strong, .archive-excerpt { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-.archive-copy strong { font-size: 17px; line-height: 1.42; letter-spacing: .01em; }
-.archive-excerpt, .archive-date { font-size: 14px; color: var(--meadow-muted); }
+.archive-copy strong { font-size: 16px; line-height: 1.42; letter-spacing: .01em; }
+.archive-excerpt, .archive-date { font-size: 13px; color: var(--meadow-muted); }
 .archive-date { min-width: 79px; font-size: 13px; font-variant-numeric: tabular-nums; text-align: end; white-space: nowrap; }
 .archive-pending {
   display: inline-flex; align-items: center; gap: 5px; white-space: nowrap;
@@ -152,11 +152,11 @@
   background: transparent; box-shadow: none; color: var(--meadow-muted); gap: 5px;
 }
 .guide-tools details[open] { width: 100%; }
-.source-prose .zz-markdown { font-size: 17px; line-height: 1.83; letter-spacing: .015em; color: #304337; }
+.source-prose .zz-markdown { font-size: 16px; line-height: 1.85; letter-spacing: .015em; color: #304337; }
 .source-prose .zz-markdown :is(h1,h2,h3) {
-  font: 26px/1.4 var(--meadow-hand); color: var(--meadow-ink); margin: 19px 0 7px; scroll-margin-top: 80px;
+  font: 22px/1.4 var(--meadow-hand); color: var(--meadow-ink); margin: 19px 0 7px; scroll-margin-top: 80px;
 }
-.source-prose .zz-markdown h3 { font-size: 22px; }
+.source-prose .zz-markdown h3 { font-size: 19px; }
 .source-prose .zz-markdown :is(h1,h2,h3) + p { margin-top: 0; }
 .source-prose .zz-markdown strong { color: var(--meadow-ink); background: linear-gradient(transparent 55%, #ffea8a 55% 93%, transparent 93%); }
 .source-prose .zz-markdown p { margin: 12px 0; }
@@ -166,21 +166,21 @@
 .source-postscript { font-size: 13px; color: var(--meadow-muted); margin-top: 25px; }
 .source-menu > * { display: block; text-align: left; width: 100%; padding: 15px 0; border-bottom: 1px solid var(--meadow-line); }
 .source-menu > *:hover { color: var(--zz-brand-color); }
-.source-picker, .source-saved-list { display: grid; gap: 10px; }
+.source-saved-list { display: grid; gap: 10px; }
 .source-choice {
   border: 1.5px solid #d1dbc8; border-radius: 14px; padding: 7px 14px 13px;
   background: var(--zz-bg-color-container); min-width: 0; overflow-wrap: anywhere;
 }
-.source-choice:has(:checked) { background: #f2f9df; border-color: #568158; }
+
 .source-choice-heading { gap: 10px; justify-content: space-between; }
 .source-choice-heading label, .source-expand { display: flex; align-items: center; gap: 10px; font-weight: 650; cursor: pointer; text-align: start; min-height: 44px; }
 .source-expand::after { content: '⌄'; }
 .source-expand[aria-expanded=true]::after { transform: rotate(180deg); }
-.source-picker input[type=checkbox] { width: 20px; height: 20px; accent-color: var(--zz-brand-color); flex: none; }
+
 .source-choice .zz-markdown { font-size: 15px; line-height: 1.68; }
 .source-choice .zz-markdown :is(h1,h2,h3) { font-size: 16px; line-height: 1.6; }
 .source-choice .source-minor { font-size: 14px; color: var(--zz-brand-color); }
-.source-quote { color: var(--meadow-muted); margin-bottom: 10px; }
+
 .source-save { position: sticky; bottom: 0; gap: 12px; flex-wrap: wrap; background: var(--meadow-paper); padding: 12px 0 6px; }
 .source-save .zz-feedback { flex-basis: 100%; max-height: 25dvh; overflow: auto; }
 .source-save button { margin-left: auto; }
@@ -229,8 +229,7 @@
   .source-choice:nth-child(2) { animation-delay: .05s; }
   .source-choice:nth-child(n+3) { animation-delay: .1s; }
   .source-choice { transition: background-color .18s, border-color .18s; }
-  .source-picker input { transition: scale .18s; }
-  .source-picker input:checked { scale: 1.09; }
+
   .zz-toast:has(.source-saved)::before, .zz-toast:has(.source-saved)::after { animation: source-sprout .38s .1s cubic-bezier(.23,1.65,.42,1) backwards; }
   .zz-toast:has(.source-saved)::after { animation-delay: .19s; }
   @keyframes source-sprout { from { scale: 0; } }
@@ -299,7 +298,7 @@
   .archive-art { width: 42px; height: 42px; }
   .archive-art img, .archive-art .meadow-stamp { border-radius: 14px; }
   .archive-copy { gap: 2px; padding-bottom: 21px; }
-  .archive-copy strong { font-size: 16px; }
+  .archive-copy strong { font-size: 15px; }
   .archive-excerpt { font-size: 13px; }
   .archive-date, .archive-pending { position: absolute; bottom: 9px; font-size: 12px; }
   .archive-date { left: 52px; min-width: 0; text-align: left; }
