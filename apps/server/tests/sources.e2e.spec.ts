@@ -68,7 +68,7 @@ describe('信源采集 HTTP 端到端', () => {
   }
 
   async function awaitSource(jobId: z.infer<typeof SourceJobIdSchema>): Promise<{ source: Source; warnings: string[] }> {
-    const expiresAt = Date.now() + (live ? 90_000 : 8_000)
+    const expiresAt = Date.now() + (live ? 210_000 : 8_000)
     while (Date.now() < expiresAt) {
       const { job } = jobSchema.parse(await (await request(`/jobs/${jobId}`, 200)).json())
       if (job.status === 'succeeded' && job.result) {
@@ -108,11 +108,14 @@ describe('信源采集 HTTP 端到端', () => {
       vi.stubEnv(name, liveEnv[name] ?? '')
     }
     const { ZHIZHI_ASR_BASE_URL: asrBase, ZHIZHI_ASR_API_KEY: asrKey } = liveEnv
-    if (live && (!liveEnv['DEEPSEEK_API_KEY']?.trim() || !asrBase?.trim() || !asrKey?.trim())) {
-      throw new Error('真实 E2E 需要 DEEPSEEK_API_KEY、ZHIZHI_ASR_BASE_URL 和 ZHIZHI_ASR_API_KEY')
+    const cfAccount = liveEnv['ZHIZHI_ASR_CF_ACCOUNT_ID']?.trim()
+    if (live && (!liveEnv['DEEPSEEK_API_KEY']?.trim() || (!cfAccount && (!asrBase?.trim() || !asrKey?.trim())))) {
+      throw new Error('真实 E2E 需要 DEEPSEEK_API_KEY 和音频转写服务配置')
     }
     const base = asrBase?.trim().replace(/\/+$/, '')
-    const asrUrl = base && new URL(base.endsWith('/audio/transcriptions') ? base : `${base}/audio/transcriptions`).href
+    const asrUrl = cfAccount
+      ? `https://api.cloudflare.com/client/v4/accounts/${cfAccount}/ai/run/@cf/openai/whisper-large-v3-turbo`
+      : base && new URL(base.endsWith('/audio/transcriptions') ? base : `${base}/audio/transcriptions`).href
     const realFetch = globalThis.fetch
     const fetchWithObservation: typeof fetch = async (input, options) => {
       const url = new URL(input instanceof Request ? input.url : input)
@@ -202,7 +205,7 @@ describe('信源采集 HTTP 端到端', () => {
     const draft = source.frontmatterJson.wikiCardDrafts?.[0]
     if (!draft) throw new Error('B 站采集结果缺少知识卡草稿')
     await saveAndReadDraft(source, draft)
-  }, 105_000)
+  }, 225_000)
 
   it.skipIf(!live)('向 B 站发起扫码绑定，首次轮询返回等待扫码', async () => {
     const path = '/integrations/bilibili'

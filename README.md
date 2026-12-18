@@ -98,7 +98,10 @@ pnpm dev
 - 前端页面：`http://127.0.0.1:5173`
 - 后端服务：`http://127.0.0.1:3080`（自动在 `.zhizhi/` 下初始化本地嵌入式 PGlite 与附件目录）
 
-在「知识来源」可导入抖音或 B 站链接，以及 20 MB 内的 MD、TXT、PDF 和 DOCX。候选知识卡在来源工作台确认后保存。B 站扫码绑定在「设置」中完成。无原生字幕时，配置 `ZHIZHI_ASR_BASE_URL` 与 `ZHIZHI_ASR_API_KEY` 才能启用音频转写。
+在「知识来源」可导入抖音或 B 站链接，以及 20 MB 内的 MD、TXT、PDF 和 DOCX。候选知识卡在来源工作台确认后保存。B 站扫码绑定在「设置」中完成。无原生字幕时，服务端可配置以下任一种音频转写服务。
+
+- Cloudflare Workers AI 使用 `ZHIZHI_ASR_CF_ACCOUNT_ID`、`ZHIZHI_ASR_CF_GATEWAY_ID` 和 `ZHIZHI_ASR_CF_TOKEN`，通过指定网关调用 Whisper Large V3 Turbo。只授予该网关运行权限，关闭内容日志和缓存。三项优先于其他转写配置，缺项会阻止启动。
+- OpenAI 兼容服务使用 `ZHIZHI_ASR_BASE_URL`、`ZHIZHI_ASR_API_KEY` 和 `ZHIZHI_ASR_MODEL`。
 
 设置服务端环境变量 `ZHIZHI_INVITE_CODE` 可启用邀请码注册，未设置时允许公开注册。更换邀请码后重启服务，已注册账号仍可直接登录。
 

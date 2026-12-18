@@ -71,14 +71,10 @@ export interface AsrProvider {
   transcribe(request: AsrTranscribeRequest): Promise<AsrTranscribeResult>
 }
 
-export interface OpenAiCompatibleAsrConfig {
+export interface OpenAiCompatibleAsrConfig extends WhisperConfig {
   readonly providerId?: string
   readonly baseUrl: string
-  readonly apiKey: string
   readonly model: string
-  readonly ffmpegPath?: string
-  readonly fetchImpl?: typeof fetch
-  readonly timeoutMs?: number
 }
 
 const WhisperVerboseResponseSchema = z.object({
@@ -94,31 +90,34 @@ const WhisperVerboseResponseSchema = z.object({
     .optional(),
 })
 
-/**
- * OpenAI 兼容语音转写适配器（支持硅基流动 SenseVoice / Groq Whisper / 兼容网关 / 本地 Whisper Server）。
- */
-export class OpenAiCompatibleAsrProvider implements AsrProvider {
-  readonly providerId: string
+interface WhisperConfig {
+  readonly apiKey: string
+  readonly ffmpegPath?: string
+  readonly fetchImpl?: typeof fetch
+  readonly timeoutMs?: number
+}
+
+type AudioRequest = Pick<RequestInit, 'body' | 'headers'>
+
+abstract class WhisperProvider implements AsrProvider {
+  abstract readonly providerId: string
+  protected abstract readonly model: string
   readonly supportsTimestamps = true
-  private readonly endpointUrl: string
-  private readonly apiKey: string
-  private readonly model: string
+  protected abstract readonly endpointUrl: string
+  protected abstract readonly resultSchema: z.ZodType<z.infer<typeof WhisperVerboseResponseSchema>>
+  protected readonly apiKey: string
   private readonly ffmpegPath: string
   private readonly fetchImpl: typeof fetch
   private readonly timeoutMs: number
 
-  constructor(config: OpenAiCompatibleAsrConfig) {
-    this.providerId = config.providerId ?? 'openai-compatible-asr'
-    const normalizedBase = config.baseUrl.replace(/\/+$/, '')
-    this.endpointUrl = normalizedBase.endsWith('/audio/transcriptions')
-      ? normalizedBase
-      : `${normalizedBase}/audio/transcriptions`
-    this.apiKey = config.apiKey
-    this.model = config.model
+  constructor(config: WhisperConfig) {
+    this.apiKey = config.apiKey.trim()
     this.ffmpegPath = config.ffmpegPath ?? 'ffmpeg'
     this.fetchImpl = config.fetchImpl ?? ((input, init) => globalThis.fetch(input, init))
     this.timeoutMs = config.timeoutMs ?? 120_000
   }
+
+  protected abstract buildRequest(bytes: Uint8Array, filename: string, contentType: string, language?: string): AudioRequest
 
   async healthcheck(): Promise<{ ok: boolean; detail?: string }> {
     if (!this.apiKey.trim()) {
@@ -145,14 +144,7 @@ export class OpenAiCompatibleAsrProvider implements AsrProvider {
         ? await extractAudioTrackIfPossible(loaded, this.ffmpegPath, request.signal)
         : loaded
 
-    const form = new FormData()
-    const blob = new Blob([Uint8Array.from(bytes)], { type: contentType })
-    form.append('file', blob, filename)
-    form.append('model', this.model)
-    form.append('response_format', 'verbose_json')
-    if (request.languageHint) {
-      form.append('language', request.languageHint)
-    }
+    const payload = this.buildRequest(bytes, filename, contentType, request.languageHint)
 
     const controller = new AbortController()
     const timer = setTimeout(() => controller.abort(new Error('ASR request timed out')), this.timeoutMs)
@@ -169,10 +161,8 @@ export class OpenAiCompatibleAsrProvider implements AsrProvider {
     try {
       response = await this.fetchImpl(this.endpointUrl, {
         method: 'POST',
-        headers: {
-          Authorization: `Bearer ${this.apiKey}`,
-        },
-        body: form,
+        redirect: 'error',
+        ...payload,
         signal: controller.signal,
       })
     } catch (err) {
@@ -200,7 +190,7 @@ export class OpenAiCompatibleAsrProvider implements AsrProvider {
     }
 
     const raw: unknown = await response.json()
-    const parsed = WhisperVerboseResponseSchema.safeParse(raw)
+    const parsed = this.resultSchema.safeParse(raw)
     if (!parsed.success) {
       throw new ZhizhiError({
         code: 'SCHEMA_INVALID',
@@ -222,6 +212,71 @@ export class OpenAiCompatibleAsrProvider implements AsrProvider {
       providerId: this.providerId,
       fullText,
       segments,
+    }
+  }
+}
+
+export class OpenAiCompatibleAsrProvider extends WhisperProvider {
+  readonly providerId: string
+  protected readonly endpointUrl: string
+  protected readonly resultSchema = WhisperVerboseResponseSchema
+  protected readonly model: string
+
+  constructor(config: OpenAiCompatibleAsrConfig) {
+    super(config)
+    this.providerId = config.providerId ?? 'openai-compatible-asr'
+    const normalizedBase = config.baseUrl.replace(/\/+$/, '')
+    this.endpointUrl = normalizedBase.endsWith('/audio/transcriptions')
+      ? normalizedBase
+      : `${normalizedBase}/audio/transcriptions`
+    this.model = config.model
+  }
+
+  protected buildRequest(bytes: Uint8Array, filename: string, contentType: string, language?: string): AudioRequest {
+    const form = new FormData()
+    const blob = new Blob([Uint8Array.from(bytes)], { type: contentType })
+    form.append('file', blob, filename)
+    form.append('model', this.model)
+    form.append('response_format', 'verbose_json')
+    if (language) {
+      form.append('language', language)
+    }
+    return { headers: { Authorization: `Bearer ${this.apiKey}` }, body: form }
+  }
+}
+
+export interface CloudflareWhisperConfig extends WhisperConfig {
+  readonly accountId: string
+  readonly gatewayId: string
+}
+
+export class CloudflareWhisperProvider extends WhisperProvider {
+  readonly providerId = 'cloudflare-whisper-large-v3-turbo'
+  protected readonly model = '@cf/openai/whisper-large-v3-turbo'
+  protected readonly endpointUrl: string
+  protected readonly resultSchema = z.object({
+    success: z.literal(true),
+    result: WhisperVerboseResponseSchema,
+  }).transform(data => data.result)
+  private readonly gatewayId: string
+
+  constructor(config: CloudflareWhisperConfig) {
+    super(config)
+    if (!/^[a-f0-9]{32}$/i.test(config.accountId) || !/^[a-z0-9-]+$/.test(config.gatewayId) || !this.apiKey) {
+      throw new ZhizhiError({ code: 'VALIDATION_FAILED', message: 'Invalid Cloudflare ASR account, gateway or token' })
+    }
+    this.gatewayId = config.gatewayId
+    this.endpointUrl = `https://api.cloudflare.com/client/v4/accounts/${config.accountId}/ai/run/${this.model}`
+  }
+
+  protected buildRequest(bytes: Uint8Array, _filename: string, _contentType: string, language?: string): AudioRequest {
+    return {
+      headers: {
+        Authorization: `Bearer ${this.apiKey}`,
+        'cf-aig-gateway-id': this.gatewayId,
+        'Content-Type': 'application/json',
+      },
+      body: JSON.stringify({ audio: Buffer.from(bytes.buffer, bytes.byteOffset, bytes.byteLength).toString('base64'), language }),
     }
   }
 }

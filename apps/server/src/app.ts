@@ -27,6 +27,7 @@ import {
   type SessionId,
 } from '@zhizhi/brand'
 import {
+  CloudflareWhisperProvider,
   DisabledAsrProvider,
   OpenAiCompatibleAsrProvider,
   type AsrProvider,
@@ -514,6 +515,15 @@ function inferAssetContentType(key: string): string {
 }
 
 function createAsrProviderFromEnv(env: NodeJS.ProcessEnv): AsrProvider {
+  const accountId = env['ZHIZHI_ASR_CF_ACCOUNT_ID']?.trim()
+  const gatewayId = env['ZHIZHI_ASR_CF_GATEWAY_ID']?.trim()
+  const token = env['ZHIZHI_ASR_CF_TOKEN']?.trim()
+  if (accountId || gatewayId || token) {
+    if (!accountId || !gatewayId || !token) {
+      throw new ZhizhiError({ code: 'VALIDATION_FAILED', message: 'Incomplete Cloudflare ASR configuration' })
+    }
+    return new CloudflareWhisperProvider({ accountId, gatewayId, apiKey: token })
+  }
   const baseUrl = env['ZHIZHI_ASR_BASE_URL']?.trim()
   const apiKey = env['ZHIZHI_ASR_API_KEY']?.trim()
   const model = env['ZHIZHI_ASR_MODEL']?.trim() || 'FunAudioLLM/SenseVoiceSmall'

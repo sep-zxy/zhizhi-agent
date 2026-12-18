@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from 'vitest'
-import { DisabledAsrProvider, OpenAiCompatibleAsrProvider } from '@zhizhi/cap-asr'
+import { CloudflareWhisperProvider, DisabledAsrProvider, OpenAiCompatibleAsrProvider } from '@zhizhi/cap-asr'
 
 const mediaUrl = 'https://media.example.test/clips/lesson.mp3'
 const baseUrl = 'https://asr.example.test/v1'
@@ -105,6 +105,40 @@ describe('OpenAiCompatibleAsrProvider', () => {
       message: 'ASR provider "openai-compatible-asr" is missing API key',
     })
     expect(fetchImpl).not.toHaveBeenCalled()
+  })
+})
+
+describe('CloudflareWhisperProvider', () => {
+  const config = { accountId: 'a'.repeat(32), gatewayId: 'test-asr', apiKey: 'test-key' }
+
+  it('只向指定网关发送令牌和音频，读取 Workers AI 的时间戳', async () => {
+    const fetchImpl = vi.fn<typeof fetch>()
+      .mockResolvedValueOnce(audioResponse())
+      .mockResolvedValueOnce(Response.json({
+        success: true, result: { text: '提交', segments: [{ start: 1, end: 2.5, text: '提交' }] },
+      }))
+    const provider = new CloudflareWhisperProvider({ ...config, fetchImpl })
+    const result = await provider.transcribe({ media: { kind: 'audio', remoteUrl: mediaUrl }, languageHint: 'zh' })
+    expect(result.segments).toEqual([{ startSec: 1, endSec: 2.5, text: '提交' }])
+    expect(result.fullText).toBe('提交')
+    expect(fetchImpl).toHaveBeenNthCalledWith(1, mediaUrl, { redirect: 'manual' })
+    expect(fetchImpl).toHaveBeenNthCalledWith(2,
+      `https://api.cloudflare.com/client/v4/accounts/${config.accountId}/ai/run/@cf/openai/whisper-large-v3-turbo`,
+      expect.objectContaining({
+        redirect: 'error',
+        headers: { Authorization: 'Bearer test-key', 'cf-aig-gateway-id': 'test-asr', 'Content-Type': 'application/json' },
+        body: JSON.stringify({ audio: Buffer.from(audioBytes).toString('base64'), language: 'zh' }),
+      }))
+  })
+
+  it('网关返回失败时不能当成空转写，也不自动重发音频', async () => {
+    const fetchImpl = vi.fn<typeof fetch>()
+      .mockResolvedValueOnce(audioResponse())
+      .mockResolvedValueOnce(Response.json({ success: false, result: {} }))
+    const provider = new CloudflareWhisperProvider({ ...config, fetchImpl })
+    await expect(provider.transcribe({ media: { kind: 'audio', remoteUrl: mediaUrl } }))
+      .rejects.toMatchObject({ code: 'SCHEMA_INVALID' })
+    expect(fetchImpl).toHaveBeenCalledTimes(2)
   })
 })
 
