@@ -31,7 +31,7 @@ jobs:
             target: x86_64-pc-windows-msvc
             bundle: nsis
             extension: exe
-          - runner: macos-15
+          - runner: macos-15-intel
             target: universal-apple-darwin
             bundle: dmg
             extension: dmg
