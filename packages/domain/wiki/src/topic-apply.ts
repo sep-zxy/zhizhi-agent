@@ -1,7 +1,7 @@
-import { and, eq, isNull, sql } from 'drizzle-orm'
+import { and, eq, inArray, isNull, sql } from 'drizzle-orm'
 import { asBrand, mintTopicId, type TopicId, type TopicRunId } from '@zhizhi/brand'
 import type { TenantContext, WikiTopic } from '@zhizhi/contracts'
-import { wikiCardTopics, wikiTopicDecisions, wikiTopics } from '@zhizhi/db'
+import { wikiCardTopics, wikiTopicChanges, wikiTopicDecisions, wikiTopics } from '@zhizhi/db'
 import { ZhizhiError } from '@zhizhi/errors'
 import type { StorageProvider } from '@zhizhi/storage'
 import { syncTopicDirectories, writeTopicFile } from './index-service.ts'
@@ -141,6 +141,19 @@ export async function applyTopics(
     for (const topicId of added) {
       const [topic] = await tx.select({ title: wikiTopics.title }).from(wikiTopics).where(ownedTopic(tenant, topicId))
       if (topic) assignments.push({ cardId: card.id, cardTitle: card.title, topicId, topicTitle: topic.title })
+    }
+  }
+  // When both sides changed, the card decision already considered these pending topics.
+  const card = input.cards[0]
+  if (runId && input.mode === 'card' && card && input.topics.length) {
+    const matches = await tx.selectDistinct({ topicId: wikiTopicChanges.objectId }).from(wikiTopicChanges).where(and(
+      eq(wikiTopicChanges.userId, tenant.userId), eq(wikiTopicChanges.kind, 'match'), eq(wikiTopicChanges.done, false),
+      inArray(wikiTopicChanges.objectId, input.topics.map(topic => topic.id)),
+    ))
+    if (matches.length) {
+      await tx.insert(wikiTopicDecisions).values(matches.map(({ topicId }) => ({
+        userId: tenant.userId, id: 'pair:' + card.id + ':' + topicId, kind: 'pair', status: runId, cardId: card.id, topicId,
+      }))).onConflictDoUpdate({ target: [wikiTopicDecisions.userId, wikiTopicDecisions.id], set: { status: runId } })
     }
   }
   if (write.changed.size) {

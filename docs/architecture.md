@@ -10,7 +10,7 @@
 | **L2 接入与多租户鉴权层** | `apps/server` | Hono HTTP + SSE 网关、租户上下文注入、来源上传与编辑、模型和 B 站凭证管理 |
 | **L3-A Agent 主循环层** | `packages/agent/runtime` | 封装 Pi Agent、按 UI 开关裁剪工具、桥接 SSE 与 `canvas_op`、租户隔离的 JSONL 会话回放与压缩、注册并执行隔离子循环 |
 | **L3-B 公共能力与插槽解析层** | `packages/capabilities/*` + `packages/ingest/*` | MCP、ASR、截帧与文档解析能力，抖音、B 站、网页、文本摘录和本地文档进程内插件，采集子循环分别保留原文、整篇导读与候选知识卡，执行 `StandardMarkdown` 校验 |
-| **L3 Wiki 业务域** | `packages/domain/wiki`（`@zhizhi/domain-wiki`） | 三类知识卡、Markdown 正文与历史版本、主题扉页、四类有向边、整卡混合检索、查重、两步合卡与拆卡、按需巡检及后台摘要和连边。由 L2 的 22 个受保护 `/api/v1/wiki/*` 路由调用 |
+| **L3 Wiki 业务域** | `packages/domain/wiki`（`@zhizhi/domain-wiki`） | 三类知识卡、Markdown 正文与历史版本、主题扉页、四类有向边、整卡混合检索、查重、两步合卡与拆卡、按需巡检及后台摘要和连边。由 L2 的受保护 `/api/v1/wiki/*` 路由调用 |
 | **L3 知返题库业务域** | `packages/domain/quiz`（`@zhizhi/domain-quiz`） | 异步出题、手动生成、抽题、单选和多选判分、独立错题本及每卡统计。由受保护的 `/api/v1/quiz`、`/api/v1/wrong-book` 和对话出题工具调用 |
 | **L4 基础设施与存储层** | `packages/infra/{db,storage,jobs}` | Drizzle ORM（PGlite / PostgreSQL 双驱动、pgvector、租户上下文）、对象存储接口与 LocalFs 实现、基于 `async_jobs` 表的持久化队列 |
 | **共享契约层** | `packages/shared/{brand,errors,contracts}` | 品牌 ID、结构化 `ZhizhiError` 和 Wiki 等跨端 Zod 契约（零外部业务依赖，Host 与 Client 共用） |
@@ -28,6 +28,8 @@
 9. **ADR-09 Wiki 整卡检索与维护**：卡片和主题各存一条可空的 1024 维向量。关键词、整卡向量和主题三路取候选，再用加权倒数排名融合。关键词路使用标题、简介和 `search_terms`，按短语、全词覆盖和字段权重排序后再截取候选，向量与主题路共同参与排序。检索最终命中的卡片才读取 Markdown 生成摘录。按需巡检读取索引，摘要润色和语义连边走队列。
 10. **ADR-10 Wiki 正文以 Markdown 文件为准**：卡片正文、历史快照和主题导读分别保存在租户目录 `u/{userId}/wiki/` 的分类目录、`.history/` 和 `topics/`。三张 Wiki 索引表保存文件路径与索引字段。服务端启动时迁移旧库，文件写入成功后移除旧正文列。卡片主题归属同步更新数据库关联、卡片 YAML 和主题扉页目录。
 11. **ADR-11 Wiki 分类与有向关系**：卡片分为实体、概念、操作三类。AI 合卡和拆卡草稿经结构校验与确定性 Markdown 渲染，再由用户确认。人工输入可使用自由 Markdown，保存时统一执行字数限制和正文双链同步。查重将达到阈值的同类卡视为合并候选。四类边为 `prerequisite`、`applies`、`contrast`、`supplement`，单卡读取按方向归入六组，`followups` 由前置边计算。
+
+12. **ADR-12 Wiki 主题管理**　新卡保存后使用资料整理模型在后台归类。用户点击整理触发一次增量处理，新主题反查历史卡，主题按子级到父级更新导读。变化、人工决定和批次进度分别持久化在 `wiki_topic_changes`、`wiki_topic_decisions` 与 `wiki_topic_runs`。结构调整、人工归属移除和手写导读替换须预览确认。父级展示和搜索包含子孙卡片，按编号去重。
 
 ## 3. 4 人并行开发切分
 

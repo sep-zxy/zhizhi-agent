@@ -168,7 +168,7 @@ export class WikiTopicManager {
         if (runId) await tx.update(runs).set({ status: 'completed', message: '本轮整理完成' }).where(active(tenant, runId))
         return 'stop' as const
       }
-      const page = await prepareTopicInput(tx, storage, tenant, change)
+      const page = await prepareTopicInput(tx, storage, tenant, change, runId)
       if (!page) {
         await advance(tx, tenant, task, through, change, null)
         return 0

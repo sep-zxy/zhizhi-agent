@@ -1,12 +1,12 @@
-import { and, asc, eq, gt, inArray } from 'drizzle-orm'
+import { and, asc, eq, gt, inArray, isNull } from 'drizzle-orm'
 import { z } from 'zod'
-import { asBrand, type CardId, type TopicId } from '@zhizhi/brand'
+import { asBrand, type CardId, type TopicId, type TopicRunId } from '@zhizhi/brand'
 import { WikiCardIdSchema, type TenantContext } from '@zhizhi/contracts'
 import { wikiCards, wikiCardTopics, wikiTopicChanges, wikiTopics } from '@zhizhi/db'
 import type { StorageProvider } from '@zhizhi/storage'
 import { findMatchingCards, findMatchingTopics, findSimilarTopics } from './topic-candidates.ts'
 import type { TopicInput } from './topic-model.ts'
-import { ownedTopic, readCardMarkdown, readTopicMarkdown, type WikiTransaction } from './wiki-store.ts'
+import { ownedTopic, readCardMarkdown, readTopicExclusions, readTopicMarkdown, type WikiTransaction } from './wiki-store.ts'
 
 export type Change = typeof wikiTopicChanges.$inferSelect
 const Progress = z.object({
@@ -62,7 +62,9 @@ async function readTopics(tx: WikiTransaction, tenant: TenantContext, storage: S
   return topics
 }
 
-export async function prepareTopicInput(tx: WikiTransaction, storage: StorageProvider, tenant: TenantContext, change: Change) {
+export async function prepareTopicInput(
+  tx: WikiTransaction, storage: StorageProvider, tenant: TenantContext, change: Change, runId?: TopicRunId,
+) {
   const { kind: mode, objectId } = change
   const progress = Progress.parse(change.payload)
   const input: TopicInput = { mode, cards: [], topics: [] }
@@ -76,6 +78,17 @@ export async function prepareTopicInput(tx: WikiTransaction, storage: StoragePro
     if (!card) return null
     if (progress.candidateTopics?.length) card.hints = progress.candidateTopics
     const topics = await findMatchingTopics(tx, tenant, cardId)
+    // A specific skill can belong to a broader field with no words in common.
+    if (topics.length < 20) {
+      const blocked = new Set(await readTopicExclusions(tx, tenant, cardId))
+      const roots = await tx.select({ id: wikiTopics.id }).from(wikiTopics)
+        .where(and(eq(wikiTopics.userId, tenant.userId), isNull(wikiTopics.parentTopicId)))
+        .orderBy(asc(wikiTopics.title), asc(wikiTopics.id)).limit(20)
+      for (const root of roots) {
+        const id = asBrand<TopicId>(root.id)
+        if (!blocked.has(id) && !topics.includes(id)) topics.push(id)
+      }
+    }
     input.topics = await readTopics(tx, tenant, storage, [...card.topicIds, ...topics.slice(0, 20)])
   } else {
     const focus = asBrand<TopicId>(objectId)
@@ -83,7 +96,7 @@ export async function prepareTopicInput(tx: WikiTransaction, storage: StoragePro
     const [topic] = await tx.select({ parent: wikiTopics.parentTopicId }).from(wikiTopics).where(ownedTopic(tenant, focus))
     if (!topic) return null
     if (mode === 'match') {
-      candidates = await findMatchingCards(tx, tenant, focus, progress.after, batch + 1)
+      candidates = await findMatchingCards(tx, tenant, focus, progress.after, batch + 1, runId)
       if (!candidates.length) return null
       more = candidates.length > batch
       input.cards = await readCards(tx, tenant, storage, candidates.slice(0, batch).map(c => c.cardId), false)

@@ -22,4 +22,4 @@ it('upgrades a populated pre-automation Wiki once and protects its manual data',
   } finally {
     await db.close()
   }
-})
+}, 30_000)

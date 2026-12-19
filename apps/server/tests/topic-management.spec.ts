@@ -117,7 +117,7 @@ it('保存后自动创建子主题，后续一次点击反查旧卡并补写父�
   const old = await wiki.createCard(tenant, { title: '需求分析旧卡', bodyMarkdown: '需求分析' })
   await configure()
   await organize()
-  const card = await wiki.createCard(tenant, { title: '产品经理的需求分析', bodyMarkdown: '内容', summary: '需求分析' })
+  const card = await wiki.createCard(tenant, { title: '新需求分析', bodyMarkdown: '内容', summary: '需求分析' })
   run.mockResolvedValueOnce(reply({ assignments: [{ cardId: card.id, create: [
     { title: '需求分析', guide: '如何分析需求', parentTopicId: parent.id },
   ] }] }))
@@ -193,4 +193,29 @@ it('整理分批让出队列，模型遗漏导读时保留待办', async () => {
   run.mockResolvedValue(reply({ assignments: [], guide: '从方案开始阅读。' }))
   expect(await organize()).toMatchObject({ status: 'completed', remaining: 0 })
   expect((await wiki.listTopics(tenant))[0]?.guideMarkdown).toBe('从方案开始阅读。')
+})
+
+it('整理当轮创建子主题并找回历史卡，同轮避免反向重复归类', async () => {
+  const { tenant, run, wiki, configure, organize } = await setup('same-run')
+  const parent = await wiki.createTopic(tenant, { title: '产品经理' })
+  const old = await wiki.createCard(tenant, { title: '需求分析实践', bodyMarkdown: '需求分析' })
+  await configure()
+  await organize()
+  const card = await wiki.createCard(tenant, { title: '需求分析与调研', bodyMarkdown: '需求分析' })
+  const seen: string[] = []
+  run.mockImplementation(async ({ userPrompt }) => {
+    const { mode, cards, focus } = Input.parse(JSON.parse(userPrompt))
+    if (mode === 'card') return reply({ assignments: [{ cardId: card.id, create: [
+      { title: '需求分析', guide: '需求分析说明', parentTopicId: parent.id },
+    ] }] })
+    if (mode === 'match') {
+      seen.push(...cards.map(c => c.id))
+      return reply({ assignments: cards.map(c => ({ cardId: c.id, add: [focus] })) })
+    }
+    return reply({ assignments: cards.map(c => ({ cardId: c.id, remove: [focus] })), guide: '导读汇总' })
+  })
+  expect(await organize()).toMatchObject({ status: 'completed', created: 1, assigned: 2, remaining: 0 })
+  expect(seen).toEqual([old.id])
+  const topics = await wiki.listTopics(tenant)
+  expect(topics.find(t => t.title === '需求分析')?.cardCount).toBe(2)
 })

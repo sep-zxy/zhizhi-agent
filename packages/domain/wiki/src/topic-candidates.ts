@@ -1,5 +1,5 @@
 import { and, asc, cosineDistance, desc, eq, gt, lt, ne, notExists, or, sql } from 'drizzle-orm'
-import { asBrand, type CardId, type TopicId } from '@zhizhi/brand'
+import { asBrand, type CardId, type TopicId, type TopicRunId } from '@zhizhi/brand'
 import type { TenantContext } from '@zhizhi/contracts'
 import { wikiCards, wikiCardTopics, wikiTopicDecisions, wikiTopics } from '@zhizhi/db'
 import { extractSearchTerms } from './search-terms.ts'
@@ -46,6 +46,7 @@ function cardCoverage(words: string[]) {
 
 export async function findMatchingCards(
   db: WikiReader, tenant: TenantContext, topicId: TopicId, after: CardCandidate | undefined, limit: number,
+  runId?: TopicRunId,
 ): Promise<CardCandidate[]> {
   const [topic] = await db.select({ title: wikiTopics.title, guide: wikiTopics.searchTerms, embedding: wikiTopics.embedding })
     .from(wikiTopics).where(ownedTopic(tenant, topicId))
@@ -62,7 +63,8 @@ export async function findMatchingCards(
       eq(wikiCardTopics.userId, tenant.userId), eq(wikiCardTopics.topicId, topicId), eq(wikiCardTopics.cardId, wikiCards.id),
     ))),
     notExists(db.select({ id: wikiTopicDecisions.id }).from(wikiTopicDecisions).where(and(
-      eq(wikiTopicDecisions.userId, tenant.userId), eq(wikiTopicDecisions.kind, 'exclude'),
+      eq(wikiTopicDecisions.userId, tenant.userId), or(eq(wikiTopicDecisions.kind, 'exclude'),
+        runId && and(eq(wikiTopicDecisions.kind, 'pair'), eq(wikiTopicDecisions.status, runId))),
       eq(wikiTopicDecisions.topicId, topicId), eq(wikiTopicDecisions.cardId, wikiCards.id),
     ))),
   )).offset(0).as('candidates')

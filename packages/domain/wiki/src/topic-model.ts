@@ -45,7 +45,7 @@ const prompts = {
   card: common + classify + '按最终保存的知识卡归类，hints 仅供参考。返回 {"assignments":[]}，填入必要的归属变更。',
   match: common + '逐卡核实内容是否符合 focus 指定的主题。已有其他归属也可追加。只返回确定匹配的卡，格式为 {"assignments":[{"cardId":"卡编号","add":["focus 的编号"]}]}。无匹配时返回 {"assignments":[]}。',
   review: common + classify + [
-    '复核 focus 主题下的归属，必要时将适合细分的卡从当前主题移到子主题。结合已有导读、成员及子主题导读，更新当前主题的简洁中文导读，保留有依据的信息。空主题缺少内容时省略导读。',
+    '复核 focus 主题下的归属，必要时将适合细分的卡从当前主题移到子主题。每次可能只给一批成员，请综合上一批的导读、本批成员及子主题，保留已有信息。只要有成员或子主题就必须返回简洁中文导读。空主题缺少内容时省略导读。',
     '比较相似主题并检查层级，已有主题结构变化只提建议。返回 {"assignments":[],"guide":"导读","suggestions":[]}。',
     '每条建议只针对 focus，包含 kind 和简短的 reason。rename 加 title，move 加新父主题 targetId（移到顶层用 null），merge 加保留的同义主题 targetId，delete 仅用于确认冗余的空主题。',
   ].join(''),
