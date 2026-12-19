@@ -154,7 +154,7 @@ describe('Wiki 摘要、正文长度和双链', () => {
 })
 
 describe('Wiki 逐层目录', () => {
-  it('实时返回两层主题、直属卡和题数，并隔离租户', async () => {
+  it('实时返回两层主题、汇总卡和题数，并隔离租户', async () => {
     const owner = await createTenant(dbHandle)
     const foreign = await createTenant(dbHandle)
     const foreignTopic = await wiki.createTopic(foreign, { title: '私有主题' })
@@ -180,7 +180,8 @@ describe('Wiki 逐层目录', () => {
     expect((await index.browseIndex(owner, { includeUncategorized: 'false' })).cards).toEqual([])
     for (const root of roots) {
       const branch = await index.browseIndex(owner, { topicId: root.id })
-      expect(branch).toMatchObject({ level: 'topic', currentTopic: { id: root.id }, cards: [] })
+      expect(branch).toMatchObject({ level: 'topic', currentTopic: { id: root.id } })
+      expect(branch.cards).toHaveLength(6)
       expect(branch.childTopics).toHaveLength(2)
       for (const child of branch.childTopics) {
         const leaf = await index.browseIndex(owner, { topicId: child.id })

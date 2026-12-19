@@ -190,7 +190,7 @@ describe('Wiki P1 server', () => {
     const filtered = await readJson(await owner.request('GET', '/index?includeUncategorized=false'), 200, WikiIndexResultSchema)
     expect(filtered.cards).toEqual([])
     const parentIndex = await readJson(await owner.request('GET', `/index?topicId=${root.id}`), 200, WikiIndexResultSchema)
-    expect(parentIndex).toMatchObject({ level: 'topic', childTopics: [{ id: child.id, directCardCount: 1 }], cards: [] })
+    expect(parentIndex).toMatchObject({ level: 'topic', childTopics: [{ id: child.id, directCardCount: 1 }], cards: [{ id: card.id }] })
     const childIndex = await readJson(await owner.request('GET', `/index?topicId=${child.id}`), 200, WikiIndexResultSchema)
     expect(childIndex.cards).toMatchObject([{ id: card.id, summary: card.summary, questionCount: 0, needsSplit: true }])
 

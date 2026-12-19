@@ -1,10 +1,37 @@
-import { and, asc, eq, exists, sql } from 'drizzle-orm'
-import { asBrand, type CardId, type WikiEdgeId } from '@zhizhi/brand'
+import { and, asc, eq, exists, inArray, sql } from 'drizzle-orm'
+import { asBrand, type CardId, type TopicId, type WikiEdgeId } from '@zhizhi/brand'
 import type { DeleteCardImpact, TenantContext } from '@zhizhi/contracts'
 import { cardQuestions, quizAttempts, wikiCards, wikiCardTopics, wikiCardVersions, wikiEdges, wikiTopics, wrongBook } from '@zhizhi/db'
 import type { StorageProvider } from '@zhizhi/storage'
 import { INLINE_WIKI_LINK_REASON } from './wiki-links.ts'
-import { incidentEdges, readCardMarkdown, type WikiTransaction } from './wiki-store.ts'
+import { applyTopicExclusions, incidentEdges, readCardMarkdown, readTopicExclusions, type WikiTransaction } from './wiki-store.ts'
+
+async function migrateTopics(tx: WikiTransaction, tenant: TenantContext, target: CardId, source: CardId): Promise<number> {
+  const { userId } = tenant
+  const rows = await tx.select({
+    topicId: wikiCardTopics.topicId, cardId: wikiCardTopics.cardId, sortOrder: wikiCardTopics.sortOrder, source: wikiCardTopics.source,
+  }).from(wikiCardTopics)
+    .innerJoin(wikiTopics, and(eq(wikiTopics.userId, userId), eq(wikiTopics.id, wikiCardTopics.topicId)))
+    .where(and(eq(wikiCardTopics.userId, userId), inArray(wikiCardTopics.cardId, [target, source])))
+  const existing = new Map(rows.filter(r => r.cardId === target).map(r => [r.topicId, r.source]))
+  // The retained card's manual decisions win ties. Either card's explicit choice outranks AI.
+  const blocked = new Set(await readTopicExclusions(tx, tenant, target))
+  const inherited = (await readTopicExclusions(tx, tenant, source)).filter(id => existing.get(id) !== 'manual')
+  const targetLinks = and(eq(wikiCardTopics.userId, userId), eq(wikiCardTopics.cardId, target))
+  if (inherited.length) {
+    await tx.delete(wikiCardTopics).where(and(targetLinks, inArray(wikiCardTopics.topicId, inherited)))
+    await applyTopicExclusions(tx, tenant, target, inherited, [])
+  }
+  const incoming = rows.filter(row => row.cardId === source && !blocked.has(asBrand<TopicId>(row.topicId)))
+  const upgrades = incoming.filter(row => row.source === 'manual' && existing.get(row.topicId) === 'ai')
+  if (upgrades.length) {
+    await tx.update(wikiCardTopics).set({ source: 'manual' })
+      .where(and(targetLinks, inArray(wikiCardTopics.topicId, upgrades.map(row => row.topicId))))
+  }
+  const added = incoming.filter(row => !existing.has(row.topicId))
+  if (added.length) await tx.insert(wikiCardTopics).values(added.map(row => ({ ...row, userId, cardId: target })))
+  return added.length
+}
 
 async function migrateEdges(tx: WikiTransaction, tenant: TenantContext, targetCardId: CardId, sourceCardId: CardId): Promise<number> {
   const ownedPeer = exists(tx.select({ id: wikiCards.id }).from(wikiCards).where(and(
@@ -78,13 +105,8 @@ export async function migrateCardRelations(
     .where(and(eq(quizAttempts.userId, tenant.userId), eq(quizAttempts.cardId, sourceCardId)))
     .returning()
 
-  const sourceTopics = await tx.select({ topicId: wikiCardTopics.topicId, sortOrder: wikiCardTopics.sortOrder }).from(wikiCardTopics)
-    .innerJoin(wikiTopics, and(eq(wikiTopics.userId, tenant.userId), eq(wikiTopics.id, wikiCardTopics.topicId)))
-    .where(and(eq(wikiCardTopics.userId, tenant.userId), eq(wikiCardTopics.cardId, sourceCardId)))
-  const topics = sourceTopics.length === 0 ? [] : await tx.insert(wikiCardTopics)
-    .values(sourceTopics.map(({ topicId, sortOrder }) => ({ userId: tenant.userId, cardId: targetCardId, topicId, sortOrder })))
-    .onConflictDoNothing({ target: [wikiCardTopics.cardId, wikiCardTopics.topicId] }).returning()
+  const topicCount = await migrateTopics(tx, tenant, targetCardId, sourceCardId)
   const edgeCount = await migrateEdges(tx, tenant, targetCardId, sourceCardId)
   return { questionCount: questions.length, wrongBookCount: wrongEntries.length, attemptCount: attempts.length,
-    topicCount: topics.length, edgeCount }
+    topicCount, edgeCount }
 }

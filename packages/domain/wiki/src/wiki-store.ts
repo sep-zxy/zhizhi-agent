@@ -25,13 +25,14 @@ import {
 } from '@zhizhi/contracts'
 import {
   cardQuestions, quizAttempts, userApiKeys, users, wikiCards, wikiCardTopics, wikiCardVersions, wikiEdges,
-  wikiLogs, wikiTopics, withTenant, wrongBook, type DatabaseHandle, type ZhizhiDatabase,
+  wikiLogs, wikiTopicDecisions, wikiTopics, withTenant, wrongBook, type DatabaseHandle, type ZhizhiDatabase,
 } from '@zhizhi/db'
 import { isZhizhiError, ZhizhiError } from '@zhizhi/errors'
 import type { StorageProvider } from '@zhizhi/storage'
 import { cardKeywordQuery } from './keyword-query.ts'
 import { parseCardMarkdown, WIKI_MARKDOWN_CONTENT_TYPE } from './md-codec.ts'
 import { extractSearchTerms } from './search-terms.ts'
+import { topicScope } from './topic-changes.ts'
 import { parseTopicMarkdown } from './topic-md.ts'
 
 export type WikiTransaction = Parameters<Parameters<ZhizhiDatabase['transaction']>[0]>[0]
@@ -379,9 +380,10 @@ export async function readCardEdges(db: WikiReader, tenant: TenantContext, cardI
   })
 }
 
-export function cardTopicFilter(db: WikiReader, tenant: TenantContext, topicId: TopicId): SQL {
+export function cardTopicFilter(db: WikiReader, tenant: TenantContext, topicId: TopicId | typeof wikiTopics.id): SQL {
   return exists(db.select({ id: wikiCardTopics.topicId }).from(wikiCardTopics)
-    .where(and(eq(wikiCardTopics.userId, tenant.userId), eq(wikiCardTopics.cardId, wikiCards.id), eq(wikiCardTopics.topicId, topicId))))
+    .where(and(eq(wikiCardTopics.userId, tenant.userId), eq(wikiCardTopics.cardId, wikiCards.id),
+      inArray(wikiCardTopics.topicId, topicScope(tenant, topicId)))))
 }
 
 export async function readCardList(db: WikiReader, tenant: TenantContext, query: ListWikiCardsQuery): Promise<WikiCardSummary[]> {
@@ -474,15 +476,65 @@ export async function assertTopicsOwned(tx: WikiTransaction, tenant: TenantConte
   if (owned?.total !== topicIds.length) throw notFound('Topic')
 }
 
+export async function applyTopicExclusions(
+  tx: WikiTransaction, { userId }: TenantContext, cardId: CardId, excluded: readonly TopicId[], included: readonly TopicId[],
+): Promise<void> {
+  if (included.length) {
+    await tx.delete(wikiTopicDecisions).where(and(
+      eq(wikiTopicDecisions.userId, userId), eq(wikiTopicDecisions.kind, 'exclude'),
+      eq(wikiTopicDecisions.cardId, cardId), inArray(wikiTopicDecisions.topicId, included),
+    ))
+  }
+  if (excluded.length) {
+    await tx.insert(wikiTopicDecisions).values(excluded.map(topicId => ({
+      userId, id: `exclude:${cardId}:${topicId}`, kind: 'exclude', status: 'accepted', cardId, topicId,
+    }))).onConflictDoNothing()
+  }
+}
+
+export async function readTopicExclusions(tx: WikiTransaction, tenant: TenantContext, cardId: CardId): Promise<TopicId[]> {
+  const rows = await tx.select({ id: wikiTopicDecisions.topicId }).from(wikiTopicDecisions)
+    .innerJoin(wikiTopics, and(eq(wikiTopics.userId, tenant.userId), eq(wikiTopics.id, wikiTopicDecisions.topicId)))
+    .where(and(eq(wikiTopicDecisions.userId, tenant.userId), eq(wikiTopicDecisions.cardId, cardId), eq(wikiTopicDecisions.kind, 'exclude')))
+  return rows.flatMap(({ id }) => id === null ? [] : [asBrand<TopicId>(id)])
+}
+
 export async function replaceCardTopics(
   tx: WikiTransaction, tenant: TenantContext, cardId: CardId, requestedIds: readonly TopicId[],
-): Promise<void> {
+  options: { add?: readonly TopicId[]; remove?: readonly TopicId[]; inheritFrom?: CardId } = {},
+): Promise<TopicId[]> {
+  const { userId } = tenant
   const topicIds = [...new Set(requestedIds)]
-  await assertTopicsOwned(tx, tenant, topicIds)
-  await tx.delete(wikiCardTopics).where(and(eq(wikiCardTopics.userId, tenant.userId), eq(wikiCardTopics.cardId, cardId)))
-  if (topicIds.length > 0) {
-    await tx.insert(wikiCardTopics).values(topicIds.map((topicId, sortOrder) => ({ userId: tenant.userId, cardId, topicId, sortOrder })))
+  await assertTopicsOwned(tx, tenant, [...new Set([...topicIds, ...(options.remove ?? [])])])
+  const rows = await tx.select().from(wikiCardTopics).where(and(
+    eq(wikiCardTopics.userId, userId), eq(wikiCardTopics.cardId, options.inheritFrom ?? cardId),
+  ))
+  const sources = new Map(rows.map(row => [asBrand<TopicId>(row.topicId), row.source]))
+  const added = topicIds.filter(id => !sources.has(id) || (options.add?.includes(id) && sources.get(id) === 'ai'))
+  const removed = [...sources.keys()].filter(id => !topicIds.includes(id))
+  const excluded = new Set([...removed, ...(options.remove ?? [])])
+  if (options.inheritFrom) {
+    for (const id of await readTopicExclusions(tx, tenant, options.inheritFrom)) {
+      if (!topicIds.includes(id)) excluded.add(id)
+    }
   }
+  await applyTopicExclusions(tx, tenant, cardId, [...excluded], added)
+  const changed = [...new Set([...added, ...excluded])]
+  if (changed.length === 0 && !options.inheritFrom) return []
+  if (removed.length && !options.inheritFrom) {
+    await tx.delete(wikiCardTopics).where(and(eq(wikiCardTopics.userId, userId), eq(wikiCardTopics.cardId, cardId),
+      inArray(wikiCardTopics.topicId, removed)))
+  }
+  const entries = topicIds.flatMap((topicId, sortOrder) => {
+    if (!options.inheritFrom && !added.includes(topicId)) return []
+    const source = options.inheritFrom ? sources.get(topicId) ?? 'manual' : 'manual'
+    return [{ userId, cardId, topicId, sortOrder, source }]
+  })
+  if (entries.length) await tx.insert(wikiCardTopics).values(entries).onConflictDoUpdate({
+    target: [wikiCardTopics.cardId, wikiCardTopics.topicId], set: { source: 'manual' },
+    setWhere: eq(wikiCardTopics.userId, userId),
+  })
+  return changed
 }
 
 export async function insertWikiLog(
