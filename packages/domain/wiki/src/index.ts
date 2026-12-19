@@ -1,4 +1,5 @@
 export { WikiService, type WikiServiceDeps } from './service.ts'
+export { WikiTopicManager } from './topic-manager.ts'
 export { createWikiCardSplitSpec } from './split-loop.ts'
 export { lookupWikiIndex, type WikiIndexLookup } from './wiki-store.ts'
 export { WikiIndexService } from './index-service.ts'

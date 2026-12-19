@@ -165,6 +165,7 @@ export const wikiTopicRuns = pgTable('wiki_topic_runs', {
   tokens: integer('tokens').notNull().default(0),
   processed: integer('processed').notNull().default(0),
   assigned: integer('assigned').notNull().default(0),
+  assignments: jsonb('assignments').notNull().default([]),
   created: integer('created').notNull().default(0),
   guides: integer('guides').notNull().default(0),
   message: text('message').notNull().default(''),

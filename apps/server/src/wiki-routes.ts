@@ -24,6 +24,9 @@ import {
   WikiSplitPreviewHeader,
   WikiSplitPreviewRevisionSchema,
   WikiTopicIdSchema,
+  WikiTopicDecisionSchema,
+  WikiTopicRunIdSchema,
+  WikiTopicSuggestionIdSchema,
   type TenantContext,
 } from '@zhizhi/contracts'
 import { ZhizhiError } from '@zhizhi/errors'
@@ -71,10 +74,25 @@ function parseQuery<T>(schema: ZodType<T>, request: HonoRequest): T {
   return parseInput(schema, Object.fromEntries(entries))
 }
 
-export function createWikiRoutes({ wiki, wikiSearch, wikiIndex, wikiLint }: Pick<
-  ServerDependencies, 'wiki' | 'wikiSearch' | 'wikiIndex' | 'wikiLint'
+export function createWikiRoutes({ wiki, wikiSearch, wikiIndex, wikiLint, wikiTopics }: Pick<
+  ServerDependencies, 'wiki' | 'wikiSearch' | 'wikiIndex' | 'wikiLint' | 'wikiTopics'
 >) {
   const routes = new Hono<{ Variables: { tenant: TenantContext } }>()
+
+  routes.post('/topic-runs', async (c) => {
+    await parseJson(z.strictObject({}), c.req)
+    return c.json(await wikiTopics.start(c.get('tenant')))
+  })
+
+  routes.get('/topic-runs/:id', async (c) => {
+    const id = c.req.param('id')
+    return c.json(await wikiTopics.get(c.get('tenant'), id === 'latest' ? undefined : parseInput(WikiTopicRunIdSchema, id)))
+  })
+
+  routes.post('/topic-suggestions/:id/decision', async (c) => {
+    const id = parseInput(WikiTopicSuggestionIdSchema, c.req.param('id'))
+    return c.json(await wikiTopics.decide(c.get('tenant'), id, await parseJson(WikiTopicDecisionSchema.strict(), c.req)))
+  })
 
   routes.get('/search', async (c) => {
     const input = parseQuery(SearchQuerySchema, c.req)

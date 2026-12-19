@@ -328,6 +328,9 @@ export const WikiTopicRunSchema = z.object({
   tokens: CountSchema,
   message: z.string(),
   suggestions: z.array(WikiTopicSuggestionSchema),
+  assignments: z.array(z.object({
+    cardId: WikiCardIdSchema, cardTitle: TitleSchema, topicId: WikiTopicIdSchema, topicTitle: TitleSchema,
+  })).optional(),
 })
 export type WikiTopicRun = z.infer<typeof WikiTopicRunSchema>
 

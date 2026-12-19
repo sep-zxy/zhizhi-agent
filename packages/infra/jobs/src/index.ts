@@ -1,4 +1,4 @@
-import { and, asc, eq, sql } from 'drizzle-orm'
+import { and, asc, eq, lt, or, sql } from 'drizzle-orm'
 import { asBrand, mintJobId, type JobId, type UserId } from '@zhizhi/brand'
 import type { TenantContext } from '@zhizhi/contracts'
 import { asyncJobs, users, withTenant, type DatabaseHandle } from '@zhizhi/db'
@@ -10,6 +10,7 @@ export type ZhizhiJobType =
   | 'card_diff_quiz'
   | 'card_auto_summary'
   | 'card_auto_link'
+  | 'wiki_topics'
 
 export interface EnqueueJobInput {
   readonly jobType: ZhizhiJobType
@@ -82,7 +83,7 @@ export class DbJobQueue {
       }
 
       const id = mintJobId()
-      await db.insert(asyncJobs).values({
+      const [inserted] = await db.insert(asyncJobs).values({
         id,
         userId: tenant.userId,
         jobType: input.jobType,
@@ -91,8 +92,14 @@ export class DbJobQueue {
         progress: 0,
         payloadJson: input.payload,
         maxAttempts: input.maxAttempts ?? 3,
-      })
-      return id
+      }).onConflictDoNothing({ target: [asyncJobs.userId, asyncJobs.dedupeKey] }).returning()
+      if (inserted) return id
+      if (input.dedupeKey) {
+        const [existing] = await db.select({ id: asyncJobs.id }).from(asyncJobs)
+          .where(and(eq(asyncJobs.userId, tenant.userId), eq(asyncJobs.dedupeKey, input.dedupeKey)))
+        if (existing) return asBrand<JobId>(existing.id)
+      }
+      throw new ZhizhiError({ code: 'CONFLICT', message: '任务已更新，请重试' })
     })
   }
 
@@ -171,6 +178,9 @@ export class DbJobQueue {
       const scope = and(eq(asyncJobs.userId, tenant.userId), eq(asyncJobs.id, jobId))
       const [current] = await db.select().from(asyncJobs).where(scope)
       if (!current) throw new ZhizhiError({ code: 'NOT_FOUND', message: '任务不存在' })
+      if (current.jobType === 'wiki_topics') {
+        throw new ZhizhiError({ code: 'CONFLICT', message: '请从知识库的整理页查看进度或继续整理' })
+      }
       if (!from.includes(current.status) || (current.status === 'cancelled' && this.running.has(jobId))) {
         throw new ZhizhiError({ code: 'CONFLICT', message: '当前任务状态无法执行此操作，请刷新后重试' })
       }
@@ -192,7 +202,7 @@ export class DbJobQueue {
       const [row] = await tx
         .select()
         .from(asyncJobs)
-        .where(and(eq(asyncJobs.userId, tenant.userId), eq(asyncJobs.status, 'queued'),
+        .where(and(eq(asyncJobs.userId, tenant.userId), claimable(),
           jobId === undefined ? undefined : eq(asyncJobs.id, jobId)))
         .orderBy(asc(asyncJobs.createdAt), asc(asyncJobs.id))
         .limit(1)
@@ -203,7 +213,7 @@ export class DbJobQueue {
         .update(asyncJobs)
         .set({ status: 'running', attempts: row.attempts + 1, updatedAt: new Date() })
         .where(and(eq(asyncJobs.id, row.id), eq(asyncJobs.userId, tenant.userId),
-          eq(asyncJobs.status, 'queued'), eq(asyncJobs.attempts, row.attempts)))
+          eq(asyncJobs.status, row.status), eq(asyncJobs.attempts, row.attempts)))
         .returning()
       if (!claimed) return null
 
@@ -252,6 +262,13 @@ export class DbJobQueue {
         controller.signal.throwIfAborted()
       }, controller.signal)
 
+      // A single worker serves all accounts. Yield between pages of a topic run.
+      if (picked.jobType === 'wiki_topics' && result['continue'] === true) {
+        await withTenant(this.dbHandle, tenant, async (db) => {
+          await db.update(asyncJobs).set({ status: 'queued', createdAt: new Date(), updatedAt: new Date() }).where(activeClaim())
+        })
+        return await this.getByIdForTenant(tenant, picked.id)
+      }
       const [finished] = await withTenant(this.dbHandle, tenant, async (db) => {
         return db
           .update(asyncJobs)
@@ -283,7 +300,7 @@ export class DbJobQueue {
     const queued = await this.dbHandle.db
       .select({ userId: asyncJobs.userId })
       .from(asyncJobs)
-      .where(eq(asyncJobs.status, 'queued'))
+      .where(claimable())
       .orderBy(asc(asyncJobs.createdAt))
       .limit(1)
 
@@ -340,4 +357,11 @@ export class DbJobQueue {
       }
     }
   }
+}
+
+// Topic workers renew before each bounded model request. An interrupted job can resume
+// from its persisted cursor, with the new attempt number fencing out the old worker.
+function claimable() {
+  return or(eq(asyncJobs.status, 'queued'), and(eq(asyncJobs.jobType, 'wiki_topics'), eq(asyncJobs.status, 'running'),
+    lt(asyncJobs.updatedAt, new Date(Date.now() - 5 * 60_000))))
 }

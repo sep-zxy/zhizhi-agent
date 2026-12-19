@@ -7,7 +7,7 @@ import { ZhizhiError } from '@zhizhi/errors'
 import type { ServerDependencies } from '../app.ts'
 import { parseInput, parseJson } from './input.ts'
 
-function requireAllowedRoute(input: ModelKeyInput, allowedOrigins: ReadonlySet<string>): void {
+export function requireAllowedRoute(input: Pick<ModelKeyInput, 'provider' | 'baseUrl'>, allowedOrigins: ReadonlySet<string>): void {
   if (input.baseUrl === undefined) {
     if (input.provider !== 'openai' && input.provider !== 'deepseek' && input.provider !== 'zhizhi-faux') {
       throw new ZhizhiError({ code: 'VALIDATION_FAILED', message: '自定义模型服务需要提供 Base URL' })

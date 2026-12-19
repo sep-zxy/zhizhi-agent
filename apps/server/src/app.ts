@@ -67,6 +67,7 @@ import {
 import {
   registerAutoLinkJobHandler,
   registerSummaryJobHandler,
+  WikiTopicManager,
   WikiIndexService,
   WikiLintService,
   WikiSearchService,
@@ -86,7 +87,7 @@ import { LocalFsStorageProvider, type StorageProvider } from '@zhizhi/storage'
 import { authenticateUser, registerUser, signAccessToken, verifyAccessToken } from './auth.ts'
 import { createSecretCipher, type SecretCipher } from './crypto.ts'
 import { createSourceRoutes } from './routes/sources.ts'
-import { createSettingsRoutes } from './routes/settings.ts'
+import { createSettingsRoutes, requireAllowedRoute } from './routes/settings.ts'
 import { createBilibiliRoutes } from './routes/bilibili.ts'
 import { createQuizRoutes, createWrongBookRoutes } from './quiz-routes.ts'
 import { createWikiRoutes } from './wiki-routes.ts'
@@ -98,6 +99,7 @@ export interface ServerDependencies {
   readonly plugins: SourcePluginRegistry
   readonly ingestPipeline: IngestPipelineService
   readonly wiki: WikiService
+  readonly wikiTopics: WikiTopicManager
   readonly wikiSearch: WikiSearchService
   readonly wikiIndex: WikiIndexService
   readonly wikiLint: WikiLintService
@@ -582,7 +584,14 @@ export function createDefaultDependencies(
   registerDiffQuizJobHandler(jobs, quizDeps)
 
   const quiz = new QuizService(quizDeps)
-  const wiki = new WikiService({ ...wikiDeps, jobs, subLoops })
+  const modelBaseOrigins = new Set(['https://api.openai.com', 'https://api.deepseek.com',
+    ...(env['ZHIZHI_MODEL_BASE_URLS'] ?? '').split(',').map(value => value.trim()).filter(Boolean),
+  ])
+  const wikiTopics = new WikiTopicManager({
+    ...wikiDeps, jobs, checkRoute: route => requireAllowedRoute(route, modelBaseOrigins),
+    tokenBudget: z.coerce.number().int().min(1).max(10_000_000).default(100_000).parse(env['ZHIZHI_TOPIC_TOKEN_BUDGET']),
+  })
+  const wiki = new WikiService({ ...wikiDeps, jobs, subLoops, scheduleTopicCard: wikiTopics.scheduleCard })
   const wikiSearch = new WikiSearchService({ dbHandle, storage, embeddingProvider })
   const wikiIndex = new WikiIndexService({ dbHandle, storage })
   const wikiLint = new WikiLintService({ dbHandle })
@@ -621,6 +630,7 @@ export function createDefaultDependencies(
     sessionHistory: new TenantJsonlSessionStore(sessionRoot),
     runAgentTurn: runPiAgentTurn,
     wiki,
+    wikiTopics,
     wikiSearch,
     wikiIndex,
     wikiLint,
@@ -634,9 +644,7 @@ export function createDefaultDependencies(
     jwtSecret,
     ...(inviteCode ? { inviteCodeHash: hashInvite(inviteCode) } : {}),
     secrets,
-    modelBaseOrigins: new Set(['https://api.openai.com', 'https://api.deepseek.com',
-      ...(env['ZHIZHI_MODEL_BASE_URLS'] ?? '').split(',').map(value => value.trim()).filter(Boolean),
-    ]),
+    modelBaseOrigins,
     testModelConnection: runPiSubLoopTask,
     bilibiliFetch: globalThis.fetch,
   }

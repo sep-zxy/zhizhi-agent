@@ -291,6 +291,7 @@ CREATE TABLE IF NOT EXISTS wiki_topic_runs (
   message TEXT NOT NULL DEFAULT '', created_at TIMESTAMPTZ NOT NULL DEFAULT now()
 );
 CREATE INDEX IF NOT EXISTS idx_topic_runs ON wiki_topic_runs(user_id, created_at);
+ALTER TABLE wiki_topic_runs ADD COLUMN IF NOT EXISTS assignments JSONB NOT NULL DEFAULT '[]';
 CREATE UNIQUE INDEX IF NOT EXISTS uq_topic_run_active ON wiki_topic_runs(user_id) WHERE status = 'running';
 
 ${FINALIZE_WIKI_MARKDOWN_SQL}
