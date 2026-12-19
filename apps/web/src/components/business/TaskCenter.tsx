@@ -11,6 +11,7 @@ const jobLabels: ReadonlyMap<string, string> = new Map([
   ['card_diff_quiz', '更新练习题'],
   ['card_auto_summary', '整理知识卡摘要'],
   ['card_auto_link', '关联知识卡'],
+  ['wiki_topics', '整理知识卡主题'],
 ])
 
 const skipReasons = new Map([
@@ -118,12 +119,13 @@ export function TaskCenter({ onClose, jobs, signedIn, onAction, error, loading }
           {job.result?.skippedReason && <p className="small muted">{skipReasons.get(job.result.skippedReason) ?? '本次无需处理'}</p>}
           {job.result?.warnings?.map(warning => <p key={warning} className="small muted">{warning}</p>)}
           {job.errorText && <p className="zz-field-error zz-small">{job.errorText}</p>}
-          <div className="zz-row">
+          {job.jobType === 'wiki_topics' ? <Link className="zz-inline-link"
+            to="/wiki?tab=organize">查看主题整理</Link> : <div className="zz-row">
             {job.status === 'succeeded' && job.result?.sourceId && <Link className="zz-inline-link"
               to={`/sources?source=${encodeURIComponent(job.result.sourceId)}`}>打开整理结果</Link>}
             {(job.status === 'failed' || job.status === 'cancelled') && <TextButton disabled={busy !== null} onClick={() => void perform(job, 'retry')}>{busy === job.id ? '处理中…' : '重试'}</TextButton>}
             {isActiveJob(job.status) && <TextButton disabled={busy !== null} onClick={() => void perform(job, 'cancel')}>{busy === job.id ? '处理中…' : '取消任务'}</TextButton>}
-          </div>
+          </div>}
         </li>)}
       </ul>
     </div>

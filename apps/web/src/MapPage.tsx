@@ -1,6 +1,7 @@
 import { MeadowSelect } from './MeadowSelect.tsx'
 import { useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { Link, useSearchParams } from 'react-router'
+import { buildTopicTree } from '@zhizhi/client-core'
 import type { WikiCardDetail, WikiCardSummary, WikiTopic } from '@zhizhi/contracts'
 import { Icon } from './components/ui/index.tsx'
 import { MeadowField, MeadowDrawing } from './Meadow.tsx'
@@ -52,10 +53,11 @@ function adjacentNodes(library: Library, topic: WikiTopic | undefined, card: Wik
     return [...nodes, ...related.values()]
   }
   if (topic) {
+    const group = buildTopicTree(topics).groupCards(cards).groups.get(topic.id) ?? []
     return [
       ...topics.filter(t => t.id === topic.parentTopicId || t.parentTopicId === topic.id)
         .map(t => topicNode(t, t.id === topic.parentTopicId ? '上级主题' : '子主题')),
-      ...cards.filter(c => c.topicIds.includes(topic.id)).map(c => cardNode(c, '主题知识卡')),
+      ...group.map(c => cardNode(c, c.topicIds.includes(topic.id) ? '主题知识卡' : '子主题知识卡')),
     ]
   }
   return [

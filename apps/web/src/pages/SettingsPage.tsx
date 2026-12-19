@@ -1,4 +1,5 @@
 import { useEffect, useState, type ReactElement } from 'react'
+import { useSearchParams } from 'react-router'
 import QRCode from 'qrcode'
 import type { AuthSession, ZhizhiApiClient } from '@zhizhi/client-core'
 import type { ApiKeySummary, BilibiliPoll, BilibiliStatus, ModelKeyInput, ModelKeyScene } from '@zhizhi/contracts'
@@ -134,7 +135,7 @@ const modelScenes = [
 ] as const
 const sceneDescriptions: Record<ModelKeyScene, string> = {
   main_loop: '检索知识卡并回答问题',
-  sub_loop: '生成导读和候选卡',
+  sub_loop: '生成导读和候选卡，自动归类并整理主题',
   quiz_gen: '根据知识卡出题',
 }
 
@@ -156,7 +157,8 @@ const presets = [
 
 function ModelPanel({ api, token }: { readonly api: ZhizhiApiClient; readonly token: string }): ReactElement {
   const [entries, setEntries] = useState<ApiKeySummary[]>([])
-  const [scene, setScene] = useState<ModelKeyScene>('main_loop')
+  const [params] = useSearchParams()
+  const [scene, setScene] = useState<ModelKeyScene>(() => modelScenes.find(item => item.id === params.get('scene'))?.id ?? 'main_loop')
   const [provider, setProvider] = useState<string>(presets[0].id)
   const [modelId, setModelId] = useState<string>(presets[0].models[0].id)
   const [custom, setCustom] = useState(false)

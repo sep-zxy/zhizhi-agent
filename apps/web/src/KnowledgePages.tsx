@@ -1,5 +1,6 @@
 import { useRef, useState } from 'react'
 import { Link, useSearchParams } from 'react-router'
+import { buildTopicTree } from '@zhizhi/client-core'
 import { Icon } from './components/ui/index.tsx'
 import { MeadowHero } from './Meadow.tsx'
 import { Pages } from './pages/WikiShelf.tsx'
@@ -93,11 +94,12 @@ function CardMatches({ api, token, query, expanded }: Matches) {
 function TopicMatches({ api, token, query }: LibraryAccess & { query: string }) {
   const topics = useReading('topics', () => api.listWikiTopics(token))
   if (!topics.data) return topics.error ? <ReadingStatus state={topics}/> : null
-  const matched = topics.data.filter(t => (t.title + t.guideMarkdown).toLocaleLowerCase().includes(query.toLocaleLowerCase()))
+  const { paths } = buildTopicTree(topics.data)
+  const matched = topics.data.filter(t => (paths.get(t.id) + ' ' + t.guideMarkdown).toLocaleLowerCase().includes(query.toLocaleLowerCase()))
   if (!matched.length) return null
   return <div className="wrap wiki-hits" aria-label="主题">
     {(query ? matched : matched.slice(0, 5)).map(t => <Link className="tag" key={t.id} to={'/wiki?topic=' + encodeURIComponent(t.id)}>
-      # {t.title}</Link>)}
+      # {paths.get(t.id)} · {t.cardCount} 张</Link>)}
   </div>
 }
 

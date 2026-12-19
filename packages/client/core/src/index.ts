@@ -171,3 +171,5 @@ export {
   type UploadSourceRequest,
   type WikiCardDraftSummary,
 } from './api.ts'
+
+export { buildTopicTree, cardTopicChanges } from './wiki-topics.ts'

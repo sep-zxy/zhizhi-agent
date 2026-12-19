@@ -68,7 +68,8 @@ export function ShelfCard({ card, topicNames, progress, preview, activeTopic, ch
   chooseTopic: (id: WikiTopic['id'] | 'none') => void
 }) {
   const category = progressKey(card, progress)
-  const topic = card.topicIds.find(id => id !== activeTopic && topicNames.has(id))
+  const direct = card.topicIds.filter(id => id !== activeTopic && topicNames.has(id))
+  const [topic] = direct
   const label = topic ? topicNames.get(topic) : !activeTopic && !card.topicIds.length ? '未分类' : undefined
   const summary = card.summary.replace(/^#+\s*/u, '').replaceAll('**', '')
   const theme = Array.from(topicNames.keys()).findIndex(id => card.topicIds.includes(id))
@@ -80,6 +81,8 @@ export function ShelfCard({ card, topicNames, progress, preview, activeTopic, ch
     <div className="wiki-tile-meta">
       <time dateTime={card.updatedAt}>{kinds[card.cardKind]} · {dateFormat.format(new Date(card.updatedAt))}</time>
       {label && <button className="wiki-tile-topic" onClick={() => chooseTopic(topic ?? 'none')}>{label}</button>}
+      {direct.length > 1 && <Link className="wiki-tile-topic" to={cardUrl(card.id)} state={{ shelf: true }}
+        aria-label="查看全部所属主题">+{direct.length - 1}</Link>}
       <span className="wiki-progress" data-progress={category} title={`${card.questionCount} 道练习`}>
         {category === 'done' && progress ? `正确率 ${Math.round(progress.accuracy * 100)}%`
           : category === 'reviewing' ? `${progress?.activeWrongCount} 道错题` : progressNames[category]}

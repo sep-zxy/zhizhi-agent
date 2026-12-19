@@ -1,5 +1,6 @@
 import { useState } from 'react'
 import { Link, useLocation, useNavigate, useParams, useSearchParams } from 'react-router'
+import { buildTopicTree, cardTopicChanges } from '@zhizhi/client-core'
 import {
   WIKI_CARD_HARD_MAX_CHARS,
   WIKI_SUMMARY_MAX_CHARS,
@@ -38,13 +39,16 @@ function Editor({ api, token, card, topics, saved, cancel }: Omit<DetailProps, '
   const [personalNote, setNote] = useState(card.personalNote ?? '')
   const [summary, setSummary] = useState(card.summary)
   const [cardKind, setKind] = useState(card.cardKind)
-  const [topicIds, setTopics] = useState(card.topicIds)
+  const [originalTopics] = useState(card.topicIds)
+  const [topicIds, setTopics] = useState(originalTopics)
+  const tree = buildTopicTree(topics)
   const { run, busy, failure } = useAction()
   return <form className="stack wiki-editor" onSubmit={(event) => {
     event.preventDefault()
     void run(async () => {
       saved(await api.updateWikiCard(token, card.id, {
-        title: title.trim(), bodyMarkdown: body.trim(), cardKind, topicIds, personalNote: personalNote.trim() || null,
+        title: title.trim(), bodyMarkdown: body.trim(), cardKind, personalNote: personalNote.trim() || null,
+        ...cardTopicChanges(originalTopics, topicIds),
         ...(summary !== card.summary ? { summary: summary.trim() } : {}),
       }))
     })
@@ -65,10 +69,10 @@ function Editor({ api, token, card, topics, saved, cancel }: Omit<DetailProps, '
       <label>我的笔记<textarea rows={2} className="input" value={personalNote} onChange={e => setNote(e.target.value)}/></label>
       <h3>所属主题</h3>
       <div className="wrap">
-        {topics.map(({ id, title: name }) => <button type="button" key={id} className="filter"
+        {tree.entries.map(([id, name]) => <button type="button" key={id} className="filter"
           aria-pressed={topicIds.includes(id)}
           onClick={() => setTopics(list => list.includes(id) ? list.filter(t => t !== id) : [...list, id])}>{name}</button>)}
-        {!topics.length && <span className="small muted">可在知识目录中新建主题。</span>}
+        <span className="small muted">{topics.length ? 'AI 会保留你手动添加或移除的决定。' : '可在知识库的「整理」页让 AI 创建主题。'}</span>
       </div>
       {failure}
       <div className="wrap">
@@ -215,7 +219,7 @@ function KnowledgeCard({ api, token, id, topics, onChange, deleted, back }: Libr
       }} back={() => selectFace('body')}/>,
     },
   ]
-  const tags = topics.filter(t => card.topicIds.includes(t.id))
+  const tags = buildTopicTree(topics).entries.filter(([topicId]) => card.topicIds.includes(topicId))
   return <>
     <MeadowHero variant="read" title={card.title}
       actions={<div className="wiki-reader-links">
@@ -224,7 +228,7 @@ function KnowledgeCard({ api, token, id, topics, onChange, deleted, back }: Libr
       </div>}
       meta={<div className="wiki-byline">
         {!tags.length && <span>{kinds[card.cardKind]}</span>}
-        {tags.map(t => <Link key={t.id} to={'/wiki?topic=' + encodeURIComponent(t.id)}>{t.title}</Link>)}
+        {tags.map(([topicId, path]) => <Link key={topicId} to={'/wiki?topic=' + encodeURIComponent(topicId)}>{path}</Link>)}
         {card.needsSplit && <span className="tag">建议拆分</span>}
         {!tags.length && <time dateTime={card.updatedAt} title={formatDate(card.updatedAt)}>{card.updatedAt.slice(0, 10)}</time>}
       </div>}/>

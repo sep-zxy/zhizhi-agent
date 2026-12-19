@@ -21,9 +21,17 @@ import {
   WikiLintResultSchema,
   WikiSearchResultSchema,
   WikiTopicSchema,
+  WikiTopicRunSchema,
+  WikiTopicDecisionSchema,
+  CreateWikiTopicInputSchema,
+  UpdateWikiTopicInputSchema,
   WrongBookEntrySchema,
   WrongBookItemSchema,
   type CreateWikiTopicInput,
+  type UpdateWikiTopicInput,
+  type WikiTopicRun,
+  type WikiTopicDecision,
+  type WikiTopicSuggestion,
   type DrawnQuestion,
   type WikiTopic,
   type WrongBookItem,
@@ -409,9 +417,28 @@ export class ZhizhiApiClient {
     return parseOrThrow(z.object({ topics: z.array(WikiTopicSchema) }), raw, '知识主题列表格式错误').topics
   }
 
-  async saveWikiTopic(accessToken: string, input: CreateWikiTopicInput, id?: WikiTopic['id']) {
+  async startWikiTopicRun(accessToken: string) {
+    const raw = await this.requestJson('/api/v1/wiki/topic-runs', { accessToken, method: 'POST', body: {} })
+    return parseOrThrow(WikiTopicRunSchema, raw, '主题整理结果格式错误')
+  }
+
+  async getWikiTopicRun(accessToken: string, id?: NonNullable<WikiTopicRun['id']>) {
+    const raw = await this.requestJson('/api/v1/wiki/topic-runs/' + encodeURIComponent(id ?? 'latest'), { accessToken })
+    return parseOrThrow(WikiTopicRunSchema, raw, '主题整理进度格式错误')
+  }
+
+  async decideWikiTopicSuggestion(accessToken: string, id: WikiTopicSuggestion['id'], input: WikiTopicDecision) {
+    const raw = await this.requestJson('/api/v1/wiki/topic-suggestions/' + encodeURIComponent(id) + '/decision', {
+      accessToken, method: 'POST', body: parseOrThrow(WikiTopicDecisionSchema, input, '请重新查看主题建议'),
+    })
+    return parseOrThrow(WikiTopicRunSchema, raw, '主题建议处理结果格式错误')
+  }
+
+  async saveWikiTopic(accessToken: string, ...[input, id]: [CreateWikiTopicInput] | [UpdateWikiTopicInput, WikiTopic['id']]) {
     const path = '/api/v1/wiki/topics' + (id ? '/' + encodeURIComponent(id) : '')
-    const raw = await this.requestJson(path, { accessToken, method: id ? 'PATCH' : 'POST', body: input })
+    const body = id ? parseOrThrow(UpdateWikiTopicInputSchema, input, '主题修改格式错误')
+      : parseOrThrow(CreateWikiTopicInputSchema, input, '请填写主题名称')
+    const raw = await this.requestJson(path, { accessToken, method: id ? 'PATCH' : 'POST', body })
     return parseOrThrow(z.object({ topic: WikiTopicSchema }), raw, '知识主题格式错误').topic
   }
 

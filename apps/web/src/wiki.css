@@ -419,7 +419,7 @@ body:has(.wiki-preview[open]) { overflow: hidden; }
 }
 .wiki-tile-meta, .wiki-tile-foot { display: flex; align-items: center; gap: 8px; font-size: 14px; color: var(--meadow-muted); }
 .wiki-tile-meta { flex-wrap: wrap; gap: 0 10px; font-size: 13px; min-width: 0; }
-.wiki-tile-topic { position: relative; text-align: left; min-height: 44px; }
+.wiki-tile-topic { position: relative; display: inline-flex; align-items: center; text-align: left; min-height: 44px; overflow-wrap: anywhere; }
 .wiki-tile-topic:hover { color: var(--zz-brand-color); text-decoration: underline; text-underline-offset: 4px; }
 .wiki-tile-foot :is(a,button) { position: relative; display: inline-flex; justify-content: center; gap: 5px; align-items: center; min-height: 44px; min-width: 44px; }
 .wiki-tile-foot a { color: var(--zz-brand-color); font-weight: 650; }
@@ -471,6 +471,19 @@ body:has(.wiki-preview[open]) { overflow: hidden; }
 
 .wiki-report { width: min(820px,100%); margin: 18px auto; }
 .wiki-report > .row-between { color: var(--meadow-muted); font-size: 14px; margin-bottom: 12px; }
+.wiki-topic-report { background: #f2f6eb; color: var(--meadow-ink); border-radius: 19px; padding: clamp(16px, 3vw, 24px); line-height: 1.7; }
+.wiki-topic-report > header { flex-wrap: wrap; gap: 8px; }
+.wiki-topic-report h2 { color: var(--meadow-ink); }
+.wiki-topic-report > p a { color: var(--zz-brand-color); text-decoration: underline; text-underline-offset: 3px; }
+.wiki-topic-report [role=status] p, .wiki-topic-report [role=alert] { margin-top: 10px; }
+.wiki-topic-report h3 { margin: 18px 0 8px; font-size: 16px; }
+.wiki-topic-report .wiki-findings > .wrap { padding-bottom: 12px; }
+.wiki-topic-report .wiki-findings :is(.btn.compact, .text-btn) { min-height: 44px; }
+.wiki-assignment { display: grid; grid-template-columns: minmax(0, 3fr) auto minmax(0, 2fr); align-items: center; gap: 12px; }
+.wiki-assignment a { color: var(--zz-brand-color); padding-block: 10px; }
+.wiki-assignment a:hover { text-decoration: underline; }
+.wiki-guide-changes { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(255px, 100%), 1fr)); gap: 12px; margin-bottom: 12px; }
+.wiki-guide-changes section { background: var(--meadow-paper); padding: 14px; border-radius: 12px; font-size: 14px; white-space: pre-wrap; }
 .wiki-links, .wiki-findings, .wiki-history { border-top: 1px solid var(--meadow-line); }
 .wiki-findings > summary, .wiki-links > summary {
   cursor: pointer; padding-block: 16px; font-size: 16px; font-weight: 600; color: var(--meadow-ink);

@@ -1,11 +1,13 @@
-import { useRef, useState } from 'react'
+import { useMemo, useRef, useState } from 'react'
 import { Link, useSearchParams } from 'react-router'
+import { buildTopicTree } from '@zhizhi/client-core'
 import type { WikiCardSummary, WikiTopic } from '@zhizhi/contracts'
 import { MeadowHero } from '../Meadow.tsx'
 import { MeadowSelect } from '../MeadowSelect.tsx'
 import { kinds, Pages, Preview, progressKey, progressNames,
   ShelfCard, ShelfIcon, useReturnPosition } from './WikiShelf.tsx'
 import { PracticeHistory } from './WikiPractice.tsx'
+import { WikiTopicReport } from './WikiTopicReport.tsx'
 import { WikiConfirm, cardUrl, LibraryTabs, LoginPrompt, ReadingStatus, useAction, useReading, type LibraryAccess, type WikiProps } from './WikiShared.tsx'
 import { Icon } from '../components/ui/index.tsx'
 import { MarkdownPreview } from '../components/business/MarkdownPreview.tsx'
@@ -15,27 +17,36 @@ function TopicEditor({ api, token, topics, topic, done }: LibraryAccess & {
   topic: WikiTopic | undefined
   done: (topic?: WikiTopic) => void
 }) {
-  const [title, setTitle] = useState(topic?.title ?? '')
-  const [guide, setGuide] = useState(topic?.guideMarkdown ?? '')
-  const [parent, setParent] = useState<string>(topic?.parentTopicId ?? '')
+  const [original] = useState(topic)
+  const [title, setTitle] = useState(original?.title ?? '')
+  const [guide, setGuide] = useState(original?.guideMarkdown ?? '')
+  const [parent, setParent] = useState<string>(original?.parentTopicId ?? '')
+  const tree = useMemo(() => buildTopicTree(topics), [topics])
+  const parentTopicId = topics.find(t => t.id === parent)?.id ?? null
+  const changes = {
+    ...(title.trim() !== original?.title ? { title: title.trim() } : {}),
+    ...(guide !== original?.guideMarkdown ? { guideMarkdown: guide } : {}),
+    ...(parentTopicId !== original?.parentTopicId ? { parentTopicId } : {}),
+  }
   const { busy, run, failure } = useAction()
   return <form className="stack wiki-editor unit" onSubmit={(event) => {
     event.preventDefault()
     void run(async () => {
-      done(await api.saveWikiTopic(token, {
-        title, guideMarkdown: guide, parentTopicId: topics.find(t => t.id === parent)?.id ?? null,
-      }, topic?.id))
+      done(original ? await api.saveWikiTopic(token, changes, original.id)
+        : await api.saveWikiTopic(token, { title, guideMarkdown: guide, parentTopicId }))
     })
   }}>
     <label>主题名称<input className="input" required value={title} onChange={e => setTitle(e.target.value)}/></label>
     <label>上级主题<MeadowSelect aria-label="上级主题" className="input" value={parent} onChange={e => setParent(e.target.value)}>
       <option value="">无</option>
-      {topics.filter(t => t.id !== topic?.id).map(t => <option value={t.id} key={t.id}>{t.title}</option>)}
+      {tree.entries.filter(([id]) => id === original?.parentTopicId || tree.canParent(id, original?.id))
+        .map(([id, path]) => <option value={id} key={id}>{path}</option>)}
     </MeadowSelect></label>
-    <label>主题导读<textarea className="input" rows={3} value={guide} onChange={e => setGuide(e.target.value)}/></label>
+    <label>主题导读<textarea className="input" rows={3} value={guide} placeholder="留空后，AI 整理主题时会根据知识卡生成导读"
+      onChange={e => setGuide(e.target.value)}/></label>
     {failure}
     <div className="wrap">
-      <button className="btn compact dark" type="submit" disabled={!title.trim() || busy}>保存主题</button>
+      <button className="btn compact dark" type="submit" disabled={!title.trim() || busy || !Object.keys(changes).length}>保存主题</button>
       {topic && <WikiConfirm label="删除主题" busy={busy} message={`确定删除主题“${topic.title}”？知识卡仍将保留。`}
         confirm={() => void run(async () => {
           await api.deleteWikiTopic(token, topic.id)
@@ -45,7 +56,7 @@ function TopicEditor({ api, token, topics, topic, done }: LibraryAccess & {
   </form>
 }
 
-function Organize({ api, token }: LibraryAccess) {
+function CardReport({ api, token }: LibraryAccess) {
   const check = useReading('lint', () => api.lintWiki(token))
   if (!check.data) return <ReadingStatus state={check}/>
   const report = check.data
@@ -82,7 +93,7 @@ function Directory({ api, token, todos }: LibraryAccess & { todos: boolean }) {
   const state = new Map(stats.data?.map(item => [item.cardId, item]))
   const topic = topics.data?.find(t => t.id === params.get('topic'))
   const uncategorized = params.get('topic') === 'none'
-  const topicNames = new Map(topics.data?.map(t => [t.id, t.title]))
+  const tree = useMemo(() => buildTopicTree(topics.data ?? []), [topics.data])
   const list = params.get('layout') === 'list'
   const order = params.get('sort') || (query.trim() ? 'relevance' : 'updated')
   const period = Number(params.get('recent'))
@@ -90,14 +101,14 @@ function Directory({ api, token, todos }: LibraryAccess & { todos: boolean }) {
   const progress = params.get('progress')
   const filtered = !!(kind || progress || topic || uncategorized || period || query)
   const now = Date.now()
-  const collection = (cards.data ?? []).filter((card) => {
+  const { all, groups } = tree.groupCards((cards.data ?? []).filter((card) => {
     if (!todos) return true
     const stage = progressKey(card, state.get(card.id))
     return stage === 'ready' || stage === 'reviewing'
-  })
+  }))
+  const selectedTopic = uncategorized ? 'none' : topic?.id ?? ''
+  const collection = selectedTopic ? groups.get(selectedTopic) ?? [] : all
   const visible = collection.filter((card) => {
-    if (topic && !card.topicIds.includes(topic.id)) return false
-    if (uncategorized && card.topicIds.length) return false
     if (kind && card.cardKind !== kind) return false
     if (period && Date.parse(card.updatedAt) < now - period * 86400000) return false
     const stage = progressKey(card, state.get(card.id))
@@ -112,20 +123,11 @@ function Directory({ api, token, todos }: LibraryAccess & { todos: boolean }) {
     }
     return b.updatedAt.localeCompare(a.updatedAt)
   })
-  const counts = new Map<WikiTopic['id'] | 'none', number>()
-  for (const card of collection) {
-    if (!card.topicIds.length) counts.set('none', (counts.get('none') ?? 0) + 1)
-    for (const id of card.topicIds) counts.set(id, (counts.get(id) ?? 0) + 1)
-  }
   const topicItems = [
-    { id: '', title: '全部主题', count: collection.length },
-    ...(topics.data ?? []).map((t) => {
-      const parent = t.parentTopicId && topicNames.get(t.parentTopicId)
-      return { id: t.id, title: parent ? parent + ' / ' + t.title : t.title, count: counts.get(t.id) ?? 0 }
-    }),
-    { id: 'none', title: '未分类', count: counts.get('none') ?? 0 },
+    { id: '', title: '全部主题', count: all.length },
+    ...tree.entries.map(([id, title]) => ({ id, title, count: groups.get(id)?.length ?? 0 })),
+    { id: 'none', title: '未分类', count: groups.get('none')?.length ?? 0 },
   ]
-  const selectedTopic = uncategorized ? 'none' : topic?.id ?? ''
   const practiceCards = visible.filter(card => card.questionCount > 0)
   const latest = practiceCards.reduce<WikiCardSummary | undefined>((last, card) => {
     const when = state.get(card.id)?.lastAttemptAt
@@ -173,7 +175,7 @@ function Directory({ api, token, todos }: LibraryAccess & { todos: boolean }) {
         <LibraryTabs active={todos ? '待学' : '全部知识卡'}/>
         <div className="wiki-result-bar">
           <MeadowSelect className="wiki-topic-picker" aria-label="主题" value={selectedTopic}
-            displayValue={topic?.title ?? (uncategorized ? '未分类' : '全部主题')}
+            displayValue={topic ? tree.paths.get(topic.id) ?? topic.title : uncategorized ? '未分类' : '全部主题'}
             onChange={e => change('topic', e.target.value)}>
             {topicItems.map(item => <option key={item.id} value={item.id}>{item.title} · {item.count}</option>)}
           </MeadowSelect>
@@ -236,7 +238,7 @@ function Directory({ api, token, todos }: LibraryAccess & { todos: boolean }) {
           </div>
         </aside>
         <div className="wiki-results">
-          {editor && topics.data && <TopicEditor api={api} token={token} key={editor} topics={topics.data}
+          {editor && topics.data && <TopicEditor api={api} token={token} key={editor + selectedTopic} topics={topics.data}
             topic={editor === 'edit' ? topic : undefined} done={(updated) => {
               refresh()
               change('topic', updated?.id ?? '')
@@ -250,7 +252,7 @@ function Directory({ api, token, todos }: LibraryAccess & { todos: boolean }) {
           {!ready ? <ReadingStatus state={!topics.data ? topics : !cards.data ? cards : stats}/> : visible.length ? <>
             <div className={`wiki-tiles ${list ? 'is-list' : ''}`}>
               {visible.slice(start, start + pageSize).map(card => <ShelfCard key={card.id} card={card}
-                topicNames={topicNames} activeTopic={selectedTopic} chooseTopic={id => change('topic', id)}
+                topicNames={tree.paths} activeTopic={selectedTopic} chooseTopic={id => change('topic', id)}
                 progress={state.get(card.id)} preview={() => setPreview(card)}/>)}
             </div>
             <Pages current={page} total={total} jump={(n) => {
@@ -281,7 +283,10 @@ function Library({ api, token }: LibraryAccess) {
       <LibraryTabs active={tab === 'history' ? '练习记录' : '整理'}/>
       {tab === 'history' ? <section className="wiki-report">
         {history.data ? <PracticeHistory api={api} token={token} cards={history.data}/> : <ReadingStatus state={history}/>}
-      </section> : <Organize api={api} token={token}/>}
+      </section> : <>
+        <WikiTopicReport api={api} token={token}/>
+        <CardReport api={api} token={token}/>
+      </>}
     </div>
   </>
 }
