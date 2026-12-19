@@ -7,6 +7,8 @@ import {
   type SourceId,
   type TodoId,
   type TopicId,
+  type TopicRunId,
+  type TopicSuggestionId,
   type WikiEdgeId,
   type WikiLogId,
 } from '@zhizhi/brand'
@@ -106,6 +108,8 @@ export const CreateWikiCardInputSchema = z.object({
 export type CreateWikiCardInput = z.infer<typeof CreateWikiCardInputSchema>
 
 export const UpdateWikiCardInputSchema = CreateWikiCardInputSchema.omit({ todoId: true, sourceDraftId: true }).partial().extend({
+  addTopicIds: SetCardTopicsInputSchema.shape.topicIds.optional(),
+  removeTopicIds: SetCardTopicsInputSchema.shape.topicIds.optional(),
   masteryLevel: MasteryLevelSchema.optional(),
 })
 export type UpdateWikiCardInput = z.infer<typeof UpdateWikiCardInputSchema>
@@ -293,6 +297,39 @@ export const WikiTopicSchema = z.object({
   createdAt: z.iso.datetime(),
 })
 export type WikiTopic = z.infer<typeof WikiTopicSchema>
+
+export const WikiTopicRunIdSchema = IdSchema.transform(asBrand<TopicRunId>)
+export const WikiTopicSuggestionIdSchema = IdSchema.transform(asBrand<TopicSuggestionId>)
+export const WikiTopicSuggestionSchema = z.object({
+  id: WikiTopicSuggestionIdSchema,
+  revision: IdSchema,
+  kind: z.enum(['rename', 'merge', 'move', 'delete', 'guide', 'detach']),
+  topicId: WikiTopicIdSchema,
+  title: TitleSchema,
+  targetId: WikiTopicIdSchema.nullable().optional(),
+  targetTitle: TitleSchema.optional(),
+  cardId: WikiCardIdSchema.optional(),
+  reason: TextSchema,
+  impact: TextSchema,
+  currentGuide: TextSchema,
+  proposedGuide: TextSchema,
+})
+export type WikiTopicSuggestion = z.infer<typeof WikiTopicSuggestionSchema>
+export const WikiTopicDecisionSchema = z.object({ action: z.enum(['accept', 'ignore']), revision: IdSchema })
+export type WikiTopicDecision = z.infer<typeof WikiTopicDecisionSchema>
+export const WikiTopicRunSchema = z.object({
+  id: WikiTopicRunIdSchema.nullable(),
+  status: z.enum(['idle', 'running', 'completed', 'partial', 'failed']),
+  processed: CountSchema,
+  remaining: CountSchema,
+  assigned: CountSchema,
+  created: CountSchema,
+  guides: CountSchema,
+  tokens: CountSchema,
+  message: z.string(),
+  suggestions: z.array(WikiTopicSuggestionSchema),
+})
+export type WikiTopicRun = z.infer<typeof WikiTopicRunSchema>
 
 export const WikiLogActionSchema = z.enum([
   'card_created',

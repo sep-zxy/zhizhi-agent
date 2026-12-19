@@ -3,6 +3,8 @@ import {
   text,
   boolean,
   integer,
+  serial,
+  primaryKey,
   jsonb,
   timestamp,
   uniqueIndex,
@@ -109,6 +111,8 @@ export const wikiCardVersions = pgTable('wiki_card_versions', {
 ])
 
 export const wikiTopics = pgTable('wiki_topics', {
+  guideSource: text('guide_source').$type<'manual' | 'ai' | 'empty'>().notNull().default('manual'),
+  revision: integer('revision').notNull().default(1),
   id: text('id').primaryKey(),
   userId: text('user_id').notNull().references(() => users.id, { onDelete: 'cascade' }),
   parentTopicId: text('parent_topic_id'),
@@ -122,6 +126,7 @@ export const wikiTopics = pgTable('wiki_topics', {
 ])
 
 export const wikiCardTopics = pgTable('wiki_card_topics', {
+  source: text('source').$type<'manual' | 'ai'>().notNull().default('manual'),
   userId: text('user_id').notNull().references(() => users.id, { onDelete: 'cascade' }),
   cardId: text('card_id').notNull().references(() => wikiCards.id, { onDelete: 'cascade' }),
   topicId: text('topic_id').notNull().references(() => wikiTopics.id, { onDelete: 'cascade' }),
@@ -130,6 +135,41 @@ export const wikiCardTopics = pgTable('wiki_card_topics', {
   uniqueIndex('uq_card_topic').on(t.cardId, t.topicId),
   index('idx_card_topics_user').on(t.userId),
 ])
+
+export const wikiTopicChanges = pgTable('wiki_topic_changes', {
+  seq: serial('seq').primaryKey(),
+  userId: text('user_id').notNull().references(() => users.id, { onDelete: 'cascade' }),
+  kind: text('kind').$type<'card' | 'match' | 'review'>().notNull(),
+  objectId: text('object_id').notNull(),
+  reason: text('reason').notNull(),
+  runId: text('run_id'),
+  payload: jsonb('payload').notNull().default({}),
+  done: boolean('done').notNull().default(false),
+}, t => [index('idx_topic_pending').on(t.userId, t.done, t.seq)])
+
+export const wikiTopicDecisions = pgTable('wiki_topic_decisions', {
+  userId: text('user_id').notNull().references(() => users.id, { onDelete: 'cascade' }),
+  id: text('id').notNull(),
+  kind: text('kind').notNull(),
+  cardId: text('card_id'),
+  topicId: text('topic_id'),
+  status: text('status').notNull().default('pending'),
+  payload: jsonb('payload').notNull().default({}),
+}, t => [primaryKey({ columns: [t.userId, t.id] }), index('idx_topic_decisions').on(t.userId, t.topicId, t.cardId)])
+
+export const wikiTopicRuns = pgTable('wiki_topic_runs', {
+  id: text('id').primaryKey(),
+  userId: text('user_id').notNull().references(() => users.id, { onDelete: 'cascade' }),
+  through: integer('through').notNull(),
+  status: text('status').$type<'running' | 'partial' | 'completed' | 'failed'>().notNull(),
+  tokens: integer('tokens').notNull().default(0),
+  processed: integer('processed').notNull().default(0),
+  assigned: integer('assigned').notNull().default(0),
+  created: integer('created').notNull().default(0),
+  guides: integer('guides').notNull().default(0),
+  message: text('message').notNull().default(''),
+  createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
+}, t => [index('idx_topic_runs').on(t.userId, t.createdAt)])
 
 export const wikiEdges = pgTable('wiki_edges', {
   id: text('id').primaryKey(),
