@@ -399,7 +399,7 @@ it('renders structured model drafts, removes foreign links and rejects invalid g
     }), modelId: 'fixture', provider: 'test', tokensUsed: 0, isFaux: false,
   })
   const runSubLoop = vi.fn(async (_params: SubLoopTaskParams) => makeResult(related))
-  const wiki = new WikiService({ dbHandle, storage, jobs: new DbJobQueue(dbHandle), runSubLoop })
+  const wiki = new WikiService({ dbHandle, storage, jobs: new DbJobQueue(dbHandle), runSubLoop, decryptSecret: () => 'fixture' })
   const results = await wiki.previewSplit(tenant, source, { splitInstruction: '按练习方式拆分' })
   expect(results).toMatchObject({ isFaux: false, draftCards: [{ tempKey: 'draft-1' }, { tempKey: 'draft-2' }] })
   const prompt = runSubLoop.mock.calls[0]?.[0].userPrompt

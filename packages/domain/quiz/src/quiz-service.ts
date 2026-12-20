@@ -48,7 +48,7 @@ export class QuizService {
     const snapshot = await withQuizLock(this.deps.dbHandle, tenant, 'share', async (db) => {
       const card = await readOwnedCard(db, tenant, cardId)
       if (!card) throw quizNotFound()
-      const modelRoute = await readQuizRoute(db, tenant)
+      const modelRoute = await readQuizRoute(db, tenant, this.deps.decryptSecret)
       const body = await readCardBody(this.deps.storage, tenant, cardId, card.filePath)
       const existingCoverage = await listCoverage(db, tenant, cardId)
       return { card, body, existingCoverage, modelRoute }

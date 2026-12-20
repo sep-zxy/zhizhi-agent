@@ -10,6 +10,9 @@
   },
   "scripts": {
     "dev": "pnpm --parallel --filter @zhizhi/server --filter @zhizhi/web run dev",
+    "preview:live": "pnpm --parallel --filter @zhizhi/server --filter @zhizhi/web run preview:live",
+    "preview:local": "pnpm --parallel --filter @zhizhi/server --filter @zhizhi/web run preview:local",
+    "preview:demo": "pnpm --filter @zhizhi/web exec vite build --outDir ../server/.zhizhi/demo/web && pnpm --filter @zhizhi/server exec tsx src/demo.ts",
     "dev:server": "pnpm --filter @zhizhi/server run dev",
     "dev:web": "pnpm --filter @zhizhi/web run dev",
     "build": "pnpm run build:packages && pnpm --filter @zhizhi/web run build",

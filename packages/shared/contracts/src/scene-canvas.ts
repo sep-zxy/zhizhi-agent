@@ -1,5 +1,7 @@
+import { asBrand, type SessionId } from '@zhizhi/brand'
 import { z } from 'zod'
 import { McqQuestionPayloadSchema } from './quiz.ts'
+import { SourceJobIdSchema } from './sources.ts'
 
 /**
  * ADR-06 按功能分类的 6 个预设情境独立页面。
@@ -81,6 +83,16 @@ export const CitationSchema = z.object({
 })
 export type Citation = z.infer<typeof CitationSchema>
 
+export const ChatHistorySchema = z.object({
+  sessionId: z.string().min(1).transform(asBrand<SessionId>).nullable(),
+  messages: z.array(z.object({
+    role: z.enum(['user', 'assistant']),
+    content: z.string(),
+    citations: z.array(CitationSchema),
+  })),
+})
+export type ChatHistory = z.infer<typeof ChatHistorySchema>
+
 /**
  * 双通道 SSE 协议：同时承载自然语言流与受控画布卡片指令。
  */
@@ -107,6 +119,7 @@ export type SseEvent = z.infer<typeof SseEventSchema>
 
 export const ChatTurnRequestSchema = z.object({
   sessionId: z.string().optional(),
+  sourceJobId: SourceJobIdSchema.optional(),
   pageScene: PageSceneSchema.default('chat_qa'),
   message: z.string().min(1).max(8000),
   switches: UiSwitchStateSchema.default({

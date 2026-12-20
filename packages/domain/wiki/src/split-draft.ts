@@ -159,7 +159,7 @@ function fallbackDraft({ title, cardKind, bodyMarkdown, personalNote }: SplitSou
 
 export async function generateSplitPreview(
   dbHandle: DatabaseHandle, storage: StorageProvider, tenant: TenantContext, cardId: CardId, input: SplitPreviewInput,
-  runSubLoop = runPiSubLoopTask,
+  runSubLoop = runPiSubLoopTask, decryptSecret?: Parameters<typeof readSubLoopModelRoute>[2],
 ): Promise<SplitPreviewResult & { revision: string }> {
   const { splitInstruction } = parseWikiInput(SplitPreviewInputSchema, input, 'Invalid Wiki split preview input')
   const snapshot = await withWikiRead(dbHandle, tenant, async (tx) => {
@@ -167,7 +167,7 @@ export async function generateSplitPreview(
     const document = await readCardMarkdown(storage, tenant, row.filePath, cardId)
     const source = { ...row, bodyMarkdown: document.bodyMarkdown, personalNote: document.personalNote }
     const practice = await readSplitPractice(tx, tenant, cardId)
-    const route = await readSubLoopModelRoute(tx, tenant)
+    const route = await readSubLoopModelRoute(tx, tenant, decryptSecret)
     const modelRoute = route?.provider === 'zhizhi-faux' ? undefined : route
     const profiles = modelRoute ? await readCardProfiles(tx, tenant, cardId) : []
     const candidates = profiles.map(profile => ({ profile, similarity: scoreCardSimilarity(source, profile).similarity }))

@@ -21,6 +21,8 @@ import {
 import { openAICompletionsApi } from '@earendil-works/pi-ai/api/openai-completions.lazy'
 import { deepseekProvider } from '@earendil-works/pi-ai/providers/deepseek'
 import { openaiProvider } from '@earendil-works/pi-ai/providers/openai'
+import { z } from 'zod'
+import { WikiCardDetailSchema } from '@zhizhi/contracts'
 import { ZhizhiError } from '@zhizhi/errors'
 
 export type LlmScene = 'main_loop' | 'sub_loop' | 'quiz_gen'
@@ -40,6 +42,8 @@ export interface ResolvedModelTarget {
   readonly apiKey?: string
   readonly isFaux: boolean
 }
+
+export const FAUX_MODEL_ROUTE: ModelRouteSpec = { provider: 'zhizhi-faux', modelId: 'zhizhi-dev-mock' }
 
 function buildCustomOpenAiCompatibleProvider(spec: ModelRouteSpec): Provider<'openai-completions'> {
   const providerId = spec.provider
@@ -93,65 +97,87 @@ export function createDeterministicFauxProvider(): FauxProviderHandle {
     ],
   })
 
-  handle.setResponses([
-    (context: TranscriptContext): AssistantMessage => {
-      const last = context.messages[context.messages.length - 1]
-      if (!last) {
-        return fauxAssistantMessage('你好，我是运行在 Pi Agent Core 上的知枝助手。')
+  const respond = (context: TranscriptContext): AssistantMessage => {
+    const last = context.messages[context.messages.length - 1]
+    if (!last) {
+      return fauxAssistantMessage('你好，我是运行在 Pi Agent Core 上的知枝助手。')
+    }
+
+    // 工具结果回传后，生成最终自然语言回复
+    if (last.role === 'toolResult') {
+      if (last.isError) {
+        return fauxAssistantMessage(`工具 ${last.toolName} 执行受限：${extractText(last.content)}`)
+      }
+      if (last.toolName === 'kb_search') {
+        const { hits } = z.object({
+          hits: z.array(z.object({ card: WikiCardDetailSchema.pick({ id: true }) })),
+        }).parse(last.details)
+        if (!hits.length) return fauxAssistantMessage('知识库里没找到匹配的卡片。当前只做关键词检索，试试更短的关键词。')
+        return fauxAssistantMessage(hits.map(({ card }) => fauxToolCall('kb_read_card', { cardId: card.id })))
+      }
+      if (last.toolName === 'kb_read_card') {
+        const excerpts: string[] = []
+        for (const message of [...context.messages].reverse()) {
+          if (message.role !== 'toolResult' || message.toolName !== 'kb_read_card') break
+          if (message.isError) continue
+          const { card } = z.object({ card: WikiCardDetailSchema }).parse(message.details)
+          excerpts.unshift(`**《${card.title}》**\n\n${card.bodyMarkdown.slice(0, 500)}`)
+        }
+        return fauxAssistantMessage('以下是知识库原文片段（未配置对话模型）。\n\n' + excerpts.join('\n\n'))
+      }
+      if (last.toolName === 'dispatch_ingest_subloop') return fauxAssistantMessage(`信源处理回执：${extractText(last.content)}`)
+      return fauxAssistantMessage(`已完成工具 ${last.toolName} 调用，并同步更新了你的知识与画布状态。`)
+    }
+
+    // 首次用户提问：按需触发真实 Pi Agent 工具调用
+    if (last.role === 'user') {
+      const text = extractText(last.content)
+      const systemMsg = context.messages.find(m => m.role === 'system')
+      const declaredToolNames = new Set((systemMsg?.toolsAdded ?? []).map(t => t.name))
+
+      if (declaredToolNames.has('dispatch_ingest_subloop')
+        && (extractText(systemMsg?.content ?? '').includes('本轮已关联一个上传任务') || /https?:\/\//u.test(text))) {
+        return fauxAssistantMessage([fauxToolCall('dispatch_ingest_subloop', {})])
       }
 
-      // 工具结果回传后，生成最终自然语言回复
-      if (last.role === 'toolResult') {
-        if (last.isError) {
-          return fauxAssistantMessage(`工具 ${last.toolName} 执行受限：${extractText(last.content)}`)
-        }
-        return fauxAssistantMessage(`已完成工具 ${last.toolName} 调用，并同步更新了你的知识与画布状态。`)
+      if (/出题|选择题|练习|测验/.test(text) && declaredToolNames.has('quiz_generate_mcq')) {
+        return fauxAssistantMessage([
+          fauxText('好的，我先调用选择题工具为你生成练习题并投递到未钉住的画布槽位。'),
+          fauxToolCall('quiz_generate_mcq', {
+            dimension: 'understanding',
+            topic: text,
+          }),
+        ])
       }
 
-      // 首次用户提问：按需触发真实 Pi Agent 工具调用
-      if (last.role === 'user') {
-        const text = extractText(last.content)
-        const systemMsg = context.messages.find(m => m.role === 'system')
-        const declaredToolNames = new Set((systemMsg?.toolsAdded ?? []).map(t => t.name))
-
-        if (/出题|选择题|练|测/.test(text) && declaredToolNames.has('quiz_generate_mcq')) {
-          return fauxAssistantMessage([
-            fauxText('好的，我先调用选择题工具为你生成练习题并投递到未钉住的画布槽位。'),
-            fauxToolCall('quiz_generate_mcq', {
-              dimension: 'understanding',
-              topic: text,
-            }),
-          ])
-        }
-
-        if (/出题|选择题|练|测/.test(text) && !declaredToolNames.has('quiz_generate_mcq')) {
-          return fauxAssistantMessage(
-            '你当前关闭了「选择题」开关，Pi Agent 本轮工具白名单中不包含出题工具，因此无法出题；请先打开开关。',
-          )
-        }
-
-        if (/存卡|知识卡|沉淀/.test(text) && declaredToolNames.has('draft_wiki_card')) {
-          return fauxAssistantMessage([
-            fauxText('已开启「生成知识卡」技能，我先查重并生成草稿供你预览确认。'),
-            fauxToolCall('draft_wiki_card', {
-              title: '对话沉淀知识卡草稿',
-              summary: text,
-            }),
-          ])
-        }
-
-        if (declaredToolNames.has('kb_search')) {
-          return fauxAssistantMessage([
-            fauxToolCall('kb_search', { query: text }),
-          ])
-        }
-
-        return fauxAssistantMessage(`已收到你的问题：“${text}”。`)
+      if (/出题|选择题|练习|测验/.test(text) && !declaredToolNames.has('quiz_generate_mcq')) {
+        return fauxAssistantMessage(
+          '你当前关闭了「选择题」开关，Pi Agent 本轮工具白名单中不包含出题工具，因此无法出题；请先打开开关。',
+        )
       }
 
-      return fauxAssistantMessage('对话已完成。')
-    },
-  ])
+      if (/存卡|知识卡|沉淀/.test(text) && declaredToolNames.has('draft_wiki_card')) {
+        return fauxAssistantMessage([
+          fauxText('已开启「生成知识卡」技能，我先查重并生成草稿供你预览确认。'),
+          fauxToolCall('draft_wiki_card', {
+            title: '对话沉淀知识卡草稿',
+            summary: text,
+          }),
+        ])
+      }
+
+      if (declaredToolNames.has('kb_search')) {
+        return fauxAssistantMessage([
+          fauxToolCall('kb_search', { query: text.replace(/^(?:请|帮我|查一下|搜索|查找|上次|之前|关于)+|(?:怎么|如何|是什么|有哪些|的卡片|的知识卡).*|[？?。！!]+$/gu, '').trim() || text }),
+        ])
+      }
+
+      return fauxAssistantMessage(`已收到你的问题：“${text}”。`)
+    }
+
+    return fauxAssistantMessage('对话已完成。')
+  }
+  handle.setResponses([respond, respond, respond])
 
   return handle
 }

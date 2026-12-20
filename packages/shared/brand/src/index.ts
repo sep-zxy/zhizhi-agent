@@ -8,8 +8,11 @@ export type Branded<T extends string, B extends string> = T & { readonly [brandS
 export type UserId = Branded<string, 'UserId'>
 export type SourceId = Branded<string, 'SourceId'>
 export type CardId = Branded<string, 'CardId'>
+export type DraftId = Branded<string, 'DraftId'>
 export type CardVersionId = Branded<string, 'CardVersionId'>
 export type TopicId = Branded<string, 'TopicId'>
+export type TopicRunId = Branded<string, 'TopicRunId'>
+export type TopicSuggestionId = Branded<string, 'TopicSuggestionId'>
 export type WikiLogId = Branded<string, 'WikiLogId'>
 export type WikiEdgeId = Branded<string, 'WikiEdgeId'>
 export type QuestionId = Branded<string, 'QuestionId'>
@@ -60,6 +63,7 @@ export function asBrand<T extends Branded<string, string>>(value: string): T {
 export const mintUserId = (): UserId => mintId<UserId>('usr')
 export const mintSourceId = (): SourceId => mintId<SourceId>('src')
 export const mintCardId = (): CardId => mintId<CardId>('crd')
+export const mintDraftId = (): DraftId => mintId<DraftId>('drf')
 export const mintCardVersionId = (): CardVersionId => mintId<CardVersionId>('cvr')
 export const mintTopicId = (): TopicId => mintId<TopicId>('tpc')
 export const mintWikiLogId = (): WikiLogId => mintId<WikiLogId>('wlg')

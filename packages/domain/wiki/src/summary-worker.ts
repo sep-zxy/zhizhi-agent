@@ -10,13 +10,15 @@ import type { StorageProvider } from '@zhizhi/storage'
 import { readCardTopics, syncTopicDirectories } from './index-service.ts'
 import { hashMarkdown, serializeCardMarkdown } from './md-codec.ts'
 import { extractSearchTerms } from './search-terms.ts'
+import { recordTopicChanges } from './topic-changes.ts'
 import { refreshCardEmbedding } from './wiki-embedding.ts'
-import { insertWikiLog, ownedCard, readCardMarkdown, readSubLoopModelRoute, withWikiRead, withWikiWrite } from './wiki-store.ts'
+import { insertWikiLog, ownedCard, readCardMarkdown, readSubLoopModelRoute, withWikiRead, withWikiWrite, type DecryptWikiSecret } from './wiki-store.ts'
 import { parseWikiInput } from './wiki-validation.ts'
 
 export interface WikiWorkerDeps {
   readonly dbHandle: DatabaseHandle
   readonly storage: StorageProvider
+  readonly decryptSecret?: DecryptWikiSecret
   readonly runSubLoop?: typeof runPiSubLoopTask
   readonly embeddingProvider?: EmbeddingProvider
 }
@@ -64,7 +66,7 @@ export function registerSummaryJobHandler(jobs: DbJobQueue, deps: WikiWorkerDeps
     const payload = parseWikiInput(SummaryJobPayloadSchema, job.payload, 'Invalid Wiki summary job payload')
     const { cardId, versionNo, summary: queuedSummary } = payload
     const snapshot = await withWikiRead(dbHandle, tenant, async (db) => {
-      const modelRoute = await readSubLoopModelRoute(db, tenant)
+      const modelRoute = await readSubLoopModelRoute(db, tenant, deps.decryptSecret)
       if (!modelRoute || modelRoute.provider === 'zhizhi-faux') return undefined
       const [card] = await db.select({
         summary: wikiCards.summary, filePath: wikiCards.filePath,
@@ -105,7 +107,9 @@ export function registerSummaryJobHandler(jobs: DbJobQueue, deps: WikiWorkerDeps
         summary, updatedAt, contentHash: hashMarkdown(markdown), searchTerms: extractSearchTerms(document.bodyMarkdown),
         ...(embeddingProvider?.isEnabled ? { embedding: null } : {}),
       }).where(ownedCard(tenant, cardId))
-      await syncTopicDirectories(tx, files, storage, tenant, topics.map(({ id }) => id))
+      const review = topics.map(({ id }) => id)
+      await syncTopicDirectories(tx, files, storage, tenant, review)
+      await recordTopicChanges(tx, tenant, { reason: 'summary', cards: [cardId], review })
       await insertWikiLog(tx, tenant, 'card_summary_generated', { type: 'card', id: cardId }, `为「${row.title}」生成简介`)
       return { ...row, summary, bodyMarkdown: document.bodyMarkdown }
     })

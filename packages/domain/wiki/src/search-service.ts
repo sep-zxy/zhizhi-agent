@@ -10,7 +10,7 @@ import { wikiCards, wikiCardTopics, wikiTopics, withTenant, type DatabaseHandle 
 import type { StorageProvider } from '@zhizhi/storage'
 import type { z } from 'zod'
 import { NoopReranker, type RerankerProvider } from './reranker.ts'
-import { extractSearchTerms } from './search-terms.ts'
+import { cardKeywordQuery, hasKeyword, hasTerm } from './keyword-query.ts'
 import { scoreCardSimilarity } from './similarity.ts'
 import { extractFallbackSummary } from './summary-utils.ts'
 import { buildCardEmbeddingText, embedWikiText } from './wiki-embedding.ts'
@@ -44,15 +44,14 @@ export class WikiSearchService {
 
   async search(tenant: TenantContext, input: z.input<typeof WikiSearchQuerySchema>): Promise<WikiSearchResult> {
     const { q, limit, topicId, cardKind } = parseWikiInput(WikiSearchQuerySchema, input, 'Invalid Wiki search query')
-    const words = searchWords(q)
-    const terms = extractSearchTerms(q).split(' ').filter(Boolean)
+    const { words, terms, match, score } = cardKeywordQuery(q)
     const queryVector = await embedWikiText(this.embeddingProvider, q)
     return withWikiRead(this.deps.dbHandle, tenant, async (tx) => {
       const topicFilter = topicId === undefined ? undefined : cardTopicFilter(tx, tenant, topicId)
       const kindFilter = cardKind === undefined ? undefined : eq(wikiCards.cardKind, cardKind)
       const scope = and(topicFilter, kindFilter)
       const owned = and(eq(wikiCards.userId, tenant.userId), scope)
-      const keyword = await keywordRank(tx, owned, words, terms)
+      const keyword = await keywordRank(tx, owned, match, score)
       const vector = queryVector === null ? [] : await vectorRank(tx, owned, queryVector)
       const topic = await topicRank(tx, tenant, owned, words, terms, queryVector, scope)
       const scores = new Map<CardId, FusionScore>()
@@ -108,18 +107,6 @@ export class WikiSearchService {
   }
 }
 
-function searchWords(query: string): string[] {
-  const lower = query.toLowerCase()
-  const words = new Set([lower, ...lower.split(/\s+/)])
-  for (const [run] of lower.matchAll(/\p{Script=Han}+/gu)) {
-    const chars = Array.from(run)
-    for (let offset = 0; offset < chars.length - 1; offset += 1) {
-      words.add(chars.slice(offset, offset + 2).join(''))
-    }
-  }
-  return [...words].sort((left, right) => right.length - left.length)
-}
-
 function keywordSnippet(text: string, words: readonly string[]): string | undefined {
   const lower = text.toLowerCase()
   for (const word of words) {
@@ -134,26 +121,11 @@ function keywordSnippet(text: string, words: readonly string[]): string | undefi
   return undefined
 }
 
-function hasKeyword(field: SQL, words: readonly string[]): SQL {
-  return sql`EXISTS (
-    SELECT 1 FROM jsonb_array_elements_text(${JSON.stringify(words)}::jsonb) AS tokens(word)
-    WHERE strpos(lower(${field}), tokens.word) > 0
-  )`
-}
-
-function hasTerm(field: SQL, terms: readonly string[]): SQL {
-  return sql`(string_to_array(${field}, ' ') && ARRAY(SELECT jsonb_array_elements_text(${JSON.stringify(terms)}::jsonb)))`
-}
-
 async function keywordRank(
-  db: WikiReader, owned: SQL | undefined, words: readonly string[], terms: readonly string[],
+  db: WikiReader, owned: SQL | undefined, match: SQL, score: SQL<number>,
 ): Promise<RankedCard[]> {
-  const title = hasKeyword(sql`${wikiCards.title}`, words)
-  const summary = hasKeyword(sql`${wikiCards.summary}`, words)
-  const body = hasTerm(sql`${wikiCards.searchTerms}`, terms)
-  const score = sql<number>`(${title}::int * 3 + ${summary}::int * 2 + ${body}::int)`
-  const rows = await db.select({ cardId: wikiCards.id, score }).from(wikiCards).where(and(owned, sql`${score} > 0`))
-    .orderBy(desc(score), asc(wikiCards.id)).limit(CARD_RECALL_LIMIT)
+  const rows = await db.select({ cardId: wikiCards.id, score }).from(wikiCards).where(and(owned, match))
+    .orderBy(desc(score), desc(wikiCards.updatedAt), asc(wikiCards.id)).limit(CARD_RECALL_LIMIT)
   return rows.map(({ cardId, score }) => ({ cardId: asBrand<CardId>(cardId), score }))
 }
 

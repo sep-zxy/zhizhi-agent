@@ -17,6 +17,8 @@ export interface StoredAsset {
  */
 export interface StorageProvider {
   readonly driver: 'local' | 's3'
+  /** 若实现，必须返回同参数 put() 所使用的对象键，且不得执行 I/O。 */
+  describe?(userId: UserId, relativeName: string, data: Uint8Array, contentType: string): StoredAsset
   put(userId: UserId, relativeName: string, data: Uint8Array, contentType: string): Promise<StoredAsset>
   get(userId: UserId, key: string): Promise<Uint8Array>
   delete(userId: UserId, key: string): Promise<void>
@@ -44,21 +46,33 @@ function isMissing(error: unknown): boolean {
 
 export class LocalFsStorageProvider implements StorageProvider {
   readonly driver = 'local' as const
-  private readonly rootDir: string
+  readonly rootDir: string
 
   constructor(rootDir: string) {
     this.rootDir = path.resolve(rootDir)
   }
 
-  async put(
+  describe(
     userId: UserId,
     relativeName: string,
     data: Uint8Array,
     contentType: string,
-  ): Promise<StoredAsset> {
+  ): StoredAsset {
     const ext = path.extname(relativeName).replace(/[^a-zA-Z0-9.]/g, '') || '.bin'
     const digest = crypto.createHash('sha256').update(data).digest('hex').slice(0, 24)
-    return this.putAtKey(userId, `u/${userId}/assets/${digest}${ext}`, data, contentType)
+    const scope = relativeName.startsWith('originals/') ? 'originals' : 'assets'
+    const key = `u/${userId}/${scope}/${digest}${ext}`
+    return {
+      key,
+      assetUrl: `asset://${key}`,
+      byteLength: data.byteLength,
+      contentType,
+    }
+  }
+
+  async put(userId: UserId, relativeName: string, data: Uint8Array, contentType: string): Promise<StoredAsset> {
+    const asset = this.describe(userId, relativeName, data, contentType)
+    return this.putAtKey(userId, asset.key, data, contentType)
   }
 
   async putAtKey(userId: UserId, key: string, data: Uint8Array, contentType: string): Promise<StoredAsset> {
@@ -72,12 +86,7 @@ export class LocalFsStorageProvider implements StorageProvider {
     } finally {
       await fs.rm(tempPath, { force: true })
     }
-    return {
-      key,
-      assetUrl: `asset://${key}`,
-      byteLength: data.byteLength,
-      contentType,
-    }
+    return { key, assetUrl: `asset://${key}`, byteLength: data.byteLength, contentType }
   }
 
   async get(userId: UserId, key: string): Promise<Uint8Array> {

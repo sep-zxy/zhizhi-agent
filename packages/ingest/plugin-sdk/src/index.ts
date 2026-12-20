@@ -46,6 +46,28 @@ export interface RawBinaryAsset {
   readonly timestampSec?: number
 }
 
+export interface ParsedDocChunk {
+  readonly chunkIndex: number
+  readonly headingPath: readonly string[]
+  readonly anchorLabel: string
+  readonly markdown: string
+}
+
+export interface DocumentParserProvider {
+  parse(input: {
+    readonly bytes: Uint8Array
+    readonly mimeType: string
+    readonly filename?: string
+    readonly signal?: AbortSignal
+  }): Promise<{
+    readonly title: string
+    readonly plainMarkdown: string
+    readonly chunks: readonly ParsedDocChunk[]
+    readonly extractedAssets: readonly RawBinaryAsset[]
+    readonly warnings: readonly string[]
+  }>
+}
+
 export interface RawExtractedBundle {
   readonly title: string
   readonly originKind: string
@@ -54,10 +76,14 @@ export interface RawExtractedBundle {
   readonly anchors: string[]
   readonly rawBody: string
   readonly candidateTopics?: string[]
-  readonly binaryAssets?: RawBinaryAsset[]
+  readonly binaryAssets?: readonly RawBinaryAsset[]
+  readonly chunks?: readonly ParsedDocChunk[]
+  readonly warnings?: readonly string[]
   readonly transcript?: readonly TranscriptSegment[]
   readonly mediaRef?: AsrMediaSource
+  readonly frameMediaRef?: AsrMediaSource
   readonly fallbackCoverUrl?: string
+  readonly fallbackCoverHeaders?: Readonly<Record<string, string>>
   readonly needsAsr?: boolean
   readonly needsKeyframes?: boolean
 }
@@ -65,6 +91,7 @@ export interface RawExtractedBundle {
 export interface SharedIngestCapabilities {
   readonly asr?: AsrProvider
   readonly keyframes?: KeyframeExtractor
+  readonly docParser?: DocumentParserProvider
   readonly mcpClients?: ReadonlyMap<string, McpClientHandle>
 }
 
@@ -72,6 +99,7 @@ export interface PluginExtractRuntime {
   readonly signal?: AbortSignal
   readonly onProgress?: (stage: IngestStage, percent: number, detail?: string) => Promise<void> | void
   readonly capabilities?: SharedIngestCapabilities
+  readonly resolveIntegrationSecret?: (provider: string) => Promise<string | undefined>
 }
 
 /**

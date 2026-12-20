@@ -5,13 +5,16 @@
   "type": "module",
   "scripts": {
     "dev": "tsx watch src/main.ts",
-    "start": "tsx src/main.ts"
+    "start": "tsx src/main.ts",
+    "preview:live": "tsx src/main.ts --live-preview",
+    "preview:local": "tsx src/main.ts --preview"
   },
   "dependencies": {
     "@hono/node-server": "^2.1.11",
     "@zhizhi/agent-runtime": "workspace:*",
     "@zhizhi/brand": "workspace:*",
     "@zhizhi/cap-asr": "workspace:*",
+    "@zhizhi/cap-doc-parser": "workspace:*",
     "@zhizhi/cap-embedding": "workspace:*",
     "@zhizhi/cap-media-frames": "workspace:*",
     "@zhizhi/contracts": "workspace:*",
@@ -21,6 +24,8 @@
     "@zhizhi/errors": "workspace:*",
     "@zhizhi/ingest-pipeline": "workspace:*",
     "@zhizhi/jobs": "workspace:*",
+    "@zhizhi/plugin-bilibili": "workspace:*",
+    "@zhizhi/plugin-document": "workspace:*",
     "@zhizhi/plugin-douyin": "workspace:*",
     "@zhizhi/plugin-sdk": "workspace:*",
     "@zhizhi/storage": "workspace:*",

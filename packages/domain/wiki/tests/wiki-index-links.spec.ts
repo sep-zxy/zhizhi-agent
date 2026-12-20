@@ -34,6 +34,7 @@ afterAll(async () => {
 
 describe('Wiki 摘要、正文长度和双链', () => {
   it('清理首段语法并截取 80 字', () => {
+    expect(extractFallbackSummary('## 核心定义与解决的问题\n\n确认号表示期望收到的下一个序号。\n\n## 关键机制与权衡')).toBe('确认号表示期望收到的下一个序号。')
     expect(extractFallbackSummary('![图](https://example.invalid)\n\n# 标题   [链接](wiki://crd_1)\n\n后文')).toBe('标题 链接')
     expect(extractFallbackSummary('```ts\nconst  value = 1\n```\n\n后文')).toBe('const value = 1')
     expect(extractFallbackSummary('第一段\n\n# 另一个标题')).toBe('第一段')
@@ -153,7 +154,7 @@ describe('Wiki 摘要、正文长度和双链', () => {
 })
 
 describe('Wiki 逐层目录', () => {
-  it('实时返回两层主题、直属卡和题数，并隔离租户', async () => {
+  it('实时返回两层主题、汇总卡和题数，并隔离租户', async () => {
     const owner = await createTenant(dbHandle)
     const foreign = await createTenant(dbHandle)
     const foreignTopic = await wiki.createTopic(foreign, { title: '私有主题' })
@@ -179,7 +180,8 @@ describe('Wiki 逐层目录', () => {
     expect((await index.browseIndex(owner, { includeUncategorized: 'false' })).cards).toEqual([])
     for (const root of roots) {
       const branch = await index.browseIndex(owner, { topicId: root.id })
-      expect(branch).toMatchObject({ level: 'topic', currentTopic: { id: root.id }, cards: [] })
+      expect(branch).toMatchObject({ level: 'topic', currentTopic: { id: root.id } })
+      expect(branch.cards).toHaveLength(6)
       expect(branch.childTopics).toHaveLength(2)
       for (const child of branch.childTopics) {
         const leaf = await index.browseIndex(owner, { topicId: child.id })

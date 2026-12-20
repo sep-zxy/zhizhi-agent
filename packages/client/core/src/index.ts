@@ -144,16 +144,32 @@ export const PAGE_SCENES: readonly PageSceneMeta[] = [
   },
 ]
 
+/** 两端共用素材分流，正文中的普通参考链接保留在原文中。 */
+export function classifySource(value: string): { sourceType: 'video_note' | 'web_article' | 'chat_excerpt'; rawText: string; url?: string } {
+  const rawText = value.trim()
+  if (/\b(?:bilibili\.com|b23\.tv|douyin\.com|iesdouyin\.com)(?:\/|\b)|\bBV[0-9a-z]{10}\b|^av\d+$/i.test(rawText)) {
+    return { sourceType: 'video_note', rawText }
+  }
+  const match = /^(?:(?:请|帮我|请帮我)?(?:读一下|总结一下|总结|整理|收藏|看看)(?:这篇文章|这篇|一下)?[：:\s]*)?(https?:\/\/[^\s]+)$/iu.exec(rawText)
+  if (match?.[1]) return { sourceType: 'web_article', rawText, url: match[1] }
+  return { sourceType: 'chat_excerpt', rawText }
+}
+
 export {
   ZhizhiApiClient,
   ZhizhiApiError,
+  parseAuthSession,
   type AuthSession,
   type ClientApiConfig,
   type ClientJobItem,
   type ClientSourceItem,
+  type ClientSourceSummary,
   type IngestSourceRequest,
   type IngestSourceResponse,
   type PluginHealthItem,
   type SourceJobResult,
+  type UploadSourceRequest,
   type WikiCardDraftSummary,
 } from './api.ts'
+
+export { buildTopicTree, cardTopicChanges } from './wiki-topics.ts'

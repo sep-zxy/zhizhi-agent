@@ -41,7 +41,7 @@ export class WrongBookService {
       if (source.cardId !== cardId) throw quizNotFound()
       const card = await readOwnedCard(db, tenant, cardId)
       if (!card) throw quizNotFound()
-      const modelRoute = await readQuizRoute(db, tenant)
+      const modelRoute = await readQuizRoute(db, tenant, this.deps.decryptSecret)
       const body = await readCardBody(this.deps.storage, tenant, cardId, card.filePath)
       const existingCoverage = await listCoverage(db, tenant, cardId)
       return { entry, cardId, card, modelRoute, body, existingCoverage, source, original: readMcq(source) }

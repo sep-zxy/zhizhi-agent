@@ -190,7 +190,7 @@ describe('Wiki P1 server', () => {
     const filtered = await readJson(await owner.request('GET', '/index?includeUncategorized=false'), 200, WikiIndexResultSchema)
     expect(filtered.cards).toEqual([])
     const parentIndex = await readJson(await owner.request('GET', `/index?topicId=${root.id}`), 200, WikiIndexResultSchema)
-    expect(parentIndex).toMatchObject({ level: 'topic', childTopics: [{ id: child.id, directCardCount: 1 }], cards: [] })
+    expect(parentIndex).toMatchObject({ level: 'topic', childTopics: [{ id: child.id, directCardCount: 1 }], cards: [{ id: card.id }] })
     const childIndex = await readJson(await owner.request('GET', `/index?topicId=${child.id}`), 200, WikiIndexResultSchema)
     expect(childIndex.cards).toMatchObject([{ id: card.id, summary: card.summary, questionCount: 0, needsSplit: true }])
 
@@ -339,7 +339,7 @@ describe('Wiki P1 server', () => {
     await withTenant(dbHandle, owner.tenant, async (db) => {
       await db.insert(userApiKeys).values({
         id: `test-split-${userId}`, userId, scene: 'sub_loop', provider: 'test-fixture',
-        modelId: 'wiki-test', encryptedSecret: 'unused-test-secret',
+        modelId: 'wiki-test', encryptedSecret: deps.secrets.encrypt('unused-test-secret', owner.tenant, 'sub_loop'),
       })
     })
     runSubLoop.mockResolvedValueOnce({

@@ -1,407 +1,467 @@
-import { useCallback, useEffect, useRef, useState, type ReactElement, type ReactNode } from 'react'
-import { Link, useSearchParams } from 'react-router'
-import { MarkdownPreview } from './MarkdownPreview.tsx'
-import { SourceCardStack } from './SourceCardStack.tsx'
-import { useSourceAccount } from './SourceAccount.tsx'
+import { useCallback, useEffect, useLayoutEffect, useRef, useState, type ReactElement, type ReactNode } from 'react'
+import { Link, useNavigate, useSearchParams } from 'react-router'
 import {
-  ZhizhiApiError,
-  type ClientJobItem,
-  type ClientSourceItem,
+  classifySource, type AuthSession, type ClientJobItem, type ClientSourceItem, type ClientSourceSummary,
+  type IngestSourceResponse, type ZhizhiApiClient,
 } from '@zhizhi/client-core'
+import type { WikiCardDetail } from '@zhizhi/contracts'
+import { SourceImportDialog } from './components/business/SourceImportDialog.tsx'
+import { SourceWorkbench } from './components/business/SourceWorkbench.tsx'
+import { SourceImage } from './components/business/MarkdownPreview.tsx'
+import { isActiveJob, JobProgress, JobStatus, jobTitle } from './components/business/TaskCenter.tsx'
+import { PageJump } from './components/ui/PageJump.tsx'
+import { Feedback, Icon, Toast } from './components/ui/index.tsx'
+import { errorMessage, formatDate } from './format.ts'
+import { MeadowHero, SourceStamp } from './Meadow.tsx'
+import { MeadowSelect } from './MeadowSelect.tsx'
+import { localDemo } from './environment.ts'
 
-const SAMPLE_DOUYIN_INPUT =
-  '5.89 复制打开抖音，看看【RabbittuX的作品】数万人催更的Purrge win版本来啦 # AI... https://v.douyin.com/enP6_nqH4bQ/ m@Q.kP 06/16 :0pm mDU:/'
-
-function formatTimestamp(sec: number | undefined): string {
-  if (sec === undefined || !Number.isFinite(sec)) return ''
-  const total = Math.max(0, Math.floor(sec))
-  const mm = String(Math.floor(total / 60)).padStart(2, '0')
-  const ss = String(total % 60).padStart(2, '0')
-  return `${mm}:${ss}`
+const filters = [
+  { id: 'all', label: '全部' },
+  { id: 'drafts', label: '待选卡' },
+  { id: 'videos', label: '视频' },
+  { id: 'articles', label: '网页' },
+  { id: 'files', label: '文档' },
+  { id: 'excerpts', label: '摘录' },
+] as const
+const sorts = [
+  { id: 'newest', label: '最新收集' },
+  { id: 'oldest', label: '最早收集' },
+  { id: 'updated', label: '最近更新' },
+] as const
+const pageSize = 24
+type Archive = Awaited<ReturnType<ZhizhiApiClient['listSourceSummaries']>>
+const icons = {
+  list: 'M8 5h13M8 12h13M8 19h13M3 5h.1M3 12h.1M3 19h.1',
+  clear: 'M6 6l12 12M6 18L18 6',
+  grid: 'M3 3h7v7H3zM14 3h7v7h-7zM3 14h7v7H3zM14 14h7v7h-7z',
+  refresh: 'M20 9a8.2 8.2 0 1 0-.8 8M20 4v5h-5',
+  sort: 'M4 6h10M4 12h7M4 18h4m10-14v16m-4-4 4 4 4-4',
+  cards: 'M7 4h13v14H7zM3 8v13h13',
+  paste: 'M8 5H5a1 1 0 0 0-1 1v14a1 1 0 0 0 1 1h14a1 1 0 0 0 1-1V6a1 1 0 0 0-1-1h-3M8 3h8v4H8zM8 12h8m-8 4h5',
 }
 
-function SourceEmptyState({ children }: { children: ReactNode }) {
-  return <div className="empty grow source-empty">
-    <span className="empty-symbol" aria-hidden="true">◌</span>
-    {children}
-  </div>
+function ArchiveIcon({ name }: { readonly name: keyof typeof icons }) {
+  return <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.7"
+    strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d={icons[name]} /></svg>
 }
 
-export function SourcesScenePage(): ReactElement {
-  const { api, session, updateSession, shareInput, setShareInput } = useSourceAccount()
-  const [params, setParams] = useSearchParams()
-  const showJobs = params.get('view') === 'jobs'
-  const loginUrl = showJobs ? '/settings?from=jobs' : '/settings?from=sources'
-  const [expired, setExpired] = useState(false)
-  const active = useRef(false)
+function sourceTypeLabel(source: ClientSourceSummary): string {
+  if (source.pluginId === 'bilibili') return 'B 站'
+  if (source.pluginId === 'douyin') return '抖音'
+  if (source.sourceType === 'local_file') return '本地文档'
+  if (source.sourceType === 'chat_excerpt') return '文字摘录'
+  if (source.sourceType === 'git_summary') return 'Git 摘要'
+  return source.sourceType === 'video_note' ? '视频' : '网页'
+}
+
+function highlight(value: string, query: string): ReactNode {
+  const term = query.trim()
+  if (!term) return value
+  const index = value.toLowerCase().indexOf(term.toLowerCase())
+  if (index < 0) return value
+  const end = index + term.length
+  return <>{value.slice(0, index)}<mark>{value.slice(index, end)}</mark>{value.slice(end)}</>
+}
+
+function SourceEntry({ source, api, token, updated, query, url, remember, review }: {
+  readonly url: string
+  readonly remember: () => void
+  readonly review: () => void
+  readonly source: ClientSourceSummary
+  readonly api: ZhizhiApiClient
+  readonly token: string
+  readonly updated: boolean
+  readonly query: string
+}) {
+  const stamp = updated ? source.updatedAt : source.createdAt
+  const type = source.sourceType
+  const kind = source.pluginId === 'bilibili' ? 'bili'
+    : type === 'video_note' ? 'video' : type === 'web_article' ? 'article' : type === 'chat_excerpt' ? 'text' : 'file'
+  const date = new Date(stamp)
+  const now = new Date()
+  const age = (Date.UTC(now.getFullYear(), now.getMonth(), now.getDate())
+    - Date.UTC(date.getFullYear(), date.getMonth(), date.getDate())) / 86_400_000
+  const time = date.toLocaleTimeString('zh-CN', { hour: '2-digit', minute: '2-digit', hour12: false })
+  const summary = source.summary
+  const match = query.trim() && summary ? summary.toLowerCase().indexOf(query.trim().toLowerCase()) : -1
+  const excerpt = match > 12 ? '…' + summary?.slice(match - 12)
+    : match === -1 ? summary?.split(/(?<=[。！？])/u, 1)[0] : summary
+  return <>
+    <span className="archive-art" title={sourceTypeLabel(source)}>
+      {source.thumbnailUrl
+        ? <SourceImage api={api} token={token} src={source.thumbnailUrl} alt="来源配图" />
+        : <SourceStamp kind={kind} />}
+    </span>
+    <span className="archive-copy">
+      <strong><Link className="archive-title" id={`source-${source.id}`} to={url} title={source.title}
+        onClick={(event) => {
+          if (!event.ctrlKey && !event.metaKey && !event.shiftKey && !event.altKey) remember()
+        }}>{highlight(source.title, query)}</Link></strong>
+      {excerpt && <span className="archive-excerpt">{highlight(excerpt, query)}</span>}
+    </span>
+    {source.pendingCount > 0 && <button type="button" className="archive-pending" onClick={review}
+      aria-label={`挑选《${source.title}》的 ${source.pendingCount} 张候选卡`} aria-haspopup="dialog">
+      <span><ArchiveIcon name="cards" />选卡<b>{source.pendingCount}</b></span>
+    </button>}
+    {!source.pendingCount && source.disposition === 'todo_queue' && <span className="archive-todo">待学</span>}
+    <time className="archive-date" dateTime={stamp} title={formatDate(stamp)}>
+      <span>{sourceTypeLabel(source)} · </span>{age === 0 || age === 1 ? `${age ? '昨天' : '今天'} ${time}` : date.toLocaleDateString('zh-CN', {
+        ...(date.getFullYear() !== now.getFullYear() ? { year: 'numeric' } : {}), month: 'short', day: 'numeric',
+      })}
+    </time>
+    <Icon name="arrow" />
+  </>
+}
+
+function SourceReader({ api, token, sourceId, back, onSaved, savedCardIds, onDraftSaved, review }: {
+  readonly review: boolean
+  readonly api: ZhizhiApiClient
+  readonly token: string
+  readonly back: ReactNode
+  readonly sourceId: string
+  readonly onSaved: (message: ReactNode) => void
+  readonly savedCardIds: ReadonlyMap<string, WikiCardDetail['id']>
+  readonly onDraftSaved: (key: string, cardId: WikiCardDetail['id']) => void
+}) {
+  const [source, setSource] = useState<ClientSourceItem>()
+  const [error, setError] = useState('')
+  const [retry, setRetry] = useState(0)
   useEffect(() => {
-    active.current = true
-    return () => { active.current = false }
+    let active = true
+    void api.getSource(token, sourceId).then((item) => {
+      if (active) setSource(item)
+    }).catch((reason: unknown) => {
+      if (active) setError(errorMessage(reason))
+    })
+    return () => { active = false }
+  }, [api, token, sourceId, retry])
+
+  if (error || !source) return <div className="meadow-wrap">
+    {back}
+    {error ? <Feedback tone="error">{error}<button type="button" className="source-minor" onClick={() => {
+      setError('')
+      setRetry(value => value + 1)
+    }}>重新读取</button></Feedback> : <p role="status" className="muted">正在读取资料…</p>}
+  </div>
+  return <SourceWorkbench initialReview={review} back={back} source={source} api={api} token={token}
+    onUpdated={setSource} savedCardIds={savedCardIds}
+    onDraftSaved={(key, cardId) => {
+      onDraftSaved(key, cardId)
+      setSource((item) => {
+        if (!item) return item
+        const { todoId: _todoId, ...promoted } = item
+        const drafts = promoted.frontmatterJson.wikiCardDrafts
+        return {
+          ...promoted,
+          frontmatterJson: {
+            ...promoted.frontmatterJson,
+            ...(drafts ? { wikiCardDrafts: drafts.map(draft => draft.draftId === key ? { ...draft, savedCardId: cardId } : draft) } : {}),
+          },
+        }
+      })
+    }}
+    onSaved={onSaved} />
+}
+
+export function SourcesScenePage({ api, session, jobs, onJobsChanged }: {
+  readonly api: ZhizhiApiClient
+  readonly session: AuthSession | null
+  readonly jobs: readonly ClientJobItem[]
+  readonly onJobsChanged: () => void
+}): ReactElement {
+  const [loaded, setLoaded] = useState<{ key: string; result: Archive }>()
+  const [quickOpen, setQuickOpen] = useState(false)
+  const [previousPosition, setPreviousPosition] = useState<{
+    top: number
+    sourceId: ClientSourceSummary['id']
+    review: boolean
+  } | null>(null)
+  const navigate = useNavigate()
+  const quickField = useRef<HTMLTextAreaElement>(null)
+  const searchField = useRef<HTMLInputElement>(null)
+  const [searchParams, setParams] = useSearchParams()
+  const selectedId = searchParams.get('source')
+  const filter = filters.find(item => item.id === searchParams.get('filter'))?.id ?? 'all'
+  const sort = sorts.find(item => item.id === searchParams.get('sort'))?.id ?? 'newest'
+  const query = searchParams.get('q') ?? ''
+  const grid = searchParams.get('layout') === 'grid'
+  const requested = Number(searchParams.get('page'))
+  const page = Number.isInteger(requested) && requested > 0 && requested <= 2_147_483_647 ? requested : 1
+  const queryKey = JSON.stringify([filter, page, query, sort])
+  const archive = loaded?.key === queryKey ? loaded.result : undefined
+  useEffect(() => {
+    if (quickOpen) quickField.current?.focus({ preventScroll: true })
+  }, [quickOpen])
+  const [importMode, setImportMode] = useState<'link' | 'file' | 'text' | null>(null)
+  const [input, setInput] = useState('')
+  const [submitting, setSubmitting] = useState(false)
+  const [importError, setImportError] = useState<string | null>(null)
+  const [loading, setLoading] = useState(Boolean(session))
+  const [error, setError] = useState<string | null>(null)
+  const [submitted, setSubmitted] = useState<IngestSourceResponse | null>(null)
+  const [toast, setToast] = useState<ReactNode>(null)
+  const [refreshVersion, setRefreshVersion] = useState(0)
+  const [savedCardIds, setSavedCardIds] = useState<ReadonlyMap<string, WikiCardDetail['id']>>(new Map())
+  const token = session?.accessToken
+  // 导读或制卡失败时服务端仍会保留已采集的原文。
+  const finishedJobs = jobs.filter(job => job.jobType === 'ingest_sub_loop' && !isActiveJob(job.status))
+    .map(job => `${job.id}-${job.status}-${job.attempts}`).sort().join('|')
+  const receipt = submitted && jobs.find(job => job.id === submitted.jobId)
+  const unfinishedJobs = jobs.filter(job => job.jobType === 'ingest_sub_loop' && isActiveJob(job.status))
+  const dismissToast = useCallback(() => setToast(null), [])
+  const pages = Math.max(1, Math.ceil((archive?.total ?? 0) / pageSize))
+  useEffect(() => {
+    function focusSearch(event: KeyboardEvent) {
+      if (event.key !== '/' || event.metaKey || event.ctrlKey || event.altKey || document.querySelector('dialog[open]')) return
+      if (event.target instanceof HTMLElement && event.target.closest('input, textarea, select, [contenteditable]')) return
+      if (searchField.current) {
+        event.preventDefault()
+        searchField.current.focus()
+      }
+    }
+    window.addEventListener('keydown', focusSearch)
+    return () => window.removeEventListener('keydown', focusSearch)
   }, [])
 
-  const [jobs, setJobs] = useState<ClientJobItem[]>([])
-  const [sources, setSources] = useState<ClientSourceItem[]>([])
-  const [cardRefresh, setCardRefresh] = useState(0)
-  const [selectedSourceId, setSelectedSourceId] = useState<string | null>(null)
-  const [previewMode, setPreviewMode] = useState<'rendered' | 'raw' | 'json'>('rendered')
+  function updateParams(key: string, value: string, replace = false): void {
+    const next = new URLSearchParams(searchParams)
+    if (value) next.set(key, value)
+    else next.delete(key)
+    if (key !== 'page' && key !== 'source' && key !== 'layout') next.delete('page')
+    setParams(next, { replace })
+    if (key !== 'source') window.scrollTo(0, 0)
+  }
 
-  const [submitting, setSubmitting] = useState(false)
-  const [statusNotice, setStatusNotice] = useState<string | null>(null)
-  const [errorNotice, setErrorNotice] = useState<string | null>(null)
-  const [trackingJobId, setTrackingJobId] = useState<string | null>(null)
-
-  const refreshAll = useCallback(async (token: string): Promise<void> => {
-    try {
-      const [jobList, sourceList] = await Promise.all([
-        api.listJobs(token),
-        api.listSources(token),
-      ])
-      const reversedJobs = [...jobList].reverse()
-      setJobs(reversedJobs)
-      setSources(sourceList)
-
-      // 如果正在跟踪的任务已完成且产出了 sourceId，自动切过去方便第一时间看输出
-      if (trackingJobId) {
-        const tracked = reversedJobs.find(j => j.id === trackingJobId)
-        if (tracked?.status === 'succeeded' && tracked.result?.sourceId) {
-          setSelectedSourceId(tracked.result.sourceId)
-          setTrackingJobId(null)
-        } else if (tracked?.status === 'failed') {
-          setTrackingJobId(null)
-        }
-      } else {
-        setSelectedSourceId((prev) => {
-          if (prev && sourceList.some(s => s.id === prev)) return prev
-          return sourceList[0]?.id ?? null
-        })
-      }
-    } catch (err) {
-      if (err instanceof ZhizhiApiError && err.status === 401) {
-        if (!active.current) return
-        updateSession(null)
-        setExpired(true)
-        return
-      }
-      setErrorNotice(err instanceof Error ? err.message : String(err))
+  useLayoutEffect(() => {
+    if (selectedId) {
+      window.scrollTo(0, 0)
+    } else if (previousPosition) {
+      const { top, sourceId, review } = previousPosition
+      const link = document.getElementById(`source-${sourceId}`)
+      const focusTarget = review ? link?.closest('.archive-entry')?.querySelector<HTMLButtonElement>('.archive-pending') : link
+      const target = focusTarget ?? link
+      target?.focus({ preventScroll: true })
+      window.scrollTo(0, top)
+      setPreviousPosition(null)
     }
-  }, [api, trackingJobId, updateSession])
+  }, [selectedId])
 
   useEffect(() => {
-    if (!session) return
-    void refreshAll(session.accessToken)
-  }, [refreshAll, session])
+    if (!token || selectedId) return
+    let active = true
+    setLoading(true)
+    const timer = window.setTimeout(() => {
+      void api.listSourceSummaries(token, { q: query.trim(), filter, page, pageSize, sort }).then((result) => {
+        if (!active) return
+        const lastPage = Math.max(1, Math.ceil(result.total / pageSize))
+        if (page > lastPage) {
+          updateParams('page', String(lastPage), true)
+          return
+        }
+        setLoaded({ key: queryKey, result })
+        setError(null)
+      }).catch((reason: unknown) => {
+        if (active) setError(errorMessage(reason))
+      }).finally(() => {
+        if (active) setLoading(false)
+      })
+    }, query ? 200 : 0)
+    return () => {
+      active = false
+      window.clearTimeout(timer)
+    }
+  }, [api, token, selectedId, finishedJobs, refreshVersion, filter, page, query, sort, queryKey])
 
-  const hasActiveJobs = jobs.some(j => j.status === 'queued' || j.status === 'running')
-  useEffect(() => {
-    if (!session || (!hasActiveJobs && !trackingJobId)) return
-    const timer = window.setInterval(() => {
-      void refreshAll(session.accessToken)
-    }, 1_200)
-    return () => window.clearInterval(timer)
-  }, [hasActiveJobs, refreshAll, session, trackingJobId])
+  function imported(response: IngestSourceResponse): void {
+    setSubmitted(response)
+    setImportError(null)
+    setInput('')
+    setQuickOpen(false)
+    setToast(<span>资料已提交 · <Link className="zz-inline-link" to={tasksUrl}>查看进度</Link></span>)
+    onJobsChanged()
+    setRefreshVersion(value => value + 1)
+  }
 
-  async function handleIngestSubmit(): Promise<void> {
-    if (!session) return
-    const text = shareInput.trim()
-    if (!text) {
-      setErrorNotice('请先粘贴抖音分享口令或视频/图文链接。')
+  async function quickImport(): Promise<void> {
+    if (!token || submitting || !input.trim()) return
+    const material = classifySource(input)
+    if (localDemo && material.sourceType !== 'chat_excerpt') {
+      setImportError('演示环境无法读取链接，请粘贴正文。')
       return
     }
-
     setSubmitting(true)
-    setErrorNotice(null)
-    setStatusNotice(null)
-
-    const isPureUrl = /^https?:\/\/\S+$/i.test(text)
+    setImportError(null)
     try {
-      const res = await api.ingestSource(session.accessToken, {
-        sourceType: 'video_note',
-        ...(isPureUrl ? { url: text } : { rawText: text }),
-        disposition: 'wiki_card',
-        maxKeyframes: 4,
-        runNow: false,
-      })
-
-      if (!active.current) return
-      setTrackingJobId(res.jobId)
-      if (res.job?.result?.sourceId) {
-        setSelectedSourceId(res.job.result.sourceId)
-      }
-      const warnText = res.preflight.warningMessage ? `（提示：${res.preflight.warningMessage}）` : ''
-      setStatusNotice(`已投递至插件 ${res.pluginId} · 任务 ${res.jobId}${warnText}`)
-      setShareInput('')
-      await refreshAll(session.accessToken)
-    } catch (err) {
-      setErrorNotice(err instanceof Error ? err.message : String(err))
+      imported(await api.ingestSource(token, { ...material, disposition: 'wiki_card' }))
+    } catch (reason) {
+      setImportError(errorMessage(reason))
     } finally {
       setSubmitting(false)
     }
   }
 
-  const selectedSource = sources.find(s => s.id === selectedSourceId) ?? sources[0] ?? null
-  const selectedSourceJob = selectedSource
-    ? jobs.find(j => j.result?.sourceId === selectedSource.id) ?? null
-    : null
-
-  return (
-    <div className={showJobs ? 'stack' : 'source-page stack grow'}>
-      <div className="row-between source-toolbar">
-        <nav className="tabs" aria-label="知识来源分类">
-          <Link to="/sources" className="tab" aria-current={!showJobs ? 'page' : undefined}>全部来源</Link>
-          <Link to="/sources?view=jobs" className="tab" aria-current={showJobs ? 'page' : undefined}>后台任务</Link>
-        </nav>
-        {session && <div className="wrap small"><span>{session.user.displayName}</span>
-          <button className="btn compact" onClick={() => {
-            setCardRefresh(value => value + 1)
-            void refreshAll(session.accessToken)
-          }}>刷新数据</button>
-        </div>}
-      </div>
-
-      {showJobs ? <section className="glass stack">
-        <div className="row-between"><h2>后台任务</h2><span className="caption muted">{session && hasActiveJobs ? '正在处理' : '来源解析'}</span></div>
-        {session ? <>
-          {jobs.length === 0 ? (
-            <div className="rounded-lg border border-dashed border-line p-3 text-xs text-muted">
-              暂无任务，提交链接后这里实时显示解析 → ASR → 截帧 → LLM 子循环进度。
-            </div>
-          ) : (
-            <div className="max-h-52 space-y-2 overflow-y-auto pr-1">
-              {jobs.map(job => (
-                <button
-                  key={job.id}
-                  type="button"
-                  onClick={() => {
-                    if (job.result?.sourceId) {
-                      setSelectedSourceId(job.result.sourceId)
-                      setParams({})
-                    }
-                  }}
-                  className="block w-full rounded-lg border border-line bg-surface p-2 text-left hover:border-brand"
-                >
-                  <div className="flex items-center justify-between gap-2 text-[11px]">
-                    <span className="font-mono font-medium text-ink">{job.id}</span>
-                    <span
-                      className={`rounded-full px-2 py-0.5 font-medium ${
-                        job.status === 'succeeded'
-                          ? 'bg-leaf text-ink'
-                          : job.status === 'failed'
-                            ? 'bg-blush text-alert'
-                            : 'bg-amber text-warn'
-                      }`}
-                    >
-                      {job.status} · {job.progress}%
-                    </span>
-                  </div>
-                  <div className="mt-1.5 h-1.5 overflow-hidden rounded-full bg-surface">
-                    <div
-                      className="h-full bg-brand transition-all"
-                      style={{ width: `${Math.max(0, Math.min(100, job.progress))}%` }}
-                    />
-                  </div>
-                  {job.errorText ? (
-                    <div className="mt-1 text-[11px] text-alert">{job.errorText}</div>
-                  ) : null}
-                  {job.result?.warnings && job.result.warnings.length > 0 ? (
-                    <div className="mt-1 text-[11px] text-warn">
-                      降级：{job.result.warnings.join('；')}
-                    </div>
-                  ) : null}
-                </button>
-              ))}
-            </div>
-          )}
-        </> : <p className="empty"><Link className="text-btn" to={loginUrl}>
-          {expired ? '登录已过期，重新登录' : '查看我的任务'}
-        </Link></p>}
-      </section> : <>
-        <div className="workspace-grid">
-          <section className="glass stack source-list-panel">
-            <div className="row-between"><h2>知识来源</h2>{session && <span className="caption muted">{sources.length} 份资料</span>}</div>
-            <div className="stack grow source-directory">
-              {session && sources.length ? sources.map(src => (
-                <button key={src.id} className={`list-button ${src.id === selectedSource?.id ? 'selected' : ''}`}
-                  aria-pressed={src.id === selectedSource?.id} onClick={() => setSelectedSourceId(src.id)}>
-                  <span className="tag">{src.pluginId}</span><h3>{src.title}</h3>
-                  <span className="caption muted">{src.frontmatterJson.assets.length} 张图 · {src.disposition}</span>
-                </button>
-              )) : <SourceEmptyState>{session ? <p>暂无资料，可以从下方导入第一份。</p> :
-                <Link className="text-btn" to={loginUrl}>{expired ? '登录已过期，重新登录' : '登录查看我的来源'}</Link>}</SourceEmptyState>}
-            </div>
-          </section>
-          {session && selectedSource ? (
-            <SourceCardStack key={selectedSource.id} source={selectedSource} jobs={jobs} api={api}
-              accessToken={session.accessToken} refresh={cardRefresh}>
-              <div className="flex flex-wrap items-start justify-between gap-3 border-b border-dashed border-line pb-3">
-                <div className="min-w-0 flex-1">
-                  <div className="flex flex-wrap items-center gap-1.5">
-                    <span className="rounded-full bg-leaf px-2 py-0.5 font-mono text-[11px] font-medium text-ink">
-                      {selectedSource.pluginId}
-                    </span>
-                    <span className="rounded-full bg-amber px-2 py-0.5 text-[11px] font-medium text-warn">
-                      {selectedSource.disposition === 'wiki_card' ? '知识卡草稿（未写正式库）' : selectedSource.disposition}
-                    </span>
-                    {selectedSource.frontmatterJson.parseTrace?.subLoopModel ? (
-                      <span className="rounded-full bg-mist px-2 py-0.5 font-mono text-[11px] text-info">
-                        LLM: {selectedSource.frontmatterJson.parseTrace.subLoopModel} ·{' '}
-                        {selectedSource.frontmatterJson.parseTrace.tokensUsed} tokens
-                      </span>
-                    ) : null}
-                    <span className="rounded-full bg-surface px-2 py-0.5 font-mono text-[11px] text-muted">
-                      {selectedSource.frontmatterJson.assets.length} 张已落盘图片
-                    </span>
-                  </div>
-                  <div className="mt-1 flex flex-wrap items-center gap-x-3 gap-y-1 text-xs text-muted">
-                    <span>{selectedSource.frontmatterJson.originRef.label}</span>
-                    {selectedSource.frontmatterJson.originRef.url ? (
-                      <a
-                        href={selectedSource.frontmatterJson.originRef.url}
-                        target="_blank"
-                        rel="noreferrer"
-                        className="font-semibold text-brand underline underline-offset-2"
-                      >
-                        查看原视频
-                      </a>
-                    ) : null}
-                    <span className="font-mono text-[11px]">sourceId={selectedSource.id}</span>
-                  </div>
-                </div>
-
-                {/* 视图切换：Markdown 渲染 / 原始 MD / 元数据 JSON */}
-                <div className="flex flex-wrap rounded-full border border-line bg-surface p-1 text-xs font-medium">
-                  {(
-                    [
-                      { id: 'rendered', label: 'MD 渲染视图' },
-                      { id: 'raw', label: 'Markdown 源码' },
-                      { id: 'json', label: '元信息 JSON' },
-                    ] as const
-                  ).map(tab => (
-                    <button
-                      key={tab.id}
-                      type="button"
-                      onClick={() => setPreviewMode(tab.id)}
-                      className={`rounded-full px-2.5 py-1 transition ${
-                        previewMode === tab.id
-                          ? 'bg-brand text-white'
-                          : 'text-muted hover:text-ink'
-                      }`}
-                    >
-                      {tab.label}
-                    </button>
-                  ))}
-                </div>
-              </div>
-
-              {/* 若本次任务存在降级告警，顶部直接提示 */}
-              {selectedSourceJob?.result?.warnings && selectedSourceJob.result.warnings.length > 0 ? (
-                <div className="mt-3 rounded-lg border border-warn bg-amber px-3 py-2 text-xs text-warn">
-                  降级提示：{selectedSourceJob.result.warnings.join('；')}
-                </div>
-              ) : null}
-
-              {/* 已落盘关键帧/图片画廊（直接可见，不依赖正文是否引用） */}
-              {selectedSource.frontmatterJson.assets.length > 0 ? (
-                <div className="mt-3 rounded-lg border border-line bg-surface p-3">
-                  <div className="mb-2 flex items-center justify-between text-xs font-medium text-ink">
-                    <span>已落盘截图 / 图片资产（LocalFs 租户隔离目录直出）</span>
-                    <span className="font-mono text-[11px] font-normal text-muted">
-                      点击可新标签打开原图
-                    </span>
-                  </div>
-                  <div className="grid grid-cols-2 gap-2.5 md:grid-cols-4">
-                    {selectedSource.frontmatterJson.assets.map((asset) => {
-                      const imgUrl = api.resolveAssetUrl(session.accessToken, asset.url)
-                      return (
-                        <a
-                          key={asset.id}
-                          href={imgUrl}
-                          target="_blank"
-                          rel="noreferrer"
-                          className="group overflow-hidden rounded-lg border border-line bg-white transition hover:border-brand"
-                        >
-                          <div className="aspect-video w-full overflow-hidden bg-dark">
-                            <img
-                              src={imgUrl}
-                              alt={asset.caption ?? asset.id}
-                              loading="lazy"
-                              className="h-full w-full object-cover transition group-hover:scale-105"
-                            />
-                          </div>
-                          <div className="p-1.5">
-                            <div className="line-clamp-2 text-[11px] font-semibold text-ink">
-                              {asset.caption ?? asset.id}
-                            </div>
-                            {asset.timestampSec !== undefined ? (
-                              <div className="mt-0.5 font-mono text-[10px] text-muted">
-                                @{formatTimestamp(asset.timestampSec)} ({asset.timestampSec.toFixed(1)}s)
-                              </div>
-                            ) : null}
-                          </div>
-                        </a>
-                      )
-                    })}
-                  </div>
-                </div>
-              ) : null}
-
-              {/* 正文输出区 */}
-              <div className="mt-4 flex-1 overflow-y-auto pr-1">
-                {previewMode === 'rendered' ? (
-                  <MarkdownPreview
-                    markdown={selectedSource.standardMarkdown}
-                    accessToken={session.accessToken}
-                    api={api}
-                  />
-                ) : null}
-
-                {previewMode === 'raw' ? (
-                  <pre className="overflow-x-auto rounded-lg bg-dark p-4 font-mono text-xs leading-relaxed text-anti">
-                    {selectedSource.standardMarkdown}
-                  </pre>
-                ) : null}
-
-                {previewMode === 'json' ? (
-                  <pre className="overflow-x-auto rounded-lg bg-dark p-4 font-mono text-xs leading-relaxed text-anti">
-                    {JSON.stringify(
-                      {
-                        sourceId: selectedSource.id,
-                        userId: selectedSource.userId,
-                        pluginId: selectedSource.pluginId,
-                        disposition: selectedSource.disposition,
-                        contentHash: selectedSource.contentHash,
-                        createdAt: selectedSource.createdAt,
-                        updatedAt: selectedSource.updatedAt,
-                        frontmatter: selectedSource.frontmatterJson,
-                      },
-                      null,
-                      2,
-                    )}
-                  </pre>
-                ) : null}
-              </div>
-            </SourceCardStack>
-          ) : <section className="card-stack" aria-label="资料详情">
-            <div className="glass stack grow"><SourceEmptyState><p>选择一份资料查看内容</p></SourceEmptyState></div>
-          </section>}
-        </div>
-
-        <section className="glass import-zone" aria-label="导入资料">
-          <span className="import-icon" aria-hidden="true">
-            <svg width="20" height="20" viewBox="0 0 24 24"><path d="M12 15V4m0 0L8 8m4-4 4 4M5 15v3a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2v-3"/></svg>
-          </span>
-          <div className="composer">
-            <textarea rows={1} aria-label="抖音分享口令或链接" placeholder="粘贴抖音分享口令或视频链接…"
-              value={shareInput} onChange={e => setShareInput(e.target.value)} />
-            <button className="btn compact" onClick={() => setShareInput(SAMPLE_DOUYIN_INPUT)}>填入示例</button>
-            {session ? <button className="btn dark compact" disabled={submitting} onClick={() => void handleIngestSubmit()}>
-              {submitting ? '提交中…' : '导入资料'}
-            </button> : <Link className="btn dark compact" to={loginUrl}>导入资料</Link>}
-          </div>
-        </section>
-      </>}
-      {session && statusNotice && <p className="notice" role="status">{statusNotice}{!showJobs &&
-        <Link className="text-btn ml-2" to="/sources?view=jobs">查看进度 →</Link>}</p>}
-      {session && errorNotice && <p className="notice error-text" role="alert">{errorNotice}</p>}
+  const tasksParams = new URLSearchParams(searchParams)
+  tasksParams.set('view', 'jobs')
+  const tasksUrl = `/sources?${tasksParams.toString()}`
+  const empty = !token || (!query && filter === 'all' && archive?.total === 0 && !error)
+  const capture = <form className="archive-capture" aria-label="快速导入" onSubmit={(event) => {
+    event.preventDefault()
+    void quickImport()
+  }}>
+    <textarea ref={quickField} rows={2} onKeyDown={(event) => {
+      if (event.key === 'Escape' && !event.nativeEvent.isComposing && !submitting) setQuickOpen(false)
+    }} aria-label={localDemo ? '粘贴正文' : '分享链接、口令或正文'}
+    placeholder={localDemo ? '演示仅收纯文字，请粘贴正文…' : '粘贴视频分享口令、网页链接或一段正文…'}
+    value={input} maxLength={100_000} disabled={!token || submitting} onChange={(event) => {
+      setInput(event.target.value)
+      setImportError(null)
+    }} />
+    <div className="row-between">
+      <button type="button" className="source-minor" disabled={submitting}
+        onClick={() => setImportMode(localDemo ? 'text' : input.trim() ? 'link' : 'file')}>
+        <Icon name={localDemo || input.trim() ? 'settings' : 'file'} />{localDemo || input.trim() ? '导入选项' : '上传文档'}
+      </button>
+      <button type="submit" className="btn green" disabled={submitting || !input.trim()}>
+        {submitting ? '提交中…' : '开始整理'}<Icon name="arrow" />
+      </button>
     </div>
-  )
+    {importError && <Feedback tone="error">{importError}</Feedback>}
+  </form>
+
+  const back = <button type="button" className="source-back" onClick={() => {
+    if (previousPosition?.sourceId === selectedId) void navigate(-1)
+    else updateParams('source', '', true)
+  }}>
+    <Icon name="arrow" />知识来源
+  </button>
+  if (selectedId) return <div className="source-page source-reader" data-reading="">
+    {token ? <SourceReader review={previousPosition?.sourceId === selectedId && previousPosition.review}
+      back={back} api={api} token={token} key={selectedId} sourceId={selectedId} onSaved={setToast}
+      savedCardIds={savedCardIds} onDraftSaved={(key, id) => setSavedCardIds(ids => new Map([...ids, [key, id]]))} />
+      : <div className="meadow-wrap">{back}<Feedback>请先<Link className="zz-inline-link" to="/settings">登录</Link>查看这份资料。</Feedback></div>}
+    {toast && <Toast message={toast} dismiss={dismissToast} />}
+  </div>
+
+  return <div className="source-page source-library grow">
+    <MeadowHero title="知识来源" variant="sources" actions={token && <div className="archive-actions">
+      {!empty && <button className="source-minor archive-quick" type="button" aria-label="快速粘贴" title="快速粘贴"
+        aria-expanded={quickOpen} disabled={submitting}
+        onClick={() => setQuickOpen(value => !value)}><ArchiveIcon name="paste" /><span>快速粘贴</span></button>}
+      <button className="btn archive-import" type="button" disabled={submitting} aria-label="导入资料" onClick={() => setImportMode('link')}>
+        <Icon name="plus" /><span>收资料</span>
+      </button>
+    </div>}>
+      {token && !empty && <div className="archive-search"><Icon name="search" />
+        <input type="search" ref={searchField} placeholder="搜索标题或正文" aria-label="搜索标题或正文" maxLength={500}
+          value={query} onChange={event => updateParams('q', event.target.value, true)} />
+        {query ? <button type="button" className="archive-icon" aria-label="清空搜索" onClick={() => {
+          updateParams('q', '', true)
+          searchField.current?.focus()
+        }}><ArchiveIcon name="clear" /></button> : <kbd>/</kbd>}
+      </div>}
+    </MeadowHero>
+    <div className="meadow-wrap archive-body">
+      {token && quickOpen && !empty && capture}
+      {submitted && (!receipt || (isActiveJob(receipt.status) && submitted.preflight.warningMessage)) && <p className="small muted" role="status">
+        {submitted.preflight.warningMessage ?? '已提交，正在整理资料…'}
+      </p>}
+      {receipt?.status === 'succeeded' && receipt.result?.sourceId && <Feedback tone="success">
+        <Link className="zz-inline-link" to={`/sources?source=${receipt.result.sourceId}`}>整理完成，查看结果</Link>
+      </Feedback>}
+      {receipt?.status === 'cancelled' && <Feedback>本次整理已取消。<Link className="zz-inline-link" to={tasksUrl}>查看后台任务</Link></Feedback>}
+      {receipt?.status === 'failed' && <Feedback tone="error">{receipt.errorText ?? '导入失败。'}
+        <Link className="zz-inline-link" to={tasksUrl}>查看后台任务</Link></Feedback>}
+      {unfinishedJobs.length > 0 && <div className="archive-jobs">
+        {unfinishedJobs.slice(0, 2).map(job => <Link to={tasksUrl} key={job.id}>
+          <JobStatus status={job.status} /><strong>{jobTitle(job)}</strong><JobProgress job={job} />
+        </Link>)}
+        {unfinishedJobs.length > 2 && <Link to={tasksUrl}>查看全部 {unfinishedJobs.length} 项任务</Link>}
+      </div>}
+      {error && <Feedback tone="error">{error}
+        <button type="button" className="source-minor" onClick={() => setRefreshVersion(value => value + 1)}>重试</button>
+      </Feedback>}
+
+      {token && !empty && <div className="archive-tools">
+        <div className="archive-filters" role="group" aria-label="知识来源分类">
+          {filters.map(item => <button type="button" key={item.id} aria-pressed={filter === item.id}
+            data-filter={item.id} title={item.id === 'drafts' ? '有候选卡待挑选的资料' : undefined}
+            onClick={() => updateParams('filter', item.id === 'all' ? '' : item.id)}>
+            {item.label}{loaded && <span>{loaded.result.counts[item.id]}</span>}
+          </button>)}
+          <div className="archive-types" data-active={filters.slice(2).some(item => item.id === filter) || undefined}>
+            <MeadowSelect aria-label="来源类型" value={filter}
+              displayValue={filters.slice(2).find(item => item.id === filter)?.label ?? '类型'}
+              onChange={event => updateParams('filter', event.target.value === 'all' ? '' : event.target.value)}>
+              {filters.map(item => <option key={item.id} value={item.id}>
+                {item.id === 'all' ? '全部类型' : item.label}{loaded && ` · ${loaded.result.counts[item.id]}`}
+              </option>)}
+            </MeadowSelect>
+          </div>
+        </div>
+        <div className="archive-controls">
+          <div className="archive-sort" data-active={sort !== 'newest' || undefined}><ArchiveIcon name="sort" />
+            <MeadowSelect aria-label="来源排序" title={sorts.find(item => item.id === sort)?.label} value={sort}
+              onChange={event => updateParams('sort', event.target.value === 'newest' ? '' : event.target.value)}>
+              {sorts.map(item => <option key={item.id} value={item.id}>{item.label}</option>)}
+            </MeadowSelect>
+          </div>
+          <button type="button" className="archive-icon" aria-label={grid ? '列表浏览' : '图文浏览'}
+            title={grid ? '列表浏览' : '图文浏览'} onClick={() => updateParams('layout', grid ? '' : 'grid')}>
+            <ArchiveIcon name={grid ? 'list' : 'grid'} />
+          </button>
+          <button type="button" className="archive-icon" disabled={loading} aria-label="刷新数据" title="刷新数据" onClick={() => {
+            setRefreshVersion(value => value + 1)
+            onJobsChanged()
+          }}><ArchiveIcon name="refresh" /></button>
+        </div>
+      </div>}
+
+      {empty ? <div className="archive-welcome">
+        <h2>{token ? '收下第一份资料' : '把有用的内容留在这里'}</h2>
+        <p>先看完整导读，再挑出值得保存的知识卡。</p>
+        {token ? capture : <Link className="btn archive-import" to="/settings">登录后导入<Icon name="arrow" /></Link>}
+      </div> : token && <section className="archive-results" aria-label="资料列表" aria-busy={loading} data-grid={grid || undefined}>
+        {loading && !archive && <p role="status">正在读取资料…</p>}
+        {archive && !archive.total && !error && <div className="archive-nothing">
+          <Icon name="search" />
+          <h2>{query ? '没有匹配的资料' : filter === 'drafts' ? '暂时没有待选卡' : '此分类暂无资料'}</h2>
+          {query && <button className="source-minor" type="button" aria-label="清空搜索并重新输入" onClick={() => {
+            updateParams('q', '', true)
+            searchField.current?.focus()
+          }}>清空搜索</button>}
+          {filter !== 'all' && archive.counts.all > 0 && <button className="source-minor" type="button" onClick={() => updateParams('filter', '')}>
+            {query ? `查看其他分类的 ${archive.counts.all} 份结果` : '查看全部来源'}<Icon name="arrow" />
+          </button>}
+        </div>}
+        <div className="archive-entries">
+          {archive?.sources.map((source) => {
+            const params = new URLSearchParams(searchParams)
+            params.set('source', source.id)
+            return <div className="archive-entry" key={source.id}>
+              <SourceEntry source={source} api={api} token={token} updated={sort === 'updated'} query={query}
+                url={`/sources?${params.toString()}`}
+                remember={() => { setPreviousPosition({ top: window.scrollY, sourceId: source.id, review: false }) }}
+                review={() => {
+                  setPreviousPosition({ top: window.scrollY, sourceId: source.id, review: true })
+                  setParams(params)
+                }} />
+            </div>
+          })}
+        </div>
+        {pages > 1 && <nav className="archive-pager" aria-label="资料分页">
+          <span>{archive?.total} 份</span>
+          <button type="button" disabled={page <= 1} onClick={() => updateParams('page', String(page - 1))}>上一页</button>
+          {Array.from({ length: Math.min(5, pages) }, (_, index) => Math.max(1, Math.min(page - 2, pages - 4)) + index)
+            .map(num => <button type="button" className="archive-page" key={num} aria-current={page === num ? 'page' : undefined}
+              onClick={() => updateParams('page', String(num))}>{num}</button>)}
+          <button type="button" disabled={page >= pages} onClick={() => updateParams('page', String(page + 1))}>下一页</button>
+          <PageJump current={page} total={pages} jump={n => updateParams('page', String(n))}/>
+        </nav>}
+      </section>}
+    </div>
+    {importMode && token && <SourceImportDialog api={api} token={token} initialMode={importMode} initialText={input}
+      onClose={() => setImportMode(null)} onImported={imported} />}
+    {toast && <Toast message={toast} dismiss={dismissToast} />}
+  </div>
 }

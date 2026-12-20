@@ -1,0 +1,79 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <title>知枝 · 手机交互演示</title>
+  <link rel="icon" href="/favicon.svg">
+  <style>
+    * { box-sizing:border-box }
+    body { margin:0; background:linear-gradient(165deg,#d4f3e9,#f3fae8 65%,#fffdf6);
+      color:#183e31; font:14px/1.6 system-ui,"Microsoft YaHei",sans-serif; min-height:100dvh;
+      display:flex; flex-direction:column; justify-content:center; align-items:center; gap:14px }
+    header, nav, .widths { display:flex; align-items:center; gap:6px }
+    header { width:min(450px,100%); padding:0 12px; justify-content:space-between }
+    nav, .widths { gap:1px; background:#fffdf6; padding:2px; border-radius:26px; border:1.5px solid #213c32 }
+    a, button { text-decoration:none; color:inherit; font:inherit; border:0; background:transparent; cursor:pointer }
+    nav a, button { padding:8px 11px; border-radius:22px; white-space:nowrap; min-height:40px }
+    button { min-width:44px; font-variant-numeric:tabular-nums }
+    nav a[aria-current] { color:white; background:#276342 }
+    button[aria-pressed=true] { background:#b5e875; font-weight:bold }
+    :focus-visible { outline:3px solid #12777a; outline-offset:3px }
+    iframe { display:block; border:0; background:#fafbf8; width:min(var(--size,390px),calc(100vw - 24px)); height:min(844px,calc(100dvh - 136px));
+      border-radius:26px; box-shadow:0 0 0 6px #244137,0 18px 50px #1e46352b }
+    footer { font-size:12px; color:#476257 }
+    footer a { text-decoration:underline; text-underline-offset:3px }
+    @media (max-width:460px) {
+      body { gap:4px }
+      header { padding:4px }
+      nav a, button { padding:8px 6px; font-size:13px }
+      iframe { width:min(var(--size,390px),100vw); border-radius:0; height:calc(100dvh - 58px); box-shadow:none }
+      footer, header img { display:none }
+    }
+  </style>
+</head>
+<body>
+  <header>
+    <img src="/brand/navigation.svg" width="34" height="34" alt="知枝">
+    <nav aria-label="预览页面">
+      <a href="/sources" target="phone">知识来源</a>
+      <a href="/wiki" target="phone">知识库</a>
+    </nav>
+    <div class="widths" role="group" aria-label="手机视口宽度（像素）">
+      <button aria-pressed="false" value="320">320</button>
+      <button aria-pressed="true" value="390">390</button>
+      <button aria-pressed="false" value="430">430</button>
+    </div>
+  </header>
+  <iframe name="phone" title="知枝手机端"></iframe>
+  <footer>与 <a href="/sources" target="_blank" rel="noopener">桌面版</a> 共用演示库 · 问答仅查本地卡片 · 重启后重置</footer>
+  <script>
+    const frame = document.querySelector('iframe')
+    const sizes = document.querySelectorAll('.widths button')
+    const links = document.querySelectorAll('nav a')
+    const desktop = document.querySelector('footer a')
+    for (const size of sizes) {
+      size.onclick = () => {
+        frame.style.setProperty('--size', size.value + 'px')
+        for (const button of sizes) button.setAttribute('aria-pressed', String(button === size))
+      }
+    }
+    function sync() {
+      const path = frame.contentWindow.location.pathname
+      for (const link of links) {
+        if (path.startsWith(link.pathname)) link.setAttribute('aria-current', 'page')
+        else link.removeAttribute('aria-current')
+      }
+      desktop.href = frame.contentWindow.location.href
+    }
+    frame.onload = () => {
+      sync()
+      const page = frame.contentDocument
+      const observer = new MutationObserver(sync)
+      observer.observe(page.querySelector('#root'), { childList:true, subtree:true })
+      frame.contentWindow.addEventListener('pagehide', () => observer.disconnect(), {once:true})
+    }
+    frame.src = new URLSearchParams(location.search).get('view') === 'wiki' ? '/wiki' : '/sources'
+  </script>
+</body>
+</html>

@@ -5,8 +5,34 @@ import path from 'node:path'
 import { promisify } from 'node:util'
 import { z } from 'zod'
 import { ZhizhiError } from '@zhizhi/errors'
+import { splitAudio, CHUNK_SECONDS } from './split.ts'
 
 const execFileAsync = promisify(execFile)
+const MEDIA_REDIRECT_STATUSES = new Set([301, 302, 303, 307, 308])
+const MAX_MEDIA_REDIRECTS = 3
+
+export async function fetchRemoteMedia(url: string, fetchImpl: typeof fetch, options: RequestInit = {}): Promise<Response> {
+  const origin = URL.parse(url)
+  if (!origin || !['http:', 'https:'].includes(origin.protocol) || origin.username || origin.password) {
+    throw new ZhizhiError({ code: 'VALIDATION_FAILED', message: 'Invalid remote media URL' })
+  }
+
+  let target = url
+  for (let hops = 0; ; hops += 1) {
+    const response = await fetchImpl(target, { ...options, redirect: 'manual' })
+    if (!MEDIA_REDIRECT_STATUSES.has(response.status)) return response
+    await response.body?.cancel()
+    const location = response.headers.get('location')
+    const next = location === null ? null : URL.parse(location, target)
+    if (!next || next.origin !== origin.origin || next.protocol !== origin.protocol || next.username || next.password) {
+      throw new ZhizhiError({ code: 'PLUGIN_UNAVAILABLE', message: 'Remote media redirected outside its origin' })
+    }
+    if (hops >= MAX_MEDIA_REDIRECTS) {
+      throw new ZhizhiError({ code: 'PLUGIN_UNAVAILABLE', message: 'Remote media exceeded the redirect limit' })
+    }
+    target = next.href
+  }
+}
 
 export interface TranscriptSegment {
   readonly startSec: number
@@ -26,6 +52,11 @@ export interface AsrMediaSource {
 export interface AsrTranscribeRequest {
   readonly media: AsrMediaSource
   readonly languageHint?: string
+  readonly context?: {
+    readonly title: string
+    readonly topics: readonly string[]
+    readonly rawBody: string
+  }
   readonly signal?: AbortSignal
 }
 
@@ -46,14 +77,10 @@ export interface AsrProvider {
   transcribe(request: AsrTranscribeRequest): Promise<AsrTranscribeResult>
 }
 
-export interface OpenAiCompatibleAsrConfig {
+export interface OpenAiCompatibleAsrConfig extends WhisperConfig {
   readonly providerId?: string
   readonly baseUrl: string
-  readonly apiKey: string
   readonly model: string
-  readonly ffmpegPath?: string
-  readonly fetchImpl?: typeof fetch
-  readonly timeoutMs?: number
 }
 
 const WhisperVerboseResponseSchema = z.object({
@@ -69,31 +96,34 @@ const WhisperVerboseResponseSchema = z.object({
     .optional(),
 })
 
-/**
- * OpenAI 兼容语音转写适配器（支持硅基流动 SenseVoice / Groq Whisper / 兼容网关 / 本地 Whisper Server）。
- */
-export class OpenAiCompatibleAsrProvider implements AsrProvider {
-  readonly providerId: string
+interface WhisperConfig {
+  readonly apiKey: string
+  readonly ffmpegPath?: string
+  readonly fetchImpl?: typeof fetch
+  readonly timeoutMs?: number
+}
+
+type AudioRequest = Pick<RequestInit, 'body' | 'headers'>
+
+abstract class WhisperProvider implements AsrProvider {
+  abstract readonly providerId: string
+  protected abstract readonly model: string
   readonly supportsTimestamps = true
-  private readonly endpointUrl: string
-  private readonly apiKey: string
-  private readonly model: string
-  private readonly ffmpegPath: string
-  private readonly fetchImpl: typeof fetch
+  protected abstract readonly endpointUrl: string
+  protected abstract readonly resultSchema: z.ZodType<z.infer<typeof WhisperVerboseResponseSchema>>
+  protected readonly apiKey: string
+  protected readonly ffmpegPath: string
+  protected readonly fetchImpl: typeof fetch
   private readonly timeoutMs: number
 
-  constructor(config: OpenAiCompatibleAsrConfig) {
-    this.providerId = config.providerId ?? 'openai-compatible-asr'
-    const normalizedBase = config.baseUrl.replace(/\/+$/, '')
-    this.endpointUrl = normalizedBase.endsWith('/audio/transcriptions')
-      ? normalizedBase
-      : `${normalizedBase}/audio/transcriptions`
-    this.apiKey = config.apiKey
-    this.model = config.model
+  constructor(config: WhisperConfig) {
+    this.apiKey = config.apiKey.trim()
     this.ffmpegPath = config.ffmpegPath ?? 'ffmpeg'
     this.fetchImpl = config.fetchImpl ?? ((input, init) => globalThis.fetch(input, init))
     this.timeoutMs = config.timeoutMs ?? 120_000
   }
+
+  protected abstract buildRequest(bytes: Uint8Array, filename: string, contentType: string, request: AsrTranscribeRequest): AudioRequest
 
   async healthcheck(): Promise<{ ok: boolean; detail?: string }> {
     if (!this.apiKey.trim()) {
@@ -120,62 +150,45 @@ export class OpenAiCompatibleAsrProvider implements AsrProvider {
         ? await extractAudioTrackIfPossible(loaded, this.ffmpegPath, request.signal)
         : loaded
 
-    const form = new FormData()
-    const blob = new Blob([Uint8Array.from(bytes)], { type: contentType })
-    form.append('file', blob, filename)
-    form.append('model', this.model)
-    form.append('response_format', 'verbose_json')
-    if (request.languageHint) {
-      form.append('language', request.languageHint)
-    }
+    return this.transcribePart(bytes, filename, contentType, request)
+  }
 
-    const controller = new AbortController()
-    const timer = setTimeout(() => controller.abort(new Error('ASR request timed out')), this.timeoutMs)
-    const onAbort = (): void => controller.abort(request.signal?.reason)
-    if (request.signal) {
-      if (request.signal.aborted) {
-        onAbort()
-      } else {
-        request.signal.addEventListener('abort', onAbort, { once: true })
-      }
-    }
-
-    let response: Response
+  protected async transcribePart(
+    bytes: Uint8Array, filename: string, contentType: string, request: AsrTranscribeRequest,
+  ): Promise<AsrTranscribeResult> {
+    request.signal?.throwIfAborted()
+    const payload = this.buildRequest(bytes, filename, contentType, request)
+    const timeout = AbortSignal.timeout(this.timeoutMs)
+    const signal = request.signal ? AbortSignal.any([request.signal, timeout]) : timeout
+    let raw: unknown
     try {
-      response = await this.fetchImpl(this.endpointUrl, {
+      const response = await this.fetchImpl(this.endpointUrl, {
         method: 'POST',
-        headers: {
-          Authorization: `Bearer ${this.apiKey}`,
-        },
-        body: form,
-        signal: controller.signal,
+        redirect: 'error',
+        ...payload,
+        signal,
       })
+      if (!response.ok) {
+        await response.body?.cancel()
+        throw new ZhizhiError({
+          code: 'PLUGIN_UNAVAILABLE',
+          message: `ASR provider returned HTTP ${response.status}`,
+          retryable: response.status >= 500 || response.status === 429,
+          details: { status: response.status },
+        })
+      }
+      raw = await response.json()
     } catch (err) {
+      request.signal?.throwIfAborted()
+      if (err instanceof ZhizhiError) throw err
       throw new ZhizhiError({
         code: 'PLUGIN_UNAVAILABLE',
-        message: `ASR request failed: ${err instanceof Error ? err.message : String(err)}`,
-        retryable: true,
+        message: timeout.aborted ? 'ASR request timed out' : 'ASR request failed',
         cause: err,
       })
-    } finally {
-      clearTimeout(timer)
-      if (request.signal) {
-        request.signal.removeEventListener('abort', onAbort)
-      }
     }
 
-    if (!response.ok) {
-      const errPreview = (await response.text()).slice(0, 300)
-      throw new ZhizhiError({
-        code: 'PLUGIN_UNAVAILABLE',
-        message: `ASR provider returned HTTP ${response.status}`,
-        retryable: response.status >= 500 || response.status === 429,
-        details: { status: response.status, preview: errPreview },
-      })
-    }
-
-    const raw: unknown = await response.json()
-    const parsed = WhisperVerboseResponseSchema.safeParse(raw)
+    const parsed = this.resultSchema.safeParse(raw)
     if (!parsed.success) {
       throw new ZhizhiError({
         code: 'SCHEMA_INVALID',
@@ -197,6 +210,117 @@ export class OpenAiCompatibleAsrProvider implements AsrProvider {
       providerId: this.providerId,
       fullText,
       segments,
+    }
+  }
+}
+
+export class OpenAiCompatibleAsrProvider extends WhisperProvider {
+  readonly providerId: string
+  protected readonly endpointUrl: string
+  protected readonly resultSchema = WhisperVerboseResponseSchema
+  protected readonly model: string
+
+  constructor(config: OpenAiCompatibleAsrConfig) {
+    super(config)
+    this.providerId = config.providerId ?? 'openai-compatible-asr'
+    const normalizedBase = config.baseUrl.replace(/\/+$/, '')
+    this.endpointUrl = normalizedBase.endsWith('/audio/transcriptions')
+      ? normalizedBase
+      : `${normalizedBase}/audio/transcriptions`
+    this.model = config.model
+  }
+
+  protected buildRequest(bytes: Uint8Array, filename: string, contentType: string, request: AsrTranscribeRequest): AudioRequest {
+    const form = new FormData()
+    const blob = new Blob([Uint8Array.from(bytes)], { type: contentType })
+    form.append('file', blob, filename)
+    form.append('model', this.model)
+    form.append('response_format', 'verbose_json')
+    if (request.languageHint) {
+      form.append('language', request.languageHint)
+    }
+    return { headers: { Authorization: `Bearer ${this.apiKey}` }, body: form }
+  }
+}
+
+export interface CloudflareWhisperConfig extends WhisperConfig {
+  readonly accountId: string
+  readonly gatewayId: string
+}
+
+// 仅取来源已有的标题、标签和术语作为拼写提示；不把整段简介当成说过的话。
+function whisperPrompt(context: NonNullable<AsrTranscribeRequest['context']>): string | undefined {
+  const clean = (text: string): string => text
+    .replace(/https?:\/\/\S+|[\w.+-]{1,64}@[\w.-]+|[a-z0-9_-]{30,}/gi, ' ')
+    .replace(/\s+/g, ' ').trim()
+  const title = clean(context.title).slice(0, 56)
+  const body = clean(context.rawBody.slice(0, 16_384).replace(/^(?:#|-\s[^：\n]{1,8}：).*/gm, ''))
+  const terms = body.match(/[a-z][a-z0-9_.+#-]{1,28}(?: [a-z][a-z0-9_.+#-]{1,16})?|(?<=[「“《])\p{Script=Han}{2,12}(?=[」”》])/giu) ?? []
+  const hints = new Set<string>()
+  let length = 0
+  for (const item of [title, ...context.topics.slice(0, 6), ...terms]) {
+    const value = clean(item)
+    if (!value || hints.has(value) || length + value.length + 2 > 180) continue
+    hints.add(value)
+    length += value.length + 2
+  }
+  return [...hints].join(', ') || undefined
+}
+
+export class CloudflareWhisperProvider extends WhisperProvider {
+  readonly providerId = 'cloudflare-whisper-large-v3-turbo'
+  protected readonly model = '@cf/openai/whisper-large-v3-turbo'
+  protected readonly endpointUrl: string
+  protected readonly resultSchema = z.object({
+    success: z.literal(true),
+    result: WhisperVerboseResponseSchema.required({ segments: true }),
+  }).transform(data => data.result)
+  private readonly gatewayId: string
+
+  constructor(config: CloudflareWhisperConfig) {
+    super(config)
+    if (!/^[a-f0-9]{32}$/i.test(config.accountId) || !/^[a-z0-9-]+$/.test(config.gatewayId) || !this.apiKey) {
+      throw new ZhizhiError({ code: 'VALIDATION_FAILED', message: 'Invalid Cloudflare ASR account, gateway or token' })
+    }
+    this.gatewayId = config.gatewayId
+    this.endpointUrl = `https://api.cloudflare.com/client/v4/accounts/${config.accountId}/ai/run/${this.model}`
+  }
+
+  override async transcribe(request: AsrTranscribeRequest): Promise<AsrTranscribeResult> {
+    const { media, signal } = request
+    if (!media.durationSec || media.durationSec <= CHUNK_SECONDS) return super.transcribe(request)
+    const segments: TranscriptSegment[] = []
+    const text: string[] = []
+    const input = media.localPath ?? await downloadMedia(media, this.fetchImpl, signal)
+    for await (const part of splitAudio(input, this.ffmpegPath, signal)) {
+      const result = await this.transcribePart(part.bytes, 'source.mp3', 'audio/mpeg', request)
+      if (result.fullText && !result.segments.length) {
+        throw new ZhizhiError({ code: 'SCHEMA_INVALID', message: 'Missing timestamps in ASR chunk' })
+      }
+      if (result.fullText) text.push(result.fullText)
+      for (const segment of result.segments) {
+        const startSec = part.startSec + segment.startSec
+        const endSec = Math.min(part.startSec + segment.endSec, part.endSec)
+        if (endSec >= startSec) segments.push({ startSec, endSec, text: segment.text })
+      }
+    }
+    return { providerId: this.providerId, fullText: text.join('\n'), segments }
+  }
+
+  protected buildRequest(bytes: Uint8Array, _filename: string, _contentType: string, request: AsrTranscribeRequest): AudioRequest {
+    return {
+      headers: {
+        Authorization: `Bearer ${this.apiKey}`,
+        'cf-aig-gateway-id': this.gatewayId,
+        'Content-Type': 'application/json',
+      },
+      body: JSON.stringify({
+        audio: Buffer.from(bytes.buffer, bytes.byteOffset, bytes.byteLength).toString('base64'),
+        language: request.languageHint,
+        vad_filter: true,
+        condition_on_previous_text: false,
+        initial_prompt: request.context && whisperPrompt(request.context),
+      }),
     }
   }
 }
@@ -235,32 +359,31 @@ async function loadMediaBytes(
     }
   }
 
-  if (media.remoteUrl) {
-    const res = await fetchImpl(media.remoteUrl, {
-      ...(media.downloadHeaders ? { headers: media.downloadHeaders } : {}),
-      ...(signal ? { signal } : {}),
-    })
-    if (!res.ok) {
-      throw new ZhizhiError({
-        code: 'PLUGIN_UNAVAILABLE',
-        message: `Failed to download media for ASR (HTTP ${res.status})`,
-        retryable: res.status >= 500,
-      })
-    }
-    const ab = await res.arrayBuffer()
-    const contentType = res.headers.get('content-type') ?? (media.kind === 'audio' ? 'audio/mpeg' : 'video/mp4')
-    const ext = contentType.includes('audio') ? '.mp3' : '.mp4'
-    return {
-      bytes: new Uint8Array(ab),
-      filename: `source${ext}`,
-      contentType,
-    }
-  }
+  const res = await downloadMedia(media, fetchImpl, signal)
+  const ab = await res.arrayBuffer()
+  const contentType = res.headers.get('content-type') ?? (media.kind === 'audio' ? 'audio/mpeg' : 'video/mp4')
+  const ext = contentType.includes('audio') ? '.mp3' : '.mp4'
+  return { bytes: new Uint8Array(ab), filename: `source${ext}`, contentType }
+}
 
-  throw new ZhizhiError({
-    code: 'VALIDATION_FAILED',
-    message: 'AsrMediaSource must provide either localPath or remoteUrl',
+async function downloadMedia(media: AsrMediaSource, fetchImpl: typeof fetch, signal?: AbortSignal): Promise<Response> {
+  if (!media.remoteUrl) {
+    throw new ZhizhiError({ code: 'VALIDATION_FAILED', message: 'AsrMediaSource must provide either localPath or remoteUrl' })
+  }
+  const timeout = AbortSignal.timeout(180_000)
+  const res = await fetchRemoteMedia(media.remoteUrl, fetchImpl, {
+    ...(media.downloadHeaders ? { headers: media.downloadHeaders } : {}),
+    signal: signal ? AbortSignal.any([signal, timeout]) : timeout,
   })
+  if (!res.ok || !res.body) {
+    await res.body?.cancel()
+    throw new ZhizhiError({
+      code: 'PLUGIN_UNAVAILABLE',
+      message: `Failed to download media for ASR (HTTP ${res.status})`,
+      retryable: res.status >= 500,
+    })
+  }
+  return res
 }
 
 function inferAudioContentType(filename: string): string {
@@ -295,6 +418,8 @@ async function extractAudioTrackIfPossible(
         '-loglevel',
         'error',
         '-y',
+        '-protocol_whitelist',
+        'file',
         '-i',
         inPath,
         '-vn',

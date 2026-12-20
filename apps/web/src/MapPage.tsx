@@ -1,155 +1,349 @@
-import { useLayoutEffect, useRef, useState } from 'react'
+import { MeadowSelect } from './MeadowSelect.tsx'
+import { useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { Link, useSearchParams } from 'react-router'
-import { kindLabel, kindNames, mapEdges, mapItem, mapKeys, neighbors, visibleMapKeys, type MapKey } from './mapExample.ts'
-import { exampleCards } from './exampleKnowledge.ts'
+import { buildTopicTree } from '@zhizhi/client-core'
+import type { WikiCardDetail, WikiCardSummary, WikiTopic } from '@zhizhi/contracts'
+import { Icon } from './components/ui/index.tsx'
+import { MeadowField, MeadowDrawing } from './Meadow.tsx'
+import { Mascot } from './Mascot.tsx'
+import { cardUrl, ReadingStatus, useReading, type LibraryAccess, type WikiProps } from './pages/WikiShared.tsx'
 
+const filters = [
+  { id: 'all', label: '全部' }, { id: 'topics', label: '主题' },
+  { id: 'cards', label: '卡片' }, { id: 'loose', label: '未分类' },
+] as const
 const origin = { x: 0, y: 0 }
+const relationLabels = {
+  prerequisites: '前置知识', followups: '延伸阅读', appliesTo: '应用于', appliedBy: '相关应用',
+  contrasts: '对照', supplements: '补充',
+} satisfies Record<keyof WikiCardDetail['relations'], string>
 
-export function MapPage() {
+interface MapNode {
+  id: WikiTopic['id'] | WikiCardSummary['id']
+  title: string
+  kind: 'topic' | 'card'
+  caption: string
+}
+
+interface Library {
+  cards: WikiCardSummary[]
+  topics: WikiTopic[]
+}
+
+function topicNode(topic: WikiTopic, label: string): MapNode {
+  return { id: topic.id, title: topic.title, kind: 'topic', caption: `${label} · ${topic.cardCount} 张` }
+}
+
+function cardNode(card: WikiCardSummary, caption: string): MapNode {
+  return { id: card.id, title: card.title, kind: 'card', caption }
+}
+
+function adjacentNodes(library: Library, topic: WikiTopic | undefined, card: WikiCardDetail | undefined, filter: string) {
+  const { topics, cards } = library
+  if (card) {
+    const nodes = topics.filter(t => card.topicIds.includes(t.id)).map(t => topicNode(t, '所属主题'))
+    const related = new Map<WikiCardSummary['id'], MapNode>()
+    for (const [key, label] of Object.entries(relationLabels)) {
+      for (const item of card.relations[key as keyof typeof relationLabels]) {
+        const existing = related.get(item.cardId)
+        if (existing) existing.caption += ' · ' + label
+        else related.set(item.cardId, { id: item.cardId, title: item.title, kind: 'card', caption: label })
+      }
+    }
+    return [...nodes, ...related.values()]
+  }
+  if (topic) {
+    const group = buildTopicTree(topics).groupCards(cards).groups.get(topic.id) ?? []
+    return [
+      ...topics.filter(t => t.id === topic.parentTopicId || t.parentTopicId === topic.id)
+        .map(t => topicNode(t, t.id === topic.parentTopicId ? '上级主题' : '子主题')),
+      ...group.map(c => cardNode(c, c.topicIds.includes(topic.id) ? '主题知识卡' : '子主题知识卡')),
+    ]
+  }
+  return [
+    ...(filter === 'cards' || filter === 'loose' ? [] : topics.map(t => topicNode(t, t.parentTopicId ? '子主题' : '主题'))),
+    ...(filter === 'topics' ? [] : cards.filter(c => filter !== 'loose' || !c.topicIds.length)
+      .map(c => cardNode(c, c.topicIds.length ? '知识卡' : '未分类知识卡'))),
+  ]
+}
+
+function MapIntroduction({ guest }: { guest: boolean }) {
+  return <section className="map-intro map-paper">
+    <Terrain />
+    <div className="map-intro-copy">
+      <span className="map-overline"><Icon name="map" />知识地图</span>
+      <h1>{guest ? '知识从这里生长' : '从第一张知识卡开始'}</h1>
+      <p>{guest ? '登录后，探索主题和知识卡之间的联系。'
+        : '把一段材料发给知枝，读完导读，再把想记住的内容存成卡片。'}</p>
+      <div className="wrap">
+        {guest && <Link className="btn dark" to="/settings">登录或注册<Icon name="arrow" /></Link>}
+        <Link className={guest ? 'map-link' : 'btn dark'} to="/chat">{guest ? '先去对话' : '去收集资料'}<Icon name="arrow" /></Link>
+      </div>
+    </div>
+    <div className="map-intro-ip"><MeadowDrawing/></div><MeadowField/>
+  </section>
+}
+
+function Terrain() {
+  return <svg className="map-terrain" viewBox="0 0 1000 650" preserveAspectRatio="none" aria-hidden="true">
+    <defs>
+      <path id="map-contour" d="M-223 40C-279-42-121-73-87-128C-40-204 59-124 118-126C218-129 278-58 211 13
+        C159 68 214 136 107 155C6 172-15 113-107 117C-188 121-190 89-223 40Z" />
+    </defs>
+    {['translate(85 40) rotate(-25)', 'translate(934 570) rotate(-33)', 'translate(811 -163) rotate(13)',
+      'translate(120 696) rotate(-12)'].map(transform => <g transform={transform} key={transform}>
+      {Array.from({ length: 14 }, (_, i) =>
+        <use key={i} href="#map-contour" transform={`scale(${0.18 + i * 0.115})`} />)}
+    </g>)}
+  </svg>
+}
+
+export function MapPage({ api, session }: WikiProps) {
+  if (!session) return <MapIntroduction guest />
+  return <MapLibrary key={session.user.userId} api={api} token={session.accessToken} />
+}
+
+function MapLibrary({ api, token }: LibraryAccess) {
   const [params] = useSearchParams()
-  const initial = mapKeys.find(key => key === params.get('node'))
-  const [selected, setSelected] = useState<MapKey>(initial ?? 'engineering')
-  const [depth, setDepth] = useState(initial ? 1 : 0)
-  const [zoom, setZoom] = useState(1)
+  const selected = params.get('node')
+  const library = useReading('map', async () => {
+    const [topics, cards] = await Promise.all([api.listWikiTopics(token), api.listWikiCards(token)])
+    return { topics, cards }
+  })
+  if (!library.data) return <ReadingStatus state={library} />
+  const { topics, cards } = library.data
+  const card = cards.find(item => item.id === selected)
+  const topic = topics.find(item => item.id === selected)
+  if (selected && !topic && !card) return <section className="glass empty">
+    <h2>找不到这个主题或知识卡</h2><Link className="btn dark" to="/map">返回地图</Link>
+  </section>
+  if (!topics.length && !cards.length) return <MapIntroduction guest={false} />
+  return <MapFocus key={selected} api={api} token={token} library={library.data} card={card} topic={topic} />
+}
+
+function MapFocus({ api, token, library, card, topic }: LibraryAccess & {
+  library: Library
+  card: WikiCardSummary | undefined
+  topic: WikiTopic | undefined
+}) {
+  const detail = useReading(card?.id ?? '', async () => card ? api.getWikiCard(token, card.id) : null)
+  const [params, setParams] = useSearchParams()
+  const title = card?.title ?? topic?.title ?? '我的知识库'
+  const focus = card || topic
+  const filter = filters.find(item => item.id === params.get('filter'))?.id ?? 'all'
+  const searchKey = focus ? 'within' : 'q'
+  const pageKey = focus ? 'relatedPage' : 'page'
+  const query = params.get(searchKey) ?? ''
+  const nodes = useMemo(() => {
+    const all = card && !detail.data ? [] : adjacentNodes(library, topic, detail.data ?? undefined, filter)
+    const keyword = query.trim().toLowerCase()
+    return keyword ? all.filter(item => item.title.toLowerCase().includes(keyword)) : all
+  }, [library, topic, card, detail.data, filter, query])
+  const [compact, setCompact] = useState(() => window.matchMedia('(max-width:699px)').matches)
+  useLayoutEffect(() => {
+    const screen = window.matchMedia('(max-width:699px)')
+    const updateLayout = () => setCompact(screen.matches)
+    screen.addEventListener('change', updateLayout)
+    return () => screen.removeEventListener('change', updateLayout)
+  }, [])
+  const pageSize = compact ? branchMobile.length : branchDesktop.length
+  const pages = Math.max(1, Math.ceil(nodes.length / pageSize))
+  const page = Math.max(1, Math.min(pages, Math.floor(Number(params.get(pageKey))) || 1))
+  const visible = nodes.slice((page - 1) * pageSize, page * pageSize)
+  const directory = new URLSearchParams(params)
+  directory.delete('node')
+  directory.delete('within')
+  directory.delete('relatedPage')
+
+  function update(key: string, value: string) {
+    const next = new URLSearchParams(params)
+    next.delete(pageKey)
+    if (value) next.set(key, value)
+    else next.delete(key)
+    setHighlight(undefined)
+    void setParams(next, { replace: true, preventScrollReset: true })
+  }
+
+  const counts = `${library.topics.length} 个主题 · ${library.cards.length} 张知识卡`
+  const target = card ? cardUrl(card.id) : topic ? '/wiki?topic=' + encodeURIComponent(topic.id) : '/wiki'
+  const [highlight, setHighlight] = useState<MapNode['id']>()
+  return <div className="map-layout map-paper">
+    <section className="map-desktop" aria-label="知识地图"><MeadowField/>
+      <Terrain />
+      <header className="map-heading">
+        <h1>{focus ? '关联地图' : '知识地图'}</h1>
+        {pages > 1 && <div className="map-pager">
+          <button aria-label="上一页" disabled={page === 1} onClick={() => update(pageKey, String(page - 1))}><Icon name="arrow" /></button>
+          <MeadowSelect aria-label="跳转到页码" value={page} onChange={event => update(pageKey, event.target.value)}>
+            {Array.from({ length: pages }, (_, i) => <option key={i} value={i + 1}>{i + 1} / {pages}</option>)}
+          </MeadowSelect>
+          <button aria-label="下一页" disabled={page === pages} onClick={() => update(pageKey, String(page + 1))}><Icon name="arrow" /></button>
+        </div>}
+      </header>
+      <MapCanvas key={JSON.stringify([page, query, filter, compact])} compact={compact} title={title} target={target}
+        nodes={visible} highlight={highlight} onHighlight={setHighlight} focused={Boolean(focus)} />
+      <div className="map-key" aria-hidden="true">
+        <i className="map-mark topic" />主题<i className="map-mark card" />知识卡
+      </div>
+    </section>
+    <aside className="map-detail" aria-label="地图列表">
+      {focus && <header className="map-detail-head">
+        <div className="row-between">
+          <span className="map-overline"><Icon name={card ? 'file' : topic ? 'wiki' : 'map'} />
+            {card ? '知识卡' : '主题'}
+          </span>
+          <Link className="map-link map-back" to={{ pathname: '/map', search: directory.toString() }}><Icon name="arrow" />返回全图</Link>
+        </div>
+        <h2>{title}</h2>
+        {card?.summary && <p className="small muted map-summary">{card.summary}</p>}
+        <Link className="map-link" to={target}>{card ? '打开知识卡' : '查看主题知识'}
+          <Icon name="arrow" /></Link>
+      </header>}
+      {!focus && <div className="map-filters" role="group" aria-label="筛选知识地图">
+        {filters.map(item => <button key={item.id} aria-pressed={filter === item.id}
+          onClick={() => update('filter', item.id === 'all' ? '' : item.id)}>{item.label}</button>)}
+      </div>}
+      {(!focus || query || nodes.length > pageSize) && <label className="map-search">
+        <Icon name="search" />
+        <input type="search" aria-label={focus ? '搜索关联标题' : '搜索主题或卡片标题'}
+          placeholder={focus ? '搜索关联标题' : '搜索主题或卡片标题'} value={query}
+          onChange={event => update(searchKey, event.target.value)} />
+      </label>}
+      {card && !detail.data ? <ReadingStatus state={detail} /> : <>
+        <div className="map-results">
+          <h3 role="status">{!focus && !query && filter === 'all' ? counts : (focus ? '相关内容 ' : '共 ') + nodes.length + ' 项'}</h3>
+          {query ? <button className="map-link" onClick={() => update(searchKey, '')}>清空搜索</button>
+            : !focus && <Link className="map-link" to="/wiki">浏览知识库<Icon name="arrow"/></Link>}
+        </div>
+        {!nodes.length && <p className="small muted">{query ? '没有匹配的标题，试试更短的词。' : focus ? '暂无关联。' : '当前分类还没有内容。'}</p>}
+        <nav className="map-related" aria-label="探索相邻节点" key={page}>
+          {visible.map(node => <Link key={node.id} to={nodeUrl(node, params)} data-active={highlight === node.id || undefined}
+            onMouseEnter={() => setHighlight(node.id)}
+            onMouseLeave={() => setHighlight(undefined)}
+            onFocus={() => setHighlight(node.id)}
+            onBlur={() => setHighlight(undefined)}>
+            <i className={`map-mark ${node.kind}`} />
+            <span><strong>{node.title}</strong><small>{node.caption}</small></span>
+            <Icon name="arrow" />
+          </Link>)}
+        </nav>
+      </>}
+    </aside>
+  </div>
+}
+
+function nodeUrl(node: MapNode, params: URLSearchParams) {
+  const next = new URLSearchParams(params)
+  next.delete('within')
+  next.delete('relatedPage')
+  next.set('node', node.id)
+  return '/map?' + next.toString()
+}
+
+// Positions leave room beneath each bud for a title and its relationship.
+const branchMobile = [
+  { x: 336, y: 102 }, { x: 664, y: 102 }, { x: 336, y: 346 }, { x: 664, y: 346 },
+]
+
+const branchDesktop = [
+  { x: 140, y: 182 }, { x: 856, y: 316 }, { x: 666, y: 62 }, { x: 287, y: 415 },
+  { x: 344, y: 65 }, { x: 682, y: 425 }, { x: 135, y: 313 }, { x: 864, y: 180 },
+]
+
+
+function Branch({ x, y, active, topic }: { x: number, y: number, active: boolean, topic: boolean }) {
+  const direction = x < 500 ? -1 : 1
+  const cx = (500 + x) / 2
+  const cy = (232 + y) / 2 + (y > 232 ? 85 : y > 140 ? -24 : -85)
+  const middle = (232 + 2 * cy + y) / 4
+  const tilt = Math.atan2(y - 232, Math.abs(x - 500)) * 180 / Math.PI
+  return <g className={`map-branch ${topic ? 'topic' : 'card'}`} data-active={active || undefined}>
+    <path d={`M500 232 Q${cx} ${cy} ${x} ${y}`} />
+    <g transform={`translate(${cx} ${middle}) scale(${direction} 1) rotate(${tilt})`}>
+      <path d="M0 0Q4-26 35-22Q30 0 0 0Z" />
+      <path d="M0 0Q14-2 22 15Q2 18 0 0Z" />
+      <path d="M0 0L24-16M0 0L14 10" />
+    </g>
+  </g>
+}
+
+function MapCanvas({ compact, title, target, nodes, highlight, onHighlight, focused }: {
+  title: string
+  target: string
+  compact: boolean
+  nodes: MapNode[]
+  focused: boolean
+  highlight: MapNode['id'] | undefined
+  onHighlight: (id: MapNode['id'] | undefined) => void
+}) {
+  const [params] = useSearchParams()
+  const [zoom, setZoom] = useState(10)
   const [pan, setPan] = useState(origin)
   const [fit, setFit] = useState(1)
   const canvas = useRef<HTMLDivElement>(null)
   const dragStart = useRef<typeof origin | null>(null)
-  const status = useRef<HTMLDivElement>(null)
 
   useLayoutEffect(() => {
     const element = canvas.current
     if (!element) return
     const observer = new ResizeObserver(() => {
-      setFit(Math.min(element.clientWidth / 1000, element.clientHeight / 540))
+      setFit(compact
+        ? Math.min(element.clientWidth / 620, (element.clientHeight - 94) / 448)
+        : Math.min(element.clientWidth / 1000, (element.clientHeight - 76) / 560))
     })
     observer.observe(element)
     return () => observer.disconnect()
-  }, [])
+  }, [compact])
 
   function resetView() {
     setPan(origin)
-    setZoom(1)
+    setZoom(10)
   }
 
-  function changeView(key: MapKey, nextDepth: number) {
-    setSelected(key)
-    setDepth(nextDepth)
-    resetView()
-    status.current?.focus({ preventScroll: true })
-  }
-
-  const selectedItem = mapItem(selected)
-  const direct = neighbors(selected)
-  const visible = visibleMapKeys(selected, depth)
-  const others = visible.filter(key => key !== selected)
-  function position(key: MapKey) {
-    if (depth === 0) return mapItem(key)
-    if (key === selected) return { x: 50, y: 50 }
-    const angle = others.indexOf(key) * 2 * Math.PI / others.length - Math.PI / 2
-    return { x: 50 + 37 * Math.cos(angle), y: 50 + 36 * Math.sin(angle) }
-  }
-  function nodeButton(key: MapKey, caption: string) {
-    return (
-      <button key={key} className="list-button small" onClick={() => changeView(key, 1)}>
-        {mapItem(key).title}<span className="caption muted">{caption}</span>
-      </button>
-    )
-  }
-  const groups = new Map<string, MapKey[]>()
-  for (const key of depth ? others : visible) {
-    const title = depth ? direct.find(item => item.key === key)?.relation ?? '更多关联' : kindNames[mapItem(key).kind]
-    const group = groups.get(title)
-    if (group) group.push(key)
-    else groups.set(title, [key])
-  }
+  const points = (compact ? branchMobile : branchDesktop).flatMap(({ x, y }, i) => {
+    const node = nodes[i]
+    return node ? [{ node, x, y }] : []
+  })
 
   return (
-    <div className="map-layout">
-      <section className="glass stack" aria-label="知识地图">
-        <div className="map-status" role="status" tabIndex={-1} ref={status}>
-          {depth ? `以「${selectedItem.title}」为中心 · ${depth} 层关联 · ${visible.length} 个节点` : `全图视图 · ${mapKeys.length} 个节点`}
-          <span>示例地图</span>
-        </div>
-        <div className="map-display">
-          <div className="map-view-actions" role="group" aria-label="地图视图">
-            <button className="icon-btn" aria-label="聚焦当前节点" title="聚焦当前节点" onClick={() => changeView(selected, 1)}>
-              <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="6"/><circle cx="12" cy="12" r="2"/><path d="M12 2v3m0 14v3M2 12h3m14 0h3"/></svg>
-            </button>
-            <button className="icon-btn" aria-label="展开更多关联" title="展开更多关联" disabled={!depth || visible.length === mapKeys.length}
-              onClick={() => changeView(selected, depth + 1)}>
-              <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="6" cy="12" r="2.5"/><circle cx="18" cy="5" r="2.5"/><circle cx="18" cy="19" r="2.5"/><path d="m8 11 8-5m-8 7 8 5"/></svg>
-            </button>
-            <button className="icon-btn" aria-label="返回全图" title="返回全图" disabled={!depth} onClick={() => changeView(selected, 0)}>
-              <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9"/><ellipse cx="12" cy="12" rx="4" ry="9"/><path d="M3 12h18"/></svg>
-            </button>
-          </div>
-          <div className="map-canvas grow" ref={canvas} role="region" aria-label="可拖动的知识关系图"
-            onPointerDown={(event) => {
-              if (!event.isPrimary || event.button !== 0 || (event.target instanceof Element && event.target.closest('button'))) return
-              dragStart.current = { x: event.clientX - pan.x, y: event.clientY - pan.y }
-              event.currentTarget.setPointerCapture(event.pointerId)
-            }}
-            onPointerMove={(event) => {
-              const start = dragStart.current
-              if (event.isPrimary && start) setPan({ x: event.clientX - start.x, y: event.clientY - start.y })
-            }}
-            onLostPointerCapture={() => { dragStart.current = null }}
-          >
-            <div className="map-stage" style={{ transform: `translate(-50%, -50%) translate(${pan.x}px, ${pan.y}px) scale(${fit * zoom})` }}>
-              <svg width="1000" height="540" aria-hidden="true">
-                {mapEdges.filter(edge => visible.includes(edge.from) && visible.includes(edge.to)).map((edge) => {
-                  const a = position(edge.from)
-                  const b = position(edge.to)
-                  const linked = edge.from === selected || edge.to === selected
-                  return <line key={`${edge.from}-${edge.to}`} className={`map-line ${edge.kind} ${linked ? 'linked' : ''}`}
-                    x1={a.x * 10} y1={a.y * 5.4} x2={b.x * 10} y2={b.y * 5.4} />
-                })}
-              </svg>
-              {visible.map((key) => {
-                const item = mapItem(key)
-                const { x, y } = position(key)
-                const size = item.kind === 'topic' ? Math.min(168, 138 + neighbors(key).length * 10) : undefined
-                const caption = depth && key === selected ? '当前探索中心' : kindLabel(key)
-                return (
-                  <button key={key} className={`map-node ${item.kind}`} aria-pressed={key === selected}
-                    style={{ left: `${x}%`, top: `${y}%`, width: size, height: size }} onClick={() => changeView(key, 1)}>
-                    {item.title}<span className="caption">{caption}</span>
-                  </button>
-                )
-              })}
-            </div>
-            <div className="map-controls">
-              <button className="icon-btn" aria-label="缩小地图" disabled={zoom <= 0.6} onClick={() => setZoom(Math.max(0.6, zoom - 0.2))}>−</button>
-              <button className="icon-btn" aria-label="放大地图" disabled={zoom >= 2} onClick={() => setZoom(Math.min(2, zoom + 0.2))}>＋</button>
-              <button className="btn compact" onClick={resetView}>复位</button>
-            </div>
-          </div>
-          <div className="map-mobile-view stack">
-            {depth > 0 && <div className="map-mobile-focus"><span className="caption">当前探索中心</span><h2>{selectedItem.title}</h2></div>}
-            {Array.from(groups, ([title, keys]) => (
-              <section key={title} className="stack"><h3>{title}</h3>{keys.map(key => nodeButton(key, kindLabel(key)))}</section>
-            ))}
-          </div>
-        </div>
-        <details className="map-list"><summary>以列表查看{depth ? '当前视图' : '所有'}节点</summary>
-          <div className="stack">{visible.map(key => nodeButton(key, kindLabel(key)))}</div>
-        </details>
-      </section>
-      <aside className="glass stack map-detail" aria-label="节点详情">
-        <span className="eyebrow">{kindLabel(selected)}</span>
-        <h2>{selectedItem.title}</h2>
-        <p className="small muted">{selectedItem.description}</p>
-        {selectedItem.card && <p className="small muted">学习状态 · {exampleCards[selectedItem.card].status}</p>}
-        <hr/><h3>{selectedItem.kind === 'topic' ? '主题知识' : '相关节点'}</h3>
-        <div className="stack grow map-related">{direct.map(node => nodeButton(node.key, node.relation))}</div>
-        {selectedItem.kind === 'topic' && <Link className="btn dark" to={`/wiki?topic=${selectedItem.title}`}>查看主题知识 →</Link>}
-        {selectedItem.card && <Link className="btn dark" to={`/wiki?card=${selectedItem.card}`}>打开知识卡 →</Link>}
-        {selectedItem.kind === 'concept' && <Link className="btn dark" to={`/search?q=${selectedItem.title}`}>查找相关知识 →</Link>}
-        {selectedItem.kind === 'gap' && <details className="recommendation"><summary className="btn green">预览推荐</summary>
-          <p className="small">主动取消表示调用方已不再需要结果。沿调用链传递取消信号，停止后续工作，并在退出时释放资源。</p>
-        </details>}
-      </aside>
+    <div className="map-canvas grow" ref={canvas} style={{ touchAction: zoom > 10 ? 'none' : 'pan-y pinch-zoom' }} role="region" aria-label="可拖动的知识关系图"
+      onPointerDown={(event) => {
+        if (!event.isPrimary || event.button !== 0 || (event.target instanceof Element && event.target.closest('button, a'))) return
+        if (event.pointerType === 'touch' && zoom <= 10) return
+        dragStart.current = { x: event.clientX - pan.x, y: event.clientY - pan.y }
+        event.currentTarget.setPointerCapture(event.pointerId)
+      }}
+      onPointerMove={(event) => {
+        const start = dragStart.current
+        if (event.isPrimary && start) setPan({ x: event.clientX - start.x, y: event.clientY - start.y })
+      }}
+      onLostPointerCapture={() => { dragStart.current = null }}
+    >
+      <div className="map-stage" style={{ transform: `translate(-50%, -50%) translate(${pan.x}px, ${pan.y}px) scale(${fit * zoom / 10})` }}>
+        <svg width="1000" height="560" aria-hidden="true">
+          {points.map(({ node, x, y }) => <Branch key={node.id} x={x} y={y} topic={node.kind === 'topic'} active={highlight === node.id} />)}
+        </svg>
+        <Link to={target} className="map-center" title={title}>
+          <span><Mascot /></span>
+          <strong>{title}</strong>
+        </Link>
+        {points.map(({ node, x, y }) => (
+          <Link key={node.id} className="map-node" title={node.title} to={nodeUrl(node, params)} style={{ left: x, top: y }}
+            data-side={y > 100 ? undefined : x < 500 ? 'left' : 'right'}
+            data-active={highlight === node.id || undefined}
+            onMouseEnter={() => onHighlight(node.id)} onMouseLeave={() => onHighlight(undefined)}
+            onFocus={() => onHighlight(node.id)} onBlur={() => onHighlight(undefined)}>
+            <i className={`map-mark ${node.kind}`} />
+            <strong>{node.title}</strong>
+            {(focused || node.kind === 'topic') && <small>{node.caption}</small>}
+          </Link>
+        ))}
+      </div>
+      <div className="map-controls" role="group" aria-label="调整地图">
+        <button aria-label="缩小地图" disabled={zoom <= 6} onClick={() => setZoom(zoom - 2)}>−</button>
+        <button aria-label="地图复位" title="复位" onClick={resetView}>{zoom * 10}%</button>
+        <button aria-label="放大地图" disabled={zoom >= 20} onClick={() => setZoom(zoom + 2)}><Icon name="plus" /></button>
+      </div>
     </div>
   )
 }

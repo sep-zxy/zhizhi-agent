@@ -1,0 +1,1023 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>知枝 · 交互设计稿</title>
+<link rel="stylesheet" href="../../Design/zhizhi-tokens.css">
+<style>
+* { box-sizing:border-box }
+body { margin:0; display:grid; grid-template-columns:210px minmax(0,1fr); height:100dvh; color:#193e2c; background:#e6ebe1; font:14px/1.6 var(--zz-font-ui) }
+aside { background:#fafcf7; padding:22px 14px; display:flex; gap:16px; flex-direction:column; overflow:auto }
+nav { display:flex; flex-direction:column; gap:3px }
+button,a { color:inherit; font:inherit; text-decoration:none; border:none; cursor:pointer; background:none; display:flex; align-items:center; gap:12px; padding:9px 14px; border-radius:12px; white-space:nowrap }
+button:hover,a:hover { background:#e5eedd }
+button[aria-pressed=true] { background:var(--zz-brand-color); color:white }
+b,header,footer,.group { display:flex; align-items:center; gap:10px }
+b { font-size:20px; padding-left:10px }
+b img { width:38px }
+nav small { font:12px var(--zz-font-mono); opacity:.76 }
+aside p { margin:auto 12px 0; color:#526855; font-size:13px }
+main { min-width:0; min-height:0; padding:0 22px; display:grid; grid-template-rows:auto minmax(0,1fr) auto }
+header { min-height:74px; justify-content:space-between }
+.group { gap:0; padding:3px; background:#fcfdfb; border-radius:16px }
+.group button { padding:8px 15px }
+iframe { border:1px solid white; width:100%; height:100%; margin:auto; border-radius:22px; background:#f1f6ec; box-shadow:0 12px 32px #32462010 }
+.phone iframe { max-width:390px; max-height:844px; border-radius:32px; box-shadow:0 0 0 5px #244331,0 20px 40px #24433118 }
+footer { padding:14px 0; min-height:58px; color:#3d5943; font-size:13px }
+footer::before { content:''; flex:none; width:7px; height:7px; border-radius:50%; background:#53874d }
+@media(max-width:990px){
+ body { grid-template-columns:100%; grid-template-rows:auto 1fr }
+ aside { padding:6px; display:block }
+ nav { flex-direction:row; overflow:auto; scrollbar-width:thin }
+ nav small,aside b,aside p { display:none }
+ nav button { padding:10px; min-height:44px }
+ main { padding:0 10px }
+ header { min-height:64px; font-size:13px }
+ header a { padding:4px }
+ .group button { padding-inline:12px }
+}
+</style>
+</head>
+<body>
+<aside>
+  <b><img src="../../apps/web/public/brand/navigation.svg" alt="">知枝</b>
+  <nav aria-label="设计场景"></nav>
+  <p>使用示例数据，长列表仅展示一部分。切换视图或点击主路径体验。表单、模型及写入操作仅在运行版可用。</p>
+</aside>
+<main>
+  <header>
+    <div class="group"><button aria-pressed="true" id="desktop">桌面</button><button aria-pressed="false" id="phone">手机</button></div>
+    <a href="http://127.0.0.1:15355/" target="_blank" rel="noreferrer">打开本机运行版 ↗</a>
+  </header>
+  <iframe title="知枝页面预览" sandbox="allow-same-origin"></iframe>
+  <footer role="status"></footer>
+</main>
+<!-- 隔离示例库渲染的页面，复用应用样式及品牌资源。 -->
+<template id="view-home"><div class="zz-page zz-home">
+<div class="zz-home-layout">
+<header class="grove">
+<div class="grove-art">
+<button type="button" class="grove-friend" aria-label="和知枝打招呼" title="和知枝打招呼"><span class="zz-mascot" aria-hidden="true" style="display: block; position: relative; width: 100%; aspect-ratio: 541.935 / 880;">
+<img alt="" draggable="false" src="../../apps/web/public/brand/shadow.svg" style="position: absolute; left: 10.9515%; top: 92.8523%; width: 78.0953%; height: 6.45159%;">
+<img alt="" draggable="false" src="../../apps/web/public/brand/body.png" style="position: absolute; left: 0%; top: 40.7625%; width: 100%; height: 56.7449%;">
+<img class="zz-crown" alt="" draggable="false" src="../../apps/web/public/brand/crown.png" style="position: absolute; left: 4.52453%; top: 0%; width: 95.7144%; height: 49.7067%;">
+<img alt="" draggable="false" src="../../apps/web/public/brand/left-blush.svg" style="position: absolute; left: 20.7147%; top: 63.783%; width: 12.1428%; height: 5.13193%;">
+<img alt="" draggable="false" src="../../apps/web/public/brand/right-blush.svg" style="position: absolute; left: 66.9047%; top: 63.783%; width: 12.381%; height: 5.13193%;">
+<img class="zz-eye" alt="" draggable="false" src="../../apps/web/public/brand/left-eye.svg" style="position: absolute; left: 27.8576%; top: 56.4511%; width: 11.1905%; height: 8.35773%;">
+<img class="zz-eye" alt="" draggable="false" src="../../apps/web/public/brand/right-eye.svg" style="position: absolute; left: 60.7139%; top: 56.4511%; width: 11.1905%; height: 8.35773%;">
+<img alt="" draggable="false" src="../../apps/web/public/brand/smile.svg" style="position: absolute; left: 41.6674%; top: 62.7557%; width: 16.6668%; height: 4.54545%;"></span></button></div>
+<div class="grove-copy">
+<div class="grove-date"><i></i>12月18日星期五</div>
+<h1>今天想记住什么？</h1></div></header>
+<div class="zz-stack home-entry">
+<section class="zz-card-glass zz-panel zz-stack zz-composer">
+<div class="capture-bar">
+<div class="capture-tabs">
+<button aria-pressed="true">
+<svg aria-hidden="true" class="zz-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M4 4h16l2 12v4H2v-4z"></path><path d="M2 16h6l2 2h4l2-2h6"></path></svg>收资料</button>
+<button aria-pressed="false">
+<svg aria-hidden="true" class="zz-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M4 5h16v12H9l-5 4z"></path></svg>问知识库</button></div><span class="capture-caption">支持 B 站、抖音、网页和文档</span></div>
+<form class="zz-stack">
+<textarea class="zz-field-control" aria-label="输入资料或问题" rows="4" required="" maxlength="100000" placeholder="粘贴视频口令、文章链接，或写下刚解决的问题…" readonly=""></textarea>
+<div class="zz-row zz-spread capture-foot">
+<button type="button" class="zz-text-button ">
+<svg aria-hidden="true" class="zz-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M13 3H5v18h14V9z"></path><path d="M13 3v6h6M8 13h8m-8 4h6"></path></svg>上传文档</button><span class="capture-key">Ctrl / ⌘ + Enter</span>
+<button disabled="" aria-busy="false" type="submit" class="zz-pill zz-pill--primary ">开始整理<svg aria-hidden="true" class="zz-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M4 12h15m-6-6 6 6-6 6"></path></svg></button></div></form></section></div></div>
+<aside class="home-desk">
+<nav class="home-tasks" aria-label="待处理">
+<a href="/sources?filter=drafts">
+<svg aria-hidden="true" class="zz-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M4 4h16l2 12v4H2v-4z"></path><path d="M2 16h6l2 2h4l2-2h6"></path></svg><span>待选卡</span><b>34</b>
+<svg aria-hidden="true" class="zz-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M4 12h15m-6-6 6 6-6 6"></path></svg></a>
+<a href="/wiki?tab=todos">
+<svg aria-hidden="true" class="zz-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M12 5C9 3 5 3 2 4v15c3-1 7-1 10 1 3-2 7-2 10-1V4c-3-1-7-1-10 1Z"></path><path d="M12 5v15"></path></svg><span>待练习</span><b>60</b>
+<svg aria-hidden="true" class="zz-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M4 12h15m-6-6 6 6-6 6"></path></svg></a>
+<a href="/wrong-book">
+<svg aria-hidden="true" class="zz-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M3 5v6h6M3 11a9 9 0 1 1 1 6"></path><path d="M12 7v5l3 2"></path></svg><span>错题本</span><b>30</b>
+<svg aria-hidden="true" class="zz-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M4 12h15m-6-6 6 6-6 6"></path></svg></a></nav>
+<section class="home-tray">
+<div class="tray-heading"><h2>最近收集</h2>
+<a href="/sources">全部来源 <svg aria-hidden="true" class="zz-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M4 12h15m-6-6 6 6-6 6"></path></svg></a></div>
+<a class="tray-row" href="/sources?source=s0"><span class="tray-symbol is-video">
+<svg aria-hidden="true" class="zz-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="5" width="18" height="14" rx="2"></rect><path d="m10 9 5 3-5 3z"></path></svg></span><span><strong>如何学会一段程序？从复述到迁移</strong><small>B 站视频<i></i>2 张待选卡<i></i>2026年12月18日</small></span>
+<svg aria-hidden="true" class="zz-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M4 12h15m-6-6 6 6-6 6"></path></svg></a>
+<a class="tray-row" href="/sources?source=s1"><span class="tray-symbol">
+<svg aria-hidden="true" class="zz-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M13 3H5v18h14V9z"></path><path d="M13 3v6h6M8 13h8m-8 4h6"></path></svg></span><span><strong>构建高效的检索系统：从关键词到向量</strong><small>网页<i></i>查看导读<i></i>2026年12月18日</small></span>
+<svg aria-hidden="true" class="zz-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M4 12h15m-6-6 6 6-6 6"></path></svg></a>
+<a class="tray-row" href="/sources?source=s2"><span class="tray-symbol">
+<svg aria-hidden="true" class="zz-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M13 3H5v18h14V9z"></path><path d="M13 3v6h6M8 13h8m-8 4h6"></path></svg></span><span><strong>交互原型评审记录 · 第三版</strong><small>文档<i></i>查看导读<i></i>2026年12月18日</small></span>
+<svg aria-hidden="true" class="zz-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M4 12h15m-6-6 6 6-6 6"></path></svg></a></section>
+<section class="home-tray">
+<div class="tray-heading"><h2>最近保存</h2>
+<a href="/wiki">知识库 <svg aria-hidden="true" class="zz-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M4 12h15m-6-6 6 6-6 6"></path></svg></a></div>
+<div class="tray-card">
+<a class="tray-row" href="/wiki/cards/card0"><span class="tray-symbol is-book">
+<svg aria-hidden="true" class="zz-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M12 5C9 3 5 3 2 4v15c3-1 7-1 10 1 3-2 7-2 10-1V4c-3-1-7-1-10 1Z"></path><path d="M12 5v15"></path></svg></span><span><strong>为什么看过的内容很快就忘了？</strong><small>知识卡<i></i>1 道练习</small></span></a>
+<a class="practice-shortcut" aria-label="练习：为什么看过的内容很快就忘了？" href="/wiki/cards/card0?face=practice">练习 <svg aria-hidden="true" class="zz-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M4 12h15m-6-6 6 6-6 6"></path></svg></a></div>
+<div class="tray-card">
+<a class="tray-row" href="/wiki/cards/card1"><span class="tray-symbol is-book">
+<svg aria-hidden="true" class="zz-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M12 5C9 3 5 3 2 4v15c3-1 7-1 10 1 3-2 7-2 10-1V4c-3-1-7-1-10 1Z"></path><path d="M12 5v15"></path></svg></span><span><strong>如何识别可靠的证据</strong><small>知识卡<i></i>2 道练习</small></span></a>
+<a class="practice-shortcut" aria-label="练习：如何识别可靠的证据" href="/wiki/cards/card1?face=practice">练习 <svg aria-hidden="true" class="zz-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M4 12h15m-6-6 6 6-6 6"></path></svg></a></div>
+<div class="tray-card">
+<a class="tray-row" href="/wiki/cards/card2"><span class="tray-symbol is-book">
+<svg aria-hidden="true" class="zz-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M12 5C9 3 5 3 2 4v15c3-1 7-1 10 1 3-2 7-2 10-1V4c-3-1-7-1-10 1Z"></path><path d="M12 5v15"></path></svg></span><span><strong>一页纸读懂复杂概念</strong><small>知识卡<i></i>3 道练习</small></span></a>
+<a class="practice-shortcut" aria-label="练习：一页纸读懂复杂概念" href="/wiki/cards/card2?face=practice">练习 <svg aria-hidden="true" class="zz-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M4 12h15m-6-6 6 6-6 6"></path></svg></a></div></section></aside></div></template>
+<template id="view-sources"><div class="source-page source-library grow">
+<header class="archive-heading">
+<svg class="archive-tray" viewBox="0 0 130 84" fill="none" aria-hidden="true"><g stroke="currentColor" stroke-width="1.7" stroke-linejoin="round" stroke-linecap="round"><path d="M7 76h116" opacity=".35"></path><path d="M14 54 27 36h63l15 18v16a5 5 0 0 1-5 5H19a5 5 0 0 1-5-5Z" fill="var(--source-sheet)"></path><path d="M23 54 32 42h53l9 12"></path><path d="m35 14 33-9 14 8 11 45-46 10Z" fill="var(--source-sheet)"></path><path d="m68 5 3 11 11-3M46 24l17-4m-15 11 26-6m-24 13 24-6m-22 12 12-3"></path><path d="M14 54h31l6 8h17l6-8h31v16a5 5 0 0 1-5 5H19a5 5 0 0 1-5-5Z" fill="var(--zz-brand-color-accent)"></path><path d="M52 68h15M98 54q-4-23 10-34m-8 14Q87 35 86 21q13 2 14 13Z"></path><path d="M100 32Q99 15 120 12q-1 17-20 20Z" fill="var(--zz-brand-color-accent)"></path><path d="M100 32q6-8 13-13M20 14v10m-5-5h10m89 25v6m-3-3h6M26 9v3"></path></g></svg>
+<div>
+<h1>知识来源</h1>
+<p class="archive-total">102 份资料<span> · 34 份待选卡</span></p></div>
+<div class="archive-actions">
+<button class="source-minor archive-quick" type="button" aria-label="快速粘贴" aria-expanded="false">
+<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M8 5H5a1 1 0 0 0-1 1v14a1 1 0 0 0 1 1h14a1 1 0 0 0 1-1V6a1 1 0 0 0-1-1h-3M8 3h8v4H8zM8 12h8m-8 4h5"></path></svg><span>快速粘贴</span></button>
+<button class="btn archive-import" type="button">
+<svg aria-hidden="true" class="zz-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M12 5v14M5 12h14"></path></svg>导入资料</button></div></header>
+<div class="archive-tools">
+<div class="archive-filters" role="group" aria-label="知识来源分类">
+<button type="button" aria-pressed="true">全部<span>102</span></button>
+<button type="button" aria-pressed="false">待选卡<span>34</span></button>
+<button type="button" aria-pressed="false">视频<span>41</span></button>
+<button type="button" aria-pressed="false">网页<span>21</span></button>
+<button type="button" aria-pressed="false">文档<span>20</span></button>
+<button type="button" aria-pressed="false">摘录<span>20</span></button></div>
+<div class="archive-controls">
+<label class="archive-search">
+<svg aria-hidden="true" class="zz-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><circle cx="10.5" cy="10.5" r="6.5"></circle><path d="m16 16 4.5 4.5"></path></svg>
+<input placeholder="搜索标题或正文" aria-label="搜索标题或正文" maxlength="500" type="search" readonly=""></label>
+<label class="archive-sort">
+<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 6h10M4 12h7M4 18h4m10-14v16m-4-4 4 4 4-4"></path></svg>
+<select aria-label="来源排序" title="最新收集">
+<option value="newest">最新收集</option>
+<option value="oldest">最早收集</option>
+<option value="updated">最近更新</option></select></label>
+<button type="button" class="archive-icon" aria-label="图文浏览" title="图文浏览">
+<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 3h7v7H3zM14 3h7v7h-7zM3 14h7v7H3zM14 14h7v7h-7z"></path></svg></button>
+<button type="button" class="archive-icon" aria-label="刷新数据" title="刷新数据">
+<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20 9a8.2 8.2 0 1 0-.8 8M20 4v5h-5"></path></svg></button></div></div>
+<section class="archive-results" aria-label="资料列表" aria-busy="false">
+<section class="archive-group"><h2>今天</h2>
+<div class="archive-entries">
+<a class="archive-entry" id="source-s0" href="/sources?source=s0"><span class="archive-art" data-kind="video" aria-hidden="true">
+<svg aria-hidden="true" class="zz-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="5" width="18" height="14" rx="2"></rect><path d="m10 9 5 3-5 3z"></path></svg></span><span class="archive-copy"><strong>如何学会一段程序？从复述到迁移</strong><span class="archive-excerpt">先写下程序的输入和输出，然后用新的例子验证对业务规则的理解。</span></span><span class="archive-kind">B 站</span><span class="archive-state"><span class="archive-pending">
+<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M7 4h13v14H7zM3 8v13h13"></path></svg>2 张待选</span></span><time class="archive-date" datetime="2026-12-18T07:03:08.077Z" title="2026年12月18日 15:03">12 月 18 日 <span>15:03</span></time>
+<svg aria-hidden="true" class="zz-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M4 12h15m-6-6 6 6-6 6"></path></svg></a>
+<a class="archive-entry" id="source-s1" href="/sources?source=s1"><span class="archive-art" data-kind="link" aria-hidden="true">
+<svg aria-hidden="true" class="zz-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="m10 13 4-4m-6 7-1 1a3 3 0 0 1-4-4l4-4a3 3 0 0 1 4 0m2 6a3 3 0 0 0 4 0l4-4a3 3 0 0 0-4-4l-1 1"></path></svg></span><span class="archive-copy"><strong>构建高效的检索系统：从关键词到向量</strong><span class="archive-excerpt">关键词召回和语义召回可以互相补充。一个简单的例子演示如何调整查询。</span></span><span class="archive-kind">网页</span><span class="archive-state"><span>
+<svg aria-hidden="true" class="zz-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M12 5C9 3 5 3 2 4v15c3-1 7-1 10 1 3-2 7-2 10-1V4c-3-1-7-1-10 1Z"></path><path d="M12 5v15"></path></svg>有导读</span><span class="archive-images" title="1 张配图">
+<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 4h16a1 1 0 0 1 1 1v14a1 1 0 0 1-1 1H4a1 1 0 0 1-1-1V5a1 1 0 0 1 1-1ZM3 17l5-5 4 4 4-5 5 5M15 8h.5"></path></svg>1</span></span><time class="archive-date" datetime="2026-12-18T04:03:08.077Z" title="2026年12月18日 12:03">12 月 18 日 <span>12:03</span></time>
+<svg aria-hidden="true" class="zz-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M4 12h15m-6-6 6 6-6 6"></path></svg></a>
+<a class="archive-entry" id="source-s2" href="/sources?source=s2"><span class="archive-art" data-kind="file" aria-hidden="true">
+<svg aria-hidden="true" class="zz-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M13 3H5v18h14V9z"></path><path d="M13 3v6h6M8 13h8m-8 4h6"></path></svg></span><span class="archive-copy"><strong>交互原型评审记录 · 第三版</strong><span class="archive-excerpt">整理这周产品评审中的行动项和优先级。</span></span><span class="archive-kind">本地文档</span><span class="archive-state"><span>
+<svg aria-hidden="true" class="zz-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M12 5C9 3 5 3 2 4v15c3-1 7-1 10 1 3-2 7-2 10-1V4c-3-1-7-1-10 1Z"></path><path d="M12 5v15"></path></svg>有导读</span><span class="archive-images" title="2 张配图">
+<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 4h16a1 1 0 0 1 1 1v14a1 1 0 0 1-1 1H4a1 1 0 0 1-1-1V5a1 1 0 0 1 1-1ZM3 17l5-5 4 4 4-5 5 5M15 8h.5"></path></svg>2</span></span><time class="archive-date" datetime="2026-12-18T01:03:08.077Z" title="2026年12月18日 09:03">12 月 18 日 <span>09:03</span></time>
+<svg aria-hidden="true" class="zz-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M4 12h15m-6-6 6 6-6 6"></path></svg></a>
+<a class="archive-entry" id="source-s3" href="/sources?source=s3"><span class="archive-art" data-kind="chat" aria-hidden="true">
+<svg aria-hidden="true" class="zz-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M4 5h16v12H9l-5 4z"></path></svg></span><span class="archive-copy"><strong>开发笔记：为什么一次查询会被阻塞？</strong><span class="archive-excerpt">先写下程序的输入和输出，然后用新的例子验证对业务规则的理解。</span></span><span class="archive-kind">文字摘录</span><span class="archive-state"><span class="archive-pending">
+<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M7 4h13v14H7zM3 8v13h13"></path></svg>2 张待选</span><span class="archive-images" title="3 张配图">
+<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 4h16a1 1 0 0 1 1 1v14a1 1 0 0 1-1 1H4a1 1 0 0 1-1-1V5a1 1 0 0 1 1-1ZM3 17l5-5 4 4 4-5 5 5M15 8h.5"></path></svg>3</span></span><time class="archive-date" datetime="2026-12-17T22:03:08.077Z" title="2026年12月18日 06:03">12 月 18 日 <span>06:03</span></time>
+<svg aria-hidden="true" class="zz-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M4 12h15m-6-6 6 6-6 6"></path></svg></a>
+<a class="archive-entry" id="source-s4" href="/sources?source=s4"><span class="archive-art" data-kind="video" aria-hidden="true">
+<svg aria-hidden="true" class="zz-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="5" width="18" height="14" rx="2"></rect><path d="m10 9 5 3-5 3z"></path></svg></span><span class="archive-copy"><strong>三个光线技巧，拍出有层次的风景</strong><span class="archive-excerpt">关键词召回和语义召回可以互相补充。一个简单的例子演示如何调整查询。</span></span><span class="archive-kind">抖音</span><span class="archive-state"><span>
+<svg aria-hidden="true" class="zz-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M12 5C9 3 5 3 2 4v15c3-1 7-1 10 1 3-2 7-2 10-1V4c-3-1-7-1-10 1Z"></path><path d="M12 5v15"></path></svg>有导读</span><span class="archive-images" title="4 张配图">
+<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 4h16a1 1 0 0 1 1 1v14a1 1 0 0 1-1 1H4a1 1 0 0 1-1-1V5a1 1 0 0 1 1-1ZM3 17l5-5 4 4 4-5 5 5M15 8h.5"></path></svg>4</span></span><time class="archive-date" datetime="2026-12-17T19:03:08.077Z" title="2026年12月18日 03:03">12 月 18 日 <span>03:03</span></time>
+<svg aria-hidden="true" class="zz-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M4 12h15m-6-6 6 6-6 6"></path></svg></a>
+<a class="archive-entry" id="source-s5" href="/sources?source=s5"><span class="archive-art" data-kind="video" aria-hidden="true">
+<svg aria-hidden="true" class="zz-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="5" width="18" height="14" rx="2"></rect><path d="m10 9 5 3-5 3z"></path></svg></span><span class="archive-copy"><strong>软件开发中常见的七种思维误区</strong><span class="archive-excerpt">整理这周产品评审中的行动项和优先级。</span></span><span class="archive-kind">B 站</span><span class="archive-state"><span>
+<svg aria-hidden="true" class="zz-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M12 5C9 3 5 3 2 4v15c3-1 7-1 10 1 3-2 7-2 10-1V4c-3-1-7-1-10 1Z"></path><path d="M12 5v15"></path></svg>有导读</span></span><time class="archive-date" datetime="2026-12-17T16:03:08.077Z" title="2026年12月18日 00:03">12 月 18 日 <span>00:03</span></time>
+<svg aria-hidden="true" class="zz-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M4 12h15m-6-6 6 6-6 6"></path></svg></a></div></section>
+<section class="archive-group"><h2>昨天</h2>
+<div class="archive-entries">
+<a class="archive-entry" id="source-s6" href="/sources?source=s6"><span class="archive-art" data-kind="link" aria-hidden="true">
+<svg aria-hidden="true" class="zz-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="m10 13 4-4m-6 7-1 1a3 3 0 0 1-4-4l4-4a3 3 0 0 1 4 0m2 6a3 3 0 0 0 4 0l4-4a3 3 0 0 0-4-4l-1 1"></path></svg></span><span class="archive-copy"><strong>用故事讲清复杂的技术问题</strong><span class="archive-excerpt">先写下程序的输入和输出，然后用新的例子验证对业务规则的理解。</span></span><span class="archive-kind">网页</span><span class="archive-state"><span class="archive-pending">
+<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M7 4h13v14H7zM3 8v13h13"></path></svg>2 张待选</span><span class="archive-images" title="1 张配图">
+<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 4h16a1 1 0 0 1 1 1v14a1 1 0 0 1-1 1H4a1 1 0 0 1-1-1V5a1 1 0 0 1 1-1ZM3 17l5-5 4 4 4-5 5 5M15 8h.5"></path></svg>1</span></span><time class="archive-date" datetime="2026-12-17T13:03:08.077Z" title="2026年12月17日 21:03">12 月 17 日 <span>21:03</span></time>
+<svg aria-hidden="true" class="zz-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M4 12h15m-6-6 6 6-6 6"></path></svg></a>
+<a class="archive-entry" id="source-s7" href="/sources?source=s7"><span class="archive-art" data-kind="file" aria-hidden="true">
+<svg aria-hidden="true" class="zz-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M13 3H5v18h14V9z"></path><path d="M13 3v6h6M8 13h8m-8 4h6"></path></svg></span><span class="archive-copy"><strong>新手指南：从用户反馈中发现需求</strong><span class="archive-excerpt">关键词召回和语义召回可以互相补充。一个简单的例子演示如何调整查询。</span></span><span class="archive-kind">本地文档</span><span class="archive-state"><span>
+<svg aria-hidden="true" class="zz-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M12 5C9 3 5 3 2 4v15c3-1 7-1 10 1 3-2 7-2 10-1V4c-3-1-7-1-10 1Z"></path><path d="M12 5v15"></path></svg>有导读</span><span class="archive-images" title="2 张配图">
+<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 4h16a1 1 0 0 1 1 1v14a1 1 0 0 1-1 1H4a1 1 0 0 1-1-1V5a1 1 0 0 1 1-1ZM3 17l5-5 4 4 4-5 5 5M15 8h.5"></path></svg>2</span></span><time class="archive-date" datetime="2026-12-17T10:03:08.077Z" title="2026年12月17日 18:03">12 月 17 日 <span>18:03</span></time>
+<svg aria-hidden="true" class="zz-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M4 12h15m-6-6 6 6-6 6"></path></svg></a></div></section>
+<nav class="archive-pager" aria-label="资料分页"><span>102 份</span>
+<button type="button" disabled="">上一页</button>
+<button type="button" class="archive-page" aria-current="page">1</button>
+<button type="button" class="archive-page">2</button>
+<button type="button" class="archive-page">3</button>
+<button type="button" class="archive-page">4</button>
+<button type="button" class="archive-page">5</button>
+<button type="button">下一页</button>
+<label class="page-jump">跳至<select aria-label="跳转到页码">
+<option value="1">1 / 5</option>
+<option value="2">2 / 5</option>
+<option value="3">3 / 5</option>
+<option value="4">4 / 5</option>
+<option value="5">5 / 5</option></select></label></nav></section></div></template>
+<template id="view-import"><dialog class="zz-dialog " aria-labelledby="_r_0_" open="">
+<div class="zz-dialog-heading"><h2 id="_r_0_">导入资料</h2>
+<button type="button" class="zz-icon-button zz-icon-button--light " aria-label="关闭" title="关闭">
+<svg aria-hidden="true" class="zz-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="m6 6 12 12M18 6 6 18"></path></svg></button></div>
+<div class="zz-segments" role="tablist" aria-label="导入方式">
+<button type="button" class="zz-segment" role="tab" id="_r_1_-link" aria-selected="true" aria-controls="_r_1_-panel" tabindex="0">链接或口令</button>
+<button type="button" class="zz-segment" role="tab" id="_r_1_-text" aria-selected="false" aria-controls="_r_1_-panel" tabindex="-1">粘贴正文</button>
+<button type="button" class="zz-segment" role="tab" id="_r_1_-file" aria-selected="false" aria-controls="_r_1_-panel" tabindex="-1">上传文档</button></div>
+<div role="tabpanel" tabindex="0" class="zz-tab-panel" id="_r_1_-panel" aria-labelledby="_r_1_-link">
+<form class="zz-stack source-import-form">
+<label class="zz-field">分享链接、口令或正文<textarea class="zz-field-control" required="" maxlength="100000" rows="4" placeholder="粘贴视频分享口令、公开网页地址或文字摘录" readonly=""></textarea></label>
+<p class="zz-small zz-muted">自动识别来源</p>
+<label class="zz-field" for="_r_2_"><span>标题提示（可选）</span>
+<input maxlength="200" class="zz-field-control " id="_r_2_" aria-invalid="false" readonly=""></label>
+<label class="zz-field">资料去向<select class="zz-field-control">
+<option value="wiki_card">生成导读与候选卡</option>
+<option value="archive_only">仅归档</option>
+<option value="todo_queue">加入待学</option></select></label>
+<label class="zz-check zz-small">
+<input type="checkbox" readonly="">按知识点拆分多张候选卡</label>
+<button aria-busy="false" type="submit" class="zz-pill zz-pill--accent ">开始整理</button></form></div></dialog></div></template>
+<template id="view-guide"><div class="source-page source-reader stack grow" data-reading="">
+<button type="button" class="source-back">
+<svg aria-hidden="true" class="zz-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M4 12h15m-6-6 6 6-6 6"></path></svg>返回来源列表</button>
+<article class="card-stack   " style="--stack-drag-x: 0px; --stack-drag-rotation: 0deg; --stack-rear-angle: -2.5deg; --stack-backing-angle: 2.2deg; --stack-rear-scale: 0.97; --stack-backing-scale: 0.94;">
+<div class="glass stack card-stack-front source-paper  ">
+<div class="stack grow face-content "><span class="eyebrow">GUIDE / 整篇导读</span>
+<div class="card-stack-heading">
+<h1 class="card-title card-drag-handle">如何学会一段程序？从复述到迁移</h1><span class="circular-paginator-wrap">
+<svg class="circular-paginator" viewBox="0 0 40 40" role="group" aria-label="卡片分页，当前第 2 项，共 4 项" style="--segment-width: 3; --segment-active-width: 3.5; --segment-hover-width: 4; --segment-hit-width: 8;"><rect width="40" height="40" fill="transparent" pointer-events="all"></rect><circle class="circular-paginator-surface" cx="20" cy="20" r="20"></circle><g class="circular-paginator-control" data-segment="" data-pager-key="original" tabindex="0" role="button" aria-label="切换到第 1 项：原文：如何学会一段程序？从复述到迁移"><title>切换到第 1 项：原文：如何学会一段程序？从复述到迁移</title><path class="circular-paginator-hit" d="M 22.088 5.146 A 15 15 0 0 1 34.854 17.912"></path><path class="circular-paginator-segment" d="M 22.088 5.146 A 15 15 0 0 1 34.854 17.912"></path></g><g class="circular-paginator-control" data-segment="" data-pager-key="guide" tabindex="0" role="button" aria-label="切换到第 2 项：导读：如何学会一段程序？从复述到迁移" aria-current="page"><title>切换到第 2 项：导读：如何学会一段程序？从复述到迁移</title><path class="circular-paginator-hit" d="M 34.854 22.088 A 15 15 0 0 1 22.088 34.854"></path><path class="circular-paginator-segment" d="M 34.854 22.088 A 15 15 0 0 1 22.088 34.854"></path></g><g class="circular-paginator-control" data-segment="" data-pager-key="draft-0" tabindex="0" role="button" aria-label="切换到第 3 项：候选卡：先定义输入和输出"><title>切换到第 3 项：候选卡：先定义输入和输出</title><path class="circular-paginator-hit" d="M 17.912 34.854 A 15 15 0 0 1 5.146 22.088"></path><path class="circular-paginator-segment" d="M 17.912 34.854 A 15 15 0 0 1 5.146 22.088"></path></g><g class="circular-paginator-control" data-segment="" data-pager-key="draft-1" tabindex="0" role="button" aria-label="切换到第 4 项：候选卡：在边界条件下检验规则"><title>切换到第 4 项：候选卡：在边界条件下检验规则</title><path class="circular-paginator-hit" d="M 5.146 17.912 A 15 15 0 0 1 17.912 5.146"></path><path class="circular-paginator-segment" d="M 5.146 17.912 A 15 15 0 0 1 17.912 5.146"></path></g><g class="circular-paginator-control circular-paginator-center" data-pager-key="next" role="button" tabindex="0" aria-label="下一项：候选卡：先定义输入和输出"><title>下一项：候选卡：先定义输入和输出</title><circle cx="20" cy="20" r="10"></circle><text x="20" y="20" aria-hidden="true">2/4</text></g></svg></span></div>
+<div class="wrap source-face-links" role="group" aria-label="来源内容视图">
+<button type="button" class="filter" aria-pressed="true">导读</button>
+<button type="button" class="filter" aria-pressed="false">原文</button>
+<button type="button" class="filter" aria-pressed="false">候选卡 · 2</button></div>
+<div class="source-stack-body grow">
+<div class="stack">
+<div class="wrap source-credit muted"><span>哔哩哔哩</span><time datetime="2026-12-18T07:03:08.077Z">2026年12月18日 15:03</time></div>
+<div class="guide-tools">
+<select aria-label="跳转到导读章节">
+<option value="" disabled="">跳转章节 · 3 节</option>
+<option value="0">从几行伪代码开始</option>
+<option value="1">检查边界</option>
+<option value="2">再试一次</option></select></div>
+<div>
+<div class="zz-markdown"><h2>从几行伪代码开始</h2>
+<p>先离开编辑器，在纸上写出程序的输入和输出，再逐个补齐业务规则。这一步决定了后续测试应该覆盖哪些条件。</p>
+<blockquote>
+<p>先描述一个具体的输入，再写出你期望看到的结果。</p>
+</blockquote>
+<h2>检查边界</h2>
+<p>换成一批重复订单，只保留时间最早的那条。这次需要考虑时区和排序不稳定的问题。</p>
+<h2>再试一次</h2>
+<p>隔天换一个例子重新实现一次。</p></div></div>
+<p class="small muted source-postscript">导读由 AI 根据原文生成，重要术语和数字请核对原文。只保存你想留下的知识卡，导读可随时回看。</p></div></div>
+<footer class="source-next">
+<button type="button" class="source-minor">
+<svg aria-hidden="true" class="zz-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M12 5C9 3 5 3 2 4v15c3-1 7-1 10 1 3-2 7-2 10-1V4c-3-1-7-1-10 1Z"></path><path d="M12 5v15"></path></svg>核对原文</button>
+<button type="button" class="btn green">查看 2 张候选卡<svg aria-hidden="true" class="zz-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M4 12h15m-6-6 6 6-6 6"></path></svg></button></footer>
+<button type="button" class="btn compact self-start">返回原文</button></div></div>
+<div class="card-stack-backing" aria-hidden="true"></div>
+<button type="button" class="card-stack-switch" aria-label="切换到候选卡：先定义输入和输出"><span class="card-stack-rear-preview" aria-hidden="true"><span class="eyebrow">NEXT / 下一张</span><span class="card-title">先定义输入和输出</span></span><span class="card-stack-rear-bottom"><span class="card-stack-switch-title">候选卡：先定义输入和输出</span><span class="card-stack-switch-hint">点击切换 ↗</span></span></button></article></div></template>
+<template id="view-draft"><div class="source-page source-reader stack grow" data-reading="">
+<button type="button" class="source-back">
+<svg aria-hidden="true" class="zz-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M4 12h15m-6-6 6 6-6 6"></path></svg>返回来源列表</button>
+<article class="card-stack   " style="--stack-drag-x: 0px; --stack-drag-rotation: 0deg; --stack-rear-angle: -2.5deg; --stack-backing-angle: 2.2deg; --stack-rear-scale: 0.97; --stack-backing-scale: 0.94;">
+<div class="glass stack card-stack-front   ">
+<div class="stack grow face-content "><span class="eyebrow">DRAFT / 候选卡 1 · 共 2 张</span>
+<div class="card-stack-heading">
+<h1 class="card-title card-drag-handle">先定义输入和输出</h1><span class="circular-paginator-wrap">
+<svg class="circular-paginator" viewBox="0 0 40 40" role="group" aria-label="卡片分页，当前第 3 项，共 4 项" style="--segment-width: 3; --segment-active-width: 3.5; --segment-hover-width: 4; --segment-hit-width: 8;"><rect width="40" height="40" fill="transparent" pointer-events="all"></rect><circle class="circular-paginator-surface" cx="20" cy="20" r="20"></circle><g class="circular-paginator-control" data-segment="" data-pager-key="original" tabindex="0" role="button" aria-label="切换到第 1 项：原文：如何学会一段程序？从复述到迁移"><title>切换到第 1 项：原文：如何学会一段程序？从复述到迁移</title><path class="circular-paginator-hit" d="M 22.088 5.146 A 15 15 0 0 1 34.854 17.912"></path><path class="circular-paginator-segment" d="M 22.088 5.146 A 15 15 0 0 1 34.854 17.912"></path></g><g class="circular-paginator-control" data-segment="" data-pager-key="guide" tabindex="0" role="button" aria-label="切换到第 2 项：导读：如何学会一段程序？从复述到迁移"><title>切换到第 2 项：导读：如何学会一段程序？从复述到迁移</title><path class="circular-paginator-hit" d="M 34.854 22.088 A 15 15 0 0 1 22.088 34.854"></path><path class="circular-paginator-segment" d="M 34.854 22.088 A 15 15 0 0 1 22.088 34.854"></path></g><g class="circular-paginator-control" data-segment="" data-pager-key="draft-0" tabindex="0" role="button" aria-label="切换到第 3 项：候选卡：先定义输入和输出" aria-current="page"><title>切换到第 3 项：候选卡：先定义输入和输出</title><path class="circular-paginator-hit" d="M 17.912 34.854 A 15 15 0 0 1 5.146 22.088"></path><path class="circular-paginator-segment" d="M 17.912 34.854 A 15 15 0 0 1 5.146 22.088"></path></g><g class="circular-paginator-control" data-segment="" data-pager-key="draft-1" tabindex="0" role="button" aria-label="切换到第 4 项：候选卡：在边界条件下检验规则"><title>切换到第 4 项：候选卡：在边界条件下检验规则</title><path class="circular-paginator-hit" d="M 5.146 17.912 A 15 15 0 0 1 17.912 5.146"></path><path class="circular-paginator-segment" d="M 5.146 17.912 A 15 15 0 0 1 17.912 5.146"></path></g><g class="circular-paginator-control circular-paginator-center" data-pager-key="next" role="button" tabindex="0" aria-label="下一项：候选卡：在边界条件下检验规则"><title>下一项：候选卡：在边界条件下检验规则</title><circle cx="20" cy="20" r="10"></circle><text x="20" y="20" aria-hidden="true">3/4</text></g></svg></span></div>
+<div class="wrap source-face-links" role="group" aria-label="来源内容视图">
+<button type="button" class="filter" aria-pressed="false">导读</button>
+<button type="button" class="filter" aria-pressed="false">原文</button>
+<button type="button" class="filter" aria-pressed="true">候选卡 · 2</button></div>
+<div class="source-stack-body grow">
+<div class="stack">
+<details class="source-options source-selection"><summary>批量选卡 · 已选 1 / 2 张</summary>
+<div class="wrap">
+<label class="zz-check small">
+<input type="checkbox" checked="" readonly="">先定义输入和输出</label>
+<button type="button" class="text-btn" disabled="">正在预览</button></div>
+<div class="wrap">
+<label class="zz-check small">
+<input type="checkbox" readonly="">在边界条件下检验规则</label>
+<button type="button" class="text-btn">预览</button></div>
+<div class="wrap">
+<label class="zz-check small">
+<input type="checkbox" readonly="">全选待保存草稿</label>
+<button type="button" class="btn compact dark">保存已选（1 张）</button></div></details>
+<div class="zz-markdown"><h2>使用方法</h2>
+<p>给定条件之后，先写最小示例，检查输入和输出是否匹配。</p></div></div></div>
+<footer class="source-next">
+<button type="button" class="source-minor">编辑这张卡</button>
+<button type="button" class="source-minor">下一张</button>
+<button type="button" class="btn green">
+<svg aria-hidden="true" class="zz-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M12 5v14M5 12h14"></path></svg>保存此卡</button></footer>
+<button type="button" class="btn compact self-start">返回原文</button></div></div>
+<div class="card-stack-backing" aria-hidden="true"></div>
+<button type="button" class="card-stack-switch" aria-label="切换到候选卡：在边界条件下检验规则"><span class="card-stack-rear-preview" aria-hidden="true"><span class="eyebrow">NEXT / 下一张</span><span class="card-title">在边界条件下检验规则</span></span><span class="card-stack-rear-bottom"><span class="card-stack-switch-title">候选卡：在边界条件下检验规则</span><span class="card-stack-switch-hint">点击切换 ↗</span></span></button></article></div></template>
+<template id="view-original"><div class="source-page source-reader stack grow" data-reading="">
+<button type="button" class="source-back">
+<svg aria-hidden="true" class="zz-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M4 12h15m-6-6 6 6-6 6"></path></svg>返回来源列表</button>
+<article class="card-stack   " style="--stack-drag-x: 0px; --stack-drag-rotation: 0deg; --stack-rear-angle: -2.5deg; --stack-backing-angle: 2.2deg; --stack-rear-scale: 0.97; --stack-backing-scale: 0.94;">
+<div class="glass stack card-stack-front source-paper  ">
+<div class="stack grow face-content "><span class="eyebrow">SOURCE / 原文</span>
+<div class="card-stack-heading">
+<h1 class="card-title card-drag-handle">如何学会一段程序？从复述到迁移</h1><span class="circular-paginator-wrap">
+<svg class="circular-paginator" viewBox="0 0 40 40" role="group" aria-label="卡片分页，当前第 1 项，共 4 项" style="--segment-width: 3; --segment-active-width: 3.5; --segment-hover-width: 4; --segment-hit-width: 8;"><rect width="40" height="40" fill="transparent" pointer-events="all"></rect><circle class="circular-paginator-surface" cx="20" cy="20" r="20"></circle><g class="circular-paginator-control" data-segment="" data-pager-key="original" tabindex="0" role="button" aria-label="切换到第 1 项：原文：如何学会一段程序？从复述到迁移" aria-current="page"><title>切换到第 1 项：原文：如何学会一段程序？从复述到迁移</title><path class="circular-paginator-hit" d="M 22.088 5.146 A 15 15 0 0 1 34.854 17.912"></path><path class="circular-paginator-segment" d="M 22.088 5.146 A 15 15 0 0 1 34.854 17.912"></path></g><g class="circular-paginator-control" data-segment="" data-pager-key="guide" tabindex="0" role="button" aria-label="切换到第 2 项：导读：如何学会一段程序？从复述到迁移"><title>切换到第 2 项：导读：如何学会一段程序？从复述到迁移</title><path class="circular-paginator-hit" d="M 34.854 22.088 A 15 15 0 0 1 22.088 34.854"></path><path class="circular-paginator-segment" d="M 34.854 22.088 A 15 15 0 0 1 22.088 34.854"></path></g><g class="circular-paginator-control" data-segment="" data-pager-key="draft-0" tabindex="0" role="button" aria-label="切换到第 3 项：候选卡：先定义输入和输出"><title>切换到第 3 项：候选卡：先定义输入和输出</title><path class="circular-paginator-hit" d="M 17.912 34.854 A 15 15 0 0 1 5.146 22.088"></path><path class="circular-paginator-segment" d="M 17.912 34.854 A 15 15 0 0 1 5.146 22.088"></path></g><g class="circular-paginator-control" data-segment="" data-pager-key="draft-1" tabindex="0" role="button" aria-label="切换到第 4 项：候选卡：在边界条件下检验规则"><title>切换到第 4 项：候选卡：在边界条件下检验规则</title><path class="circular-paginator-hit" d="M 5.146 17.912 A 15 15 0 0 1 17.912 5.146"></path><path class="circular-paginator-segment" d="M 5.146 17.912 A 15 15 0 0 1 17.912 5.146"></path></g><g class="circular-paginator-control circular-paginator-center" data-pager-key="next" role="button" tabindex="0" aria-label="下一项：导读：如何学会一段程序？从复述到迁移"><title>下一项：导读：如何学会一段程序？从复述到迁移</title><circle cx="20" cy="20" r="10"></circle><text x="20" y="20" aria-hidden="true">1/4</text></g></svg></span></div>
+<div class="wrap source-face-links" role="group" aria-label="来源内容视图">
+<button type="button" class="filter" aria-pressed="false">导读</button>
+<button type="button" class="filter" aria-pressed="true">原文</button>
+<button type="button" class="filter" aria-pressed="false">候选卡 · 2</button></div>
+<div class="source-stack-body grow">
+<div class="stack">
+<div class="wrap source-credit muted"><span>哔哩哔哩</span><time datetime="2026-12-18T07:03:08.077Z">2026年12月18日 15:03</time></div>
+<div class="zz-markdown"><h2>原文内容</h2>
+<p>这是一篇虚构的验收材料。</p></div><hr>
+<details class="source-options"><summary>编辑来源与配图</summary>
+<form class="zz-stack">
+<label class="zz-field" for="_r_0_"><span>来源标题</span>
+<input required="" maxlength="200" class="zz-field-control " id="_r_0_" aria-invalid="false" readonly=""></label>
+<label class="zz-field">资料去向<select class="zz-field-control">
+<option value="wiki_card">知识卡素材</option>
+<option value="archive_only">仅归档</option>
+<option value="todo_queue">加入待学</option></select></label>
+<div class="zz-feedback zz-feedback--info">
+<div>修改原文会清除基于旧内容生成的导读，已保存的知识卡不变。</div></div>
+<label class="zz-field">Markdown 正文<textarea class="zz-field-control zz-editor" required="" readonly="">## 原文内容
+
+这是一篇虚构的验收材料。</textarea></label>
+<div>
+<button disabled="" aria-busy="false" type="submit" class="zz-pill zz-pill--primary ">保存修改</button></div></form></details>
+<details class="source-options"><summary>来源详情</summary><pre class="zz-code">{
+  "sourceId": "s0",
+  "pluginId": "bilibili",
+  "disposition": "wiki_card",
+  "contentHash": "example",
+  "createdAt": "2026-12-18T07:03:08.077Z",
+  "updatedAt": "2026-12-18T07:03:08.077Z",
+  "frontmatter": {
+    "schemaVersion": "1.0",
+    "sourceId": "s0",
+    "userId": "preview",
+    "pluginId": "bilibili",
+    "sourceType": "video_note",
+    "title": "如何学会一段程序？从复述到迁移",
+    "originRef": {
+      "kind": "video",
+      "label": "哔哩哔哩",
+      "anchors": []
+    },
+    "assets": [],
+    "parseTrace": {
+      "tokensUsed": 0,
+      "parsedAt": "2026-12-18T07:03:08.077Z"
+    },
+    "readingGuide": "## 从几行伪代码开始\n\n先离开编辑器，在纸上写出程序的输入和输出，再逐个补齐业务规则。这一步决定了后续测试应该覆盖哪些条件。\n\n&gt; 先描述一个具体的输入，再写出你期望看到的结果。\n\n## 检查边界\n\n换成一批重复订单，只保留时间最早的那条。这次需要考虑时区和排序不稳定的问题。\n\n## 再试一次\n\n隔天换一个例子重新实现一次。",
+    "wikiCardDrafts": [
+      {
+        "draftId": "draft-0",
+        "title": "先定义输入和输出",
+        "bodyMarkdown": "## 使用方法\n\n给定条件之后，先写最小示例，检查输入和输出是否匹配。",
+        "candidateTopics": [],
+        "selectedByDefault": true,
+        "requiresUserSave": true
+      },
+      {
+        "draftId": "draft-1",
+        "title": "在边界条件下检验规则",
+        "bodyMarkdown": "## 使用方法\n\n给定条件之后，先写最小示例，检查输入和输出是否匹配。",
+        "candidateTopics": [],
+        "selectedByDefault": false,
+        "requiresUserSave": true
+      }
+    ]
+  }
+}</pre></details></div></div>
+<footer class="source-next">
+<button type="button" class="source-minor">
+<svg aria-hidden="true" class="zz-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M12 5C9 3 5 3 2 4v15c3-1 7-1 10 1 3-2 7-2 10-1V4c-3-1-7-1-10 1Z"></path><path d="M12 5v15"></path></svg>返回导读</button>
+<button type="button" class="btn green">查看 2 张候选卡<svg aria-hidden="true" class="zz-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M4 12h15m-6-6 6 6-6 6"></path></svg></button></footer></div></div>
+<div class="card-stack-backing" aria-hidden="true"></div>
+<button type="button" class="card-stack-switch" aria-label="切换到导读：如何学会一段程序？从复述到迁移"><span class="card-stack-rear-preview" aria-hidden="true"><span class="eyebrow">NEXT / 下一张</span><span class="card-title">如何学会一段程序？从复述到迁移</span></span><span class="card-stack-rear-bottom"><span class="card-stack-switch-title">导读：如何学会一段程序？从复述到迁移</span><span class="card-stack-switch-hint">点击切换 ↗</span></span></button></article></div></template>
+<template id="view-wiki"><section class="wiki-shelf">
+<header class="wiki-masthead">
+<svg class="wiki-books" viewBox="0 0 130 84" fill="none" aria-hidden="true"><g stroke="currentColor" stroke-width="1.7" stroke-linejoin="round" stroke-linecap="round"><path d="M7 76h116" opacity=".35"></path><path fill="var(--wiki-sheet)" d="M86 59H29a8 8 0 0 0 0 16h57q-6-8 0-16Z"></path><path d="M27 59h58M27 75h59M35 65h29M40 69h36"></path><path d="M31 44h70a7 7 0 1 1 0 14H31q6-7 0-14Z" fill="var(--zz-brand-color-accent)"></path><path d="M92 44v14m5-14v14M48 51h29M81 53v14l-4-3-4 3V53" fill="var(--wiki-sheet)"></path><path d="m81 16-61 13q-7 2-6 9t9 6l61-13q-8-5-3-15Z" fill="var(--wiki-sheet)"></path><path d="m28 33 40-9m-18 9 20-4M27 29l3 13M32 28l3 13"></path><path d="M96 42q-2-18 10-27m-8 12Q85 28 84 13q14 2 14 14Z"></path><path d="M98 25Q97 8 118 5q-1 17-20 20Z" fill="var(--zz-brand-color-accent)"></path><path d="M98 25q6-8 13-13M34 7v10m-5-5h10M116 38v6m-3-3h6"></path></g></svg>
+<div>
+<h1>知识库</h1><p>3 个主题 · 147 张知识卡</p></div>
+<div class="wiki-head-actions">
+<a class="wiki-map-link" href="/map">
+<svg aria-hidden="true" class="zz-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="5" r="2"></circle><circle cx="5" cy="18" r="2"></circle><circle cx="19" cy="18" r="2"></circle><path d="m6 16 5-9m2 0 5 9m-11 2h10"></path></svg>知识地图</a>
+<a class="wiki-primary" href="/sources">
+<svg aria-hidden="true" class="zz-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M12 5v14M5 12h14"></path></svg>收集来源</a></div></header>
+<nav class="tabs wiki-tabs" aria-label="知识库分类">
+<a class="tab" aria-current="page" href="/wiki">全部知识卡</a>
+<a class="tab" href="/wiki?tab=todos">待学</a>
+<a class="tab" href="/wrong-book">错题本</a>
+<a class="tab" href="/wiki?tab=history">练习记录</a>
+<a class="tab" href="/wiki?tab=organize">整理</a></nav>
+<div class="wiki-tools">
+<div class="wiki-query">
+<svg aria-hidden="true" class="zz-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><circle cx="10.5" cy="10.5" r="6.5"></circle><path d="m16 16 4.5 4.5"></path></svg>
+<input aria-label="在知识库中查找" placeholder="搜索标题或正文" type="search" readonly=""></div>
+<button class="wiki-more" aria-expanded="false">
+<svg aria-hidden="true" viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.65" stroke-linecap="round" stroke-linejoin="round"><path d="M3 6h7m4 0h7M3 18h11m4 0h3M10 3v6M14 15v6"></path></svg>筛选</button>
+<div class="wiki-filters ">
+<select aria-label="主题">
+<option value="">全部主题</option>
+<option value="none">未分类</option>
+<option value="reading">阅读方法 · 74</option>
+<option value="t1">认知科学 · 37</option>
+<option value="t2">工程实践 · 36</option></select>
+<select aria-label="卡片类型">
+<option value="">全部类型</option>
+<option value="entity">实体</option>
+<option value="concept">概念</option>
+<option value="playbook">方法</option></select>
+<select aria-label="学习进度">
+<option value="">学习进度</option>
+<option value="ready">未练过</option>
+<option value="reviewing">有错题</option>
+<option value="done">已练习</option>
+<option value="empty">暂无题目</option></select>
+<select aria-label="更新时间">
+<option value="">全部时间</option>
+<option value="7">近 7 天</option>
+<option value="30">近 30 天</option>
+<option value="90">近 90 天</option></select>
+<button>＋ 新建主题</button>
+<button>刷新</button></div></div>
+<div class="wiki-result-bar"><span aria-live="polite">共 147 张</span>
+<select aria-label="排序">
+<option value="updated">最近更新</option>
+<option value="created">最近收集</option>
+<option value="title">标题顺序</option>
+<option value="wrong">错题优先</option></select>
+<div>
+<button aria-label="网格视图" title="网格视图" aria-pressed="true">
+<svg aria-hidden="true" viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.65" stroke-linecap="round" stroke-linejoin="round"><path d="M3 3h7v7H3zM14 3h7v7h-7zM3 14h7v7H3zM14 14h7v7h-7z"></path></svg></button>
+<button aria-label="列表视图" title="列表视图" aria-pressed="false">
+<svg aria-hidden="true" viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.65" stroke-linecap="round" stroke-linejoin="round"><path d="M3 5h1m4 0h13M3 12h1m4 0h13M3 19h1m4 0h13"></path></svg></button></div></div>
+<div class="wiki-tiles  ">
+<article class="wiki-tile" data-kind="concept">
+<div class="wiki-tile-meta"><span class="wiki-kind">
+<svg aria-hidden="true" viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.65" stroke-linecap="round" stroke-linejoin="round"><path d="M8 16C-6 0 30 0 16 16l-1 2H9zM10 21h4M12 18v-6l-2-2m2 2 2-2"></path></svg>概念</span><span class="wiki-tile-topic" title="阅读方法">阅读方法</span></div>
+<a class="wiki-tile-open" title="为什么看过的内容很快就忘了？" href="/wiki/cards/card0"><h2>为什么看过的内容很快就忘了？</h2><p>短时的熟悉感不代表理解。用主动回忆检验自己的记忆，并给下次练习留下线索。</p></a><time datetime="2026-12-18T07:03:08.077Z">2026年12月18日 · 1 道练习</time>
+<div class="wiki-tile-foot"><span class="wiki-progress" data-progress="ready">未练过</span>
+<button aria-label="预览《为什么看过的内容很快就忘了？》" title="预览知识卡">
+<svg aria-hidden="true" viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.65" stroke-linecap="round" stroke-linejoin="round"><path d="M2 12Q12-3 22 12Q12 27 2 12ZM15 12a3 3 0 1 1-6 0 3 3 0 1 1 6 0"></path></svg>预览</button>
+<a aria-label="练习《为什么看过的内容很快就忘了？》" href="/wiki/cards/card0?face=practice">
+<svg aria-hidden="true" viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.65" stroke-linecap="round" stroke-linejoin="round"><path d="m15 4 5 5M3 21l5-1L21 7l-4-4L4 16z"></path></svg>练习</a></div></article>
+<article class="wiki-tile" data-kind="playbook">
+<div class="wiki-tile-meta"><span class="wiki-kind">
+<svg aria-hidden="true" viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.65" stroke-linecap="round" stroke-linejoin="round"><path d="M4 6l2 2 4-5m3 3h8M4 16l2 2 4-5m3 3h8"></path></svg>方法</span><span class="wiki-tile-topic" title="认知科学">认知科学</span></div>
+<a class="wiki-tile-open" title="如何识别可靠的证据" href="/wiki/cards/card1"><h2>如何识别可靠的证据</h2><p>先厘清主张，然后查找证据的来源与局限性。</p></a><time datetime="2026-12-18T03:26:28.077Z">2026年12月18日 · 2 道练习</time>
+<div class="wiki-tile-foot"><span class="wiki-progress" data-progress="reviewing">1 道错题</span>
+<button aria-label="预览《如何识别可靠的证据》" title="预览知识卡">
+<svg aria-hidden="true" viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.65" stroke-linecap="round" stroke-linejoin="round"><path d="M2 12Q12-3 22 12Q12 27 2 12ZM15 12a3 3 0 1 1-6 0 3 3 0 1 1 6 0"></path></svg>预览</button>
+<a aria-label="练习《如何识别可靠的证据》" href="/wiki/cards/card1?face=practice">
+<svg aria-hidden="true" viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.65" stroke-linecap="round" stroke-linejoin="round"><path d="m15 4 5 5M3 21l5-1L21 7l-4-4L4 16z"></path></svg>练习</a></div></article>
+<article class="wiki-tile" data-kind="entity">
+<div class="wiki-tile-meta"><span class="wiki-kind">
+<svg aria-hidden="true" viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.65" stroke-linecap="round" stroke-linejoin="round"><path d="m12 2 9 5v10l-9 5-9-5V7zM3 7l9 5 9-5M12 12v10"></path></svg>实体</span><span class="wiki-tile-topic" title="工程实践">工程实践</span></div>
+<a class="wiki-tile-open" title="一页纸读懂复杂概念" href="/wiki/cards/card2"><h2>一页纸读懂复杂概念</h2><p>让复杂概念更容易追溯和复用，别忘了给每个结论留下可核对的出处。</p></a><time datetime="2026-12-17T23:49:48.077Z">2026年12月18日 · 3 道练习</time>
+<div class="wiki-tile-foot"><span class="wiki-progress" data-progress="done">正确率 100%</span>
+<button aria-label="预览《一页纸读懂复杂概念》" title="预览知识卡">
+<svg aria-hidden="true" viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.65" stroke-linecap="round" stroke-linejoin="round"><path d="M2 12Q12-3 22 12Q12 27 2 12ZM15 12a3 3 0 1 1-6 0 3 3 0 1 1 6 0"></path></svg>预览</button>
+<a aria-label="练习《一页纸读懂复杂概念》" href="/wiki/cards/card2?face=practice">
+<svg aria-hidden="true" viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.65" stroke-linecap="round" stroke-linejoin="round"><path d="m15 4 5 5M3 21l5-1L21 7l-4-4L4 16z"></path></svg>练习</a></div></article>
+<article class="wiki-tile" data-kind="concept">
+<div class="wiki-tile-meta"><span class="wiki-kind">
+<svg aria-hidden="true" viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.65" stroke-linecap="round" stroke-linejoin="round"><path d="M8 16C-6 0 30 0 16 16l-1 2H9zM10 21h4M12 18v-6l-2-2m2 2 2-2"></path></svg>概念</span><span class="wiki-tile-topic" title="阅读方法">阅读方法</span></div>
+<a class="wiki-tile-open" title="异步任务与错误传播" href="/wiki/cards/card3"><h2>异步任务与错误传播</h2><p>用独立的任务边界避免级联异常。</p></a><time datetime="2026-12-17T20:13:08.077Z">2026年12月18日 · 4 道练习</time>
+<div class="wiki-tile-foot"><span class="wiki-progress" data-progress="done">正确率 100%</span>
+<button aria-label="预览《异步任务与错误传播》" title="预览知识卡">
+<svg aria-hidden="true" viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.65" stroke-linecap="round" stroke-linejoin="round"><path d="M2 12Q12-3 22 12Q12 27 2 12ZM15 12a3 3 0 1 1-6 0 3 3 0 1 1 6 0"></path></svg>预览</button>
+<a aria-label="练习《异步任务与错误传播》" href="/wiki/cards/card3?face=practice">
+<svg aria-hidden="true" viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.65" stroke-linecap="round" stroke-linejoin="round"><path d="m15 4 5 5M3 21l5-1L21 7l-4-4L4 16z"></path></svg>练习</a></div></article>
+<article class="wiki-tile" data-kind="playbook">
+<div class="wiki-tile-meta"><span class="wiki-kind">
+<svg aria-hidden="true" viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.65" stroke-linecap="round" stroke-linejoin="round"><path d="M4 6l2 2 4-5m3 3h8M4 16l2 2 4-5m3 3h8"></path></svg>方法</span><span class="wiki-tile-topic" title="阅读方法">阅读方法</span></div>
+<a class="wiki-tile-open" title="理解记忆中的提取练习" href="/wiki/cards/card4"><h2>理解记忆中的提取练习</h2><p>短时的熟悉感不代表理解。用主动回忆检验自己的记忆，并给下次练习留下线索。</p></a><time datetime="2026-12-17T16:36:28.077Z">2026年12月18日 · 5 道练习</time>
+<div class="wiki-tile-foot"><span class="wiki-progress" data-progress="ready">未练过</span>
+<button aria-label="预览《理解记忆中的提取练习》" title="预览知识卡">
+<svg aria-hidden="true" viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.65" stroke-linecap="round" stroke-linejoin="round"><path d="M2 12Q12-3 22 12Q12 27 2 12ZM15 12a3 3 0 1 1-6 0 3 3 0 1 1 6 0"></path></svg>预览</button>
+<a aria-label="练习《理解记忆中的提取练习》" href="/wiki/cards/card4?face=practice">
+<svg aria-hidden="true" viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.65" stroke-linecap="round" stroke-linejoin="round"><path d="m15 4 5 5M3 21l5-1L21 7l-4-4L4 16z"></path></svg>练习</a></div></article>
+<article class="wiki-tile" data-kind="entity">
+<div class="wiki-tile-meta"><span class="wiki-kind">
+<svg aria-hidden="true" viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.65" stroke-linecap="round" stroke-linejoin="round"><path d="m12 2 9 5v10l-9 5-9-5V7zM3 7l9 5 9-5M12 12v10"></path></svg>实体</span><span class="wiki-tile-topic" title="认知科学">认知科学</span></div>
+<a class="wiki-tile-open" title="工程实践中的幂等设计" href="/wiki/cards/card5"><h2>工程实践中的幂等设计</h2><p>先厘清主张，然后查找证据的来源与局限性。</p></a><time datetime="2026-12-17T12:59:48.077Z">2026年12月17日 · 6 道练习</time>
+<div class="wiki-tile-foot"><span class="wiki-progress" data-progress="done">正确率 100%</span>
+<button aria-label="预览《工程实践中的幂等设计》" title="预览知识卡">
+<svg aria-hidden="true" viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.65" stroke-linecap="round" stroke-linejoin="round"><path d="M2 12Q12-3 22 12Q12 27 2 12ZM15 12a3 3 0 1 1-6 0 3 3 0 1 1 6 0"></path></svg>预览</button>
+<a aria-label="练习《工程实践中的幂等设计》" href="/wiki/cards/card5?face=practice">
+<svg aria-hidden="true" viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.65" stroke-linecap="round" stroke-linejoin="round"><path d="m15 4 5 5M3 21l5-1L21 7l-4-4L4 16z"></path></svg>练习</a></div></article></div>
+<nav class="wiki-pages" aria-label="分页">
+<button aria-label="上一页" disabled="">‹</button>
+<button aria-current="page">1</button>
+<button>2</button>
+<button>3</button>
+<button>4</button>
+<button>5</button>
+<button aria-label="下一页">›</button>
+<label class="page-jump">跳至<select aria-label="跳转到页码">
+<option value="1">1 / 13</option>
+<option value="2">2 / 13</option>
+<option value="3">3 / 13</option>
+<option value="4">4 / 13</option>
+<option value="5">5 / 13</option>
+<option value="6">6 / 13</option>
+<option value="7">7 / 13</option>
+<option value="8">8 / 13</option>
+<option value="9">9 / 13</option>
+<option value="10">10 / 13</option>
+<option value="11">11 / 13</option>
+<option value="12">12 / 13</option>
+<option value="13">13 / 13</option></select></label></nav></section></template>
+<template id="view-header"><header class="topbar">
+<a class="brand" aria-label="知枝，返回首页" href="/">
+<img class="logo" width="32" height="32" alt="" src="../../apps/web/public/brand/navigation.svg"><span>知枝</span></a>
+<nav class="main-nav" aria-label="主导航">
+<a class="nav-pill" href="/">
+<svg aria-hidden="true" class="zz-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="m3 10 9-7 9 7v9a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"></path><path d="M9 21v-7h6v7"></path></svg>首页</a>
+<a class="nav-pill" href="/sources">
+<svg aria-hidden="true" class="zz-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M4 4h16l2 12v4H2v-4z"></path><path d="M2 16h6l2 2h4l2-2h6"></path></svg>知识来源</a>
+<a class="nav-pill" aria-current="page" href="/wiki">
+<svg aria-hidden="true" class="zz-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M12 5C9 3 5 3 2 4v15c3-1 7-1 10 1 3-2 7-2 10-1V4c-3-1-7-1-10 1Z"></path><path d="M12 5v15"></path></svg>知识库</a>
+<a class="nav-pill" href="/map">
+<svg aria-hidden="true" class="zz-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="5" r="2"></circle><circle cx="5" cy="18" r="2"></circle><circle cx="19" cy="18" r="2"></circle><path d="m6 16 5-9m2 0 5 9m-11 2h10"></path></svg>知识地图</a></nav>
+<div class="top-actions">
+<button class="assistant-orb chat-launcher" aria-label="打开全局 AI 对话" aria-haspopup="dialog" aria-controls="assistant-dialog" aria-expanded="false">
+<img alt="" width="32" height="32" src="../../apps/web/public/brand/avatar.svg"><span>问知枝</span></button>
+<dialog id="assistant-dialog" class="chat-dialog" aria-label="AI 对话" data-phase="closed">
+<div class="chat-panel">
+<div class="row-between">
+<a class="text-btn" href="/chat">在完整页面提问 ↗</a>
+<button class="icon-btn" aria-label="关闭对话">×</button></div></div></dialog>
+<a aria-label="全局搜索" title="全局搜索（Ctrl / ⌘ K）" class="icon-btn" href="/search">
+<svg width="18" height="18" viewBox="0 0 24 24" aria-hidden="true"><circle cx="10.8" cy="10.8" r="6.8"></circle><path d="m16 16 4.5 4.5"></path></svg></a>
+<a class="btn jobs-btn" title="后台任务" aria-label="后台任务，0 个进行中" href="/wiki?view=jobs">
+<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round"><path d="M10 5h11m-11 7h11m-11 7h11M2 5l2 2 3-4M2 12l2 2 3-4"></path><circle cx="4.5" cy="19" r="1"></circle></svg><span>任务</span></a>
+<a title="账号与设置" aria-label="账号与设置" class="btn compact settings-link" href="/settings">
+<svg aria-hidden="true" class="zz-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="3"></circle><path d="M4 8h2l1-2V4h3l1 2h2l1-2h3v2l1 2h2v3l-2 1v2l2 1v3h-2l-1 2h-3l-1-2h-2l-1 2H7l-1-2H4v-3l2-1v-2l-2-1z"></path></svg></a></div></header></template>
+<template id="view-card"><div class="wiki-single stack">
+<div class="wrap">
+<button class="btn compact">← 返回知识库</button>
+<a class="btn compact" href="/search">搜索知识库</a></div>
+<article class="card-stack   " style="--stack-drag-x: 0px; --stack-drag-rotation: 0deg; --stack-rear-angle: -2.5deg; --stack-backing-angle: 2.2deg; --stack-rear-scale: 0.97; --stack-backing-scale: 0.94;">
+<div class="glass stack card-stack-front reading-face wiki-paper  ">
+<div class="stack grow face-content "><span class="eyebrow">KNOWLEDGE  /  知识卡</span>
+<div class="card-stack-heading">
+<h1 class="card-title card-drag-handle">为什么看过的内容很快就忘了？</h1></div>
+<button type="button" class="wiki-bookmark" title="版本记录" aria-label="版本记录" aria-pressed="false">
+<svg aria-hidden="true" width="24" height="26" viewBox="0 0 24 26" fill="none" stroke="currentColor" stroke-width="1.45" stroke-linecap="round" stroke-linejoin="round"><path d="M11 23c0-6-1-13 8-17M12 14c-2-8 4-10 10-11-1 7-4 12-10 11ZM11 19C5 20 2 15 2 10c5 1 9 3 9 9Z"></path></svg><span>v2</span></button>
+<div class="wrap wiki-byline"><span>概念</span>
+<a href="/wiki?topic=reading"># 阅读方法</a><time datetime="2026-12-18T07:03:08.077Z" title="2026年12月18日 15:03">2026-12-18</time></div>
+<div class="wrap wiki-actions">
+<button class="btn compact dark">
+<svg aria-hidden="true" class="zz-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M12 5C9 3 5 3 2 4v15c3-1 7-1 10 1 3-2 7-2 10-1V4c-3-1-7-1-10 1Z"></path><path d="M12 5v15"></path></svg>开始练习 · 1</button>
+<a class="btn compact" href="/chat?q=%E8%AF%B7%E5%9F%BA%E4%BA%8E%E7%9F%A5%E8%AF%86%E5%8D%A1%E3%80%8A%E4%B8%BA%E4%BB%80%E4%B9%88%E7%9C%8B%E8%BF%87%E7%9A%84%E5%86%85%E5%AE%B9%E5%BE%88%E5%BF%AB%E5%B0%B1%E5%BF%98%E4%BA%86%EF%BC%9F%E3%80%8B%E4%B8%BE%E4%B8%80%E4%B8%AA%E5%AE%9E%E9%99%85%E5%BA%94%E7%94%A8%E7%9A%84%E4%BE%8B%E5%AD%90%E3%80%82">
+<svg aria-hidden="true" class="zz-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M4 5h16v12H9l-5 4z"></path></svg>继续追问</a>
+<button class="text-btn">编辑知识卡</button></div>
+<div class="wiki-prose">
+<div class="zz-markdown"><h2>忘记从哪里开始</h2>
+<p>打开文章时，熟悉的句子很容易带来“我已经学会了”的感觉。把原文合上，试着用自己的话复述一遍，就知道真正掌握了多少。</p>
+<h2>下次阅读可以这样做</h2>
+<ul>
+<li>合上文章，写下你能回忆的三个要点。</li>
+<li>对照原文，把漏掉的关键条件补回去。</li>
+<li>隔天用一个实际例子检验理解。</li>
+</ul></div></div>
+<div class="notice wiki-note-box"><h3>我的笔记</h3>
+<p class="wiki-note">今晚回顾读书会的笔记时试一次。</p></div><h3>来源与导读</h3>
+<div class="unit wiki-source">
+<a class="text-btn" href="/sources?source=source">从阅读到记忆 · 回看导读和原文 ↗</a></div><hr>
+<div class="wrap wiki-footer">
+<a class="text-btn" href="/map?node=card0">
+<svg aria-hidden="true" class="zz-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="5" r="2"></circle><circle cx="5" cy="18" r="2"></circle><circle cx="19" cy="18" r="2"></circle><path d="m6 16 5-9m2 0 5 9m-11 2h10"></path></svg>在地图中探索</a>
+<button class="text-btn">合并或拆分</button>
+<button class="text-btn error-text">删除知识卡</button></div></div></div>
+<div class="card-stack-backing" aria-hidden="true"></div>
+<button type="button" class="card-stack-switch" aria-label="切换到关联练习"><span class="card-stack-rear-preview" aria-hidden="true"><span class="eyebrow">PRACTICE  /  关联练习</span><span class="card-title">为什么看过的内容很快就忘了？</span></span><span class="card-stack-rear-bottom"><span class="card-stack-switch-title">关联练习</span><span class="card-stack-switch-hint">1 道题 · 点击切换 ↗</span></span></button></article></div></template>
+<template id="view-practice"><div class="wiki-single stack">
+<div class="wrap">
+<button class="btn compact">← 返回知识库</button>
+<a class="btn compact" href="/search">搜索知识库</a></div>
+<article class="card-stack   " style="--stack-drag-x: 0px; --stack-drag-rotation: 0deg; --stack-rear-angle: -2.5deg; --stack-backing-angle: 2.2deg; --stack-rear-scale: 0.97; --stack-backing-scale: 0.94;">
+<div class="glass stack card-stack-front reading-face wiki-paper wiki-practice  ">
+<div class="stack grow face-content "><span class="eyebrow">PRACTICE  /  关联练习</span>
+<div class="card-stack-heading">
+<h1 class="card-title card-drag-handle">为什么看过的内容很快就忘了？</h1></div>
+<div class="wrap wiki-practice-nav">
+<button class="text-btn">
+<svg aria-hidden="true" class="zz-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M12 5C9 3 5 3 2 4v15c3-1 7-1 10 1 3-2 7-2 10-1V4c-3-1-7-1-10 1Z"></path><path d="M12 5v15"></path></svg>回看正文</button>
+<button class="filter" aria-pressed="false">练习记录</button>
+<div class="wiki-question-pager"><span>第 1 题</span><span class="circular-paginator-wrap">
+<svg class="circular-paginator" viewBox="0 0 40 40" role="group" aria-label="卡片分页，当前第 1 项，共 3 项" style="--segment-width: 3; --segment-active-width: 3.5; --segment-hover-width: 4; --segment-hit-width: 8;"><rect width="40" height="40" fill="transparent" pointer-events="all"></rect><circle class="circular-paginator-surface" cx="20" cy="20" r="20"></circle><g class="circular-paginator-control" data-segment="" data-pager-key="q1" tabindex="0" role="button" aria-label="切换到第 1 项：第 1 题" aria-current="page"><title>切换到第 1 项：第 1 题</title><path class="circular-paginator-hit" d="M 22.088 5.146 A 15 15 0 0 1 33.908 25.619"></path><path class="circular-paginator-segment" d="M 22.088 5.146 A 15 15 0 0 1 33.908 25.619"></path></g><g class="circular-paginator-control" data-segment="" data-pager-key="q2" tabindex="0" role="button" aria-label="切换到第 2 项：第 2 题"><title>切换到第 2 项：第 2 题</title><path class="circular-paginator-hit" d="M 31.820 29.235 A 15 15 0 0 1 8.180 29.235"></path><path class="circular-paginator-segment" d="M 31.820 29.235 A 15 15 0 0 1 8.180 29.235"></path></g><g class="circular-paginator-control" data-segment="" data-pager-key="q3" tabindex="0" role="button" aria-label="切换到第 3 项：第 3 题"><title>切换到第 3 项：第 3 题</title><path class="circular-paginator-hit" d="M 6.092 25.619 A 15 15 0 0 1 17.912 5.146"></path><path class="circular-paginator-segment" d="M 6.092 25.619 A 15 15 0 0 1 17.912 5.146"></path></g><g class="circular-paginator-control circular-paginator-center" data-pager-key="next" role="button" tabindex="0" aria-label="下一项：第 2 题"><title>下一项：第 2 题</title><circle cx="20" cy="20" r="10"></circle><text x="20" y="20" aria-hidden="true">1/3</text></g></svg></span></div></div>
+<div class="stack wiki-exercise">
+<div class="wrap"><span class="tag">认知理解</span><span class="small muted">单选 · v2</span></div><h3>读完一篇文章后，哪种方式更适合检验自己的理解？</h3>
+<button type="button" aria-pressed="false" class="list-button quiz-option "><b>A</b><span>马上再把文章快速浏览一遍</span></button>
+<button type="button" aria-pressed="false" class="list-button quiz-option "><b>B</b><span>合上文章，用自己的话写出关键观点</span></button>
+<button type="button" aria-pressed="false" class="list-button quiz-option "><b>C</b><span>收藏原文，方便日后检索</span></button>
+<button class="btn dark self-start wiki-submit" disabled="">提交答案</button></div><hr>
+<div class="wrap">
+<button class="btn compact">刷新题目</button>
+<button class="btn compact">AI 生成两道练习</button></div></div></div>
+<div class="card-stack-backing" aria-hidden="true"></div>
+<button type="button" class="card-stack-switch" aria-label="切换到知识正文"><span class="card-stack-rear-preview" aria-hidden="true"><span class="eyebrow">KNOWLEDGE  /  知识卡</span><span class="card-title">为什么看过的内容很快就忘了？</span></span><span class="card-stack-rear-bottom"><span class="card-stack-switch-title">知识正文</span><span class="card-stack-switch-hint">回看知识卡 · 点击切换 ↗</span></span></button></article></div></template>
+<template id="view-wrong"><nav class="tabs wiki-tabs" aria-label="知识库分类">
+<a class="tab" href="/wiki">全部知识卡</a>
+<a class="tab" href="/wiki?tab=todos">待学</a>
+<a class="tab" aria-current="page" href="/wrong-book">错题本</a>
+<a class="tab" href="/wiki?tab=history">练习记录</a>
+<a class="tab" href="/wiki?tab=organize">整理</a></nav>
+<div class="workspace-grid wiki-workspace wiki-wrongs">
+<aside class="glass stack wiki-sidebar ">
+<div class="wiki-directory-title row-between"><h2 class="wiki-review-title">
+<svg aria-hidden="true" class="zz-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M12 5C9 3 5 3 2 4v15c3-1 7-1 10 1 3-2 7-2 10-1V4c-3-1-7-1-10 1Z"></path><path d="M12 5v15"></path></svg>错题本 <span>3</span></h2>
+<button class="wiki-mobile btn compact" aria-expanded="false">错题列表 · 3</button></div>
+<div class="wrap">
+<button class="filter" aria-pressed="true">待复习</button>
+<button class="filter" aria-pressed="false">已归档</button></div>
+<div class="stack directory">
+<button class="list-button selected" aria-pressed="true"><span class="wiki-index" aria-hidden="true">01</span><span class="wiki-entry"><strong>读完一篇文章后，哪种方式更适合检验自己的理解？</strong><span class="caption muted">错 1 次 · 2026年12月18日 13:00</span></span></button>
+<button class="list-button " aria-pressed="false"><span class="wiki-index" aria-hidden="true">02</span><span class="wiki-entry"><strong>读完一篇文章后，哪种方式更适合检验自己的理解？</strong><span class="caption muted">错 1 次 · 2026年12月18日 13:00</span></span></button>
+<button class="list-button " aria-pressed="false"><span class="wiki-index" aria-hidden="true">03</span><span class="wiki-entry"><strong>读完一篇文章后，哪种方式更适合检验自己的理解？</strong><span class="caption muted">错 1 次 · 2026年12月18日 13:00</span></span></button></div></aside>
+<article class="glass stack reading-face wiki-paper wiki-review">
+<div class="row-between"><span class="eyebrow">REVIEW / 错题回顾</span>
+<a class="text-btn" href="/wiki/cards/card0">回看知识卡 ↗</a></div>
+<div class="wrap"><span class="tag">错 1 次</span><span class="caption muted">连续答对 0 次 · 2026年12月18日 13:00</span></div>
+<div class="stack wiki-exercise">
+<div class="wrap"><span class="tag">认知理解</span><span class="small muted">单选 · v2</span></div><h3>读完一篇文章后，哪种方式更适合检验自己的理解？</h3>
+<button type="button" aria-pressed="false" class="list-button quiz-option "><b>A</b><span>马上再把文章快速浏览一遍</span></button>
+<button type="button" aria-pressed="false" class="list-button quiz-option "><b>B</b><span>合上文章，用自己的话写出关键观点</span></button>
+<button type="button" aria-pressed="false" class="list-button quiz-option "><b>C</b><span>收藏原文，方便日后检索</span></button>
+<button class="btn dark self-start wiki-submit" disabled="">提交答案</button></div><hr>
+<div class="wrap">
+<button class="btn compact">AI 出一道变式题</button>
+<button class="btn compact">归档</button>
+<button class="text-btn error-text">删除错题</button></div></article></div></template>
+<template id="view-chat"><div class="zz-page zz-home" data-chatting="true">
+<div class="zz-home-layout">
+<div class="zz-stack home-entry">
+<section class="zz-card-glass zz-panel zz-stack zz-composer">
+<div class="capture-bar">
+<div class="capture-tabs">
+<button aria-pressed="false">
+<svg aria-hidden="true" class="zz-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M4 4h16l2 12v4H2v-4z"></path><path d="M2 16h6l2 2h4l2-2h6"></path></svg>收资料</button>
+<button aria-pressed="true">
+<svg aria-hidden="true" class="zz-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M4 5h16v12H9l-5 4z"></path></svg>问知识库</button></div><span class="capture-caption">回答附知识卡引用</span></div>
+<div class="zz-stack zz-thread" role="log" aria-label="对话消息">
+<div class="zz-bubble">为什么看过的内容很快就忘了？</div>
+<div class="zz-stack">
+<img width="32" height="32" alt="知枝助手" src="../../apps/web/public/brand/avatar.svg">
+<div class="zz-markdown"><p>重读会产生熟悉感，但熟悉的句子未必能在需要时想起来。</p>
+<p><strong>试试主动回忆</strong></p>
+<p>合上材料，写下三个要点。对照原文找出遗漏的条件，隔天再换一个例子解释给别人。</p></div>
+<a class="zz-citation" href="/wiki/cards/card0">
+<svg aria-hidden="true" class="zz-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M12 5C9 3 5 3 2 4v15c3-1 7-1 10 1 3-2 7-2 10-1V4c-3-1-7-1-10 1Z"></path><path d="M12 5v15"></path></svg>为什么看过的内容很快就忘了？<svg aria-hidden="true" class="zz-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M4 12h15m-6-6 6 6-6 6"></path></svg></a>
+<div>
+<button type="button" class="zz-text-button ">摘录这条回答</button></div></div></div>
+<form class="zz-stack">
+<details class="chat-tools"><summary>技能与题型</summary>
+<div class="wrap">
+<button type="button" class="filter" aria-pressed="false">生成知识卡</button>
+<button type="button" class="filter" aria-pressed="true">选择题</button></div></details>
+<textarea class="zz-field-control" aria-label="输入资料或问题" rows="4" required="" maxlength="8000" placeholder="想找回哪条经验？输入问题或关键词…" readonly=""></textarea>
+<div class="zz-row zz-spread capture-foot">
+<button type="button" class="zz-text-button ">
+<svg aria-hidden="true" class="zz-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M13 3H5v18h14V9z"></path><path d="M13 3v6h6M8 13h8m-8 4h6"></path></svg>上传文档</button><span class="capture-key">Ctrl / ⌘ + Enter</span>
+<button disabled="" aria-busy="false" type="submit" class="zz-pill zz-pill--primary ">提问<svg aria-hidden="true" class="zz-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M4 12h15m-6-6 6 6-6 6"></path></svg></button></div></form></section></div></div></div></template>
+<template id="view-settings"><div class="settings-page settings-dashboard">
+<header class="settings-heading">
+<h1>账号与设置</h1></header>
+<section class="zz-card-glass zz-panel settings-profile">
+<div class="settings-profile-figure"><span class="zz-mascot" aria-hidden="true" style="display: block; position: relative; width: 100%; aspect-ratio: 541.935 / 880;">
+<img alt="" draggable="false" src="../../apps/web/public/brand/shadow.svg" style="position: absolute; left: 10.9515%; top: 92.8523%; width: 78.0953%; height: 6.45159%;">
+<img alt="" draggable="false" src="../../apps/web/public/brand/body.png" style="position: absolute; left: 0%; top: 40.7625%; width: 100%; height: 56.7449%;">
+<img class="zz-crown" alt="" draggable="false" src="../../apps/web/public/brand/crown.png" style="position: absolute; left: 4.52453%; top: 0%; width: 95.7144%; height: 49.7067%;">
+<img alt="" draggable="false" src="../../apps/web/public/brand/left-blush.svg" style="position: absolute; left: 20.7147%; top: 63.783%; width: 12.1428%; height: 5.13193%;">
+<img alt="" draggable="false" src="../../apps/web/public/brand/right-blush.svg" style="position: absolute; left: 66.9047%; top: 63.783%; width: 12.381%; height: 5.13193%;">
+<img class="zz-eye" alt="" draggable="false" src="../../apps/web/public/brand/left-eye.svg" style="position: absolute; left: 27.8576%; top: 56.4511%; width: 11.1905%; height: 8.35773%;">
+<img class="zz-eye" alt="" draggable="false" src="../../apps/web/public/brand/right-eye.svg" style="position: absolute; left: 60.7139%; top: 56.4511%; width: 11.1905%; height: 8.35773%;">
+<img alt="" draggable="false" src="../../apps/web/public/brand/smile.svg" style="position: absolute; left: 41.6674%; top: 62.7557%; width: 16.6668%; height: 4.54545%;"></span></div>
+<div class="settings-identity">
+<div class="zz-row"><h2>小枝</h2><span class="zz-tag zz-tag--review">已登录</span></div>
+<p class="small muted">资料、知识卡和练习记录保存在当前账号下。</p></div>
+<button aria-busy="false" type="button" class="zz-pill zz-pill--ghost ">
+<svg width="20" height="20" viewBox="0 0 24 24" fill="none" aria-hidden="true" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M10 4H5a2 2 0 0 0-2 2v12a2 2 0 0 0 2 2h5M9 12h12m-5-5 5 5-5 5"></path></svg>退出登录</button></section>
+<div class="settings-body">
+<nav aria-label="设置分区">
+<button aria-pressed="true">
+<svg width="20" height="20" viewBox="0 0 24 24" fill="none" aria-hidden="true" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M7.5 5.5h9a2 2 0 0 1 2 2v9a2 2 0 0 1-2 2h-9a2 2 0 0 1-2-2v-9a2 2 0 0 1 2-2ZM9 2v3.5M15 2v3.5M9 18.5V22m6-3.5V22M2 9h3.5M2 15h3.5M18.5 9H22m-3.5 6H22M9.5 9.5h5v5h-5z"></path></svg>模型连接<svg aria-hidden="true" class="zz-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M4 12h15m-6-6 6 6-6 6"></path></svg></button>
+<button aria-pressed="false">
+<svg width="20" height="20" viewBox="0 0 24 24" fill="none" aria-hidden="true" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M4.5 7h15A2.5 2.5 0 0 1 22 9.5v8a2.5 2.5 0 0 1-2.5 2.5h-15A2.5 2.5 0 0 1 2 17.5v-8A2.5 2.5 0 0 1 4.5 7ZM7 3l3.5 4M17 3l-3.5 4M8 12v3m8-3v3"></path></svg>B 站绑定<svg aria-hidden="true" class="zz-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M4 12h15m-6-6 6 6-6 6"></path></svg></button>
+<button aria-pressed="false">
+<svg width="20" height="20" viewBox="0 0 24 24" fill="none" aria-hidden="true" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M8 4H6a2 2 0 0 0-2 2v13a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V6a2 2 0 0 0-2-2h-2M8 3h8v4H8zM8.5 14l2.5 2.5 5-6"></path></svg>练习偏好<svg aria-hidden="true" class="zz-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M4 12h15m-6-6 6 6-6 6"></path></svg></button></nav>
+<div>
+<section class="zz-card-glass zz-panel settings-panel settings-model">
+<div class="settings-section-head"><h2>
+<svg width="20" height="20" viewBox="0 0 24 24" fill="none" aria-hidden="true" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M7.5 5.5h9a2 2 0 0 1 2 2v9a2 2 0 0 1-2 2h-9a2 2 0 0 1-2-2v-9a2 2 0 0 1 2-2ZM9 2v3.5M15 2v3.5M9 18.5V22m6-3.5V22M2 9h3.5M2 15h3.5M18.5 9H22m-3.5 6H22M9.5 9.5h5v5h-5z"></path></svg>服务与模型连接</h2>
+<button type="button" class="settings-icon-action" aria-label="重新读取配置" title="重新读取配置">
+<svg width="20" height="20" viewBox="0 0 24 24" fill="none" aria-hidden="true" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M20 9a8.2 8.2 0 1 0-.8 8M20 4v5h-5"></path></svg></button></div>
+<div class="zz-segments" role="tablist" aria-label="模型场景">
+<button type="button" class="zz-segment" role="tab" id="_r_0_-main_loop" aria-selected="true" aria-controls="_r_0_-panel" tabindex="0">主对话</button>
+<button type="button" class="zz-segment" role="tab" id="_r_0_-sub_loop" aria-selected="false" aria-controls="_r_0_-panel" tabindex="-1">资料整理</button>
+<button type="button" class="zz-segment" role="tab" id="_r_0_-quiz_gen" aria-selected="false" aria-controls="_r_0_-panel" tabindex="-1">练习生成</button></div>
+<div role="tabpanel" tabindex="0" class="zz-tab-panel" id="_r_0_-panel" aria-labelledby="_r_0_-main_loop">
+<form class="settings-model-form">
+<div class="settings-scene-note"><span class="zz-tag zz-tag--neutral">服务默认</span>
+<p class="small muted">在对话里回答问题，查找和引用你的知识卡。</p></div>
+<div class="settings-model-pair">
+<label class="zz-field" for="_r_1_"><span>模型提供商</span>
+<input placeholder="deepseek / openai" required="" pattern="[a-zA-Z0-9_\-]{1,50}" class="zz-field-control " id="_r_1_" aria-invalid="false" readonly=""></label>
+<label class="zz-field" for="_r_2_"><span>模型 ID</span>
+<input required="" maxlength="150" class="zz-field-control " id="_r_2_" aria-invalid="false" readonly=""></label></div>
+<label class="zz-field" for="_r_3_"><span>API Key</span>
+<input autocomplete="off" placeholder="请输入模型服务的密钥" maxlength="4096" required="" class="zz-field-control " id="_r_3_" aria-invalid="false" aria-describedby="_r_3_-hint" type="password" readonly="" disabled=""><small id="_r_3_-hint" class="zz-muted">密钥由服务端加密保存。</small></label>
+<details class="settings-endpoint"><summary>自定义服务地址（可选）</summary>
+<label class="zz-field" for="_r_4_"><span>服务地址</span>
+<input placeholder="留空使用提供商地址" maxlength="500" class="zz-field-control " id="_r_4_" aria-invalid="false" aria-describedby="_r_4_-hint" type="url" readonly=""><small id="_r_4_-hint" class="zz-muted">自定义地址的域名需由管理员预先登记。</small></label></details>
+<div class="settings-actions">
+<button aria-busy="false" type="submit" class="zz-pill zz-pill--primary ">保存配置</button>
+<button disabled="" aria-busy="false" type="button" class="zz-pill zz-pill--ghost ">测试连接</button></div></form></div></section></div></div></div></template>
+<template id="view-map"><div class="map-layout map-paper">
+<section class="map-desktop" aria-label="知识地图">
+<svg class="map-terrain" viewBox="0 0 1000 650" preserveAspectRatio="none" aria-hidden="true"><defs><path id="map-contour" d="M-223 40C-279-42-121-73-87-128C-40-204 59-124 118-126C218-129 278-58 211 13
+        C159 68 214 136 107 155C6 172-15 113-107 117C-188 121-190 89-223 40Z"></path></defs><g transform="translate(85 40) rotate(-25)"><use href="#map-contour" transform="scale(0.18)"></use><use href="#map-contour" transform="scale(0.295)"></use><use href="#map-contour" transform="scale(0.41000000000000003)"></use><use href="#map-contour" transform="scale(0.525)"></use><use href="#map-contour" transform="scale(0.64)"></use><use href="#map-contour" transform="scale(0.7550000000000001)"></use><use href="#map-contour" transform="scale(0.8700000000000001)"></use><use href="#map-contour" transform="scale(0.9850000000000001)"></use><use href="#map-contour" transform="scale(1.1)"></use><use href="#map-contour" transform="scale(1.215)"></use><use href="#map-contour" transform="scale(1.33)"></use><use href="#map-contour" transform="scale(1.445)"></use><use href="#map-contour" transform="scale(1.56)"></use><use href="#map-contour" transform="scale(1.675)"></use></g><g transform="translate(934 570) rotate(-33)"><use href="#map-contour" transform="scale(0.18)"></use><use href="#map-contour" transform="scale(0.295)"></use><use href="#map-contour" transform="scale(0.41000000000000003)"></use><use href="#map-contour" transform="scale(0.525)"></use><use href="#map-contour" transform="scale(0.64)"></use><use href="#map-contour" transform="scale(0.7550000000000001)"></use><use href="#map-contour" transform="scale(0.8700000000000001)"></use><use href="#map-contour" transform="scale(0.9850000000000001)"></use><use href="#map-contour" transform="scale(1.1)"></use><use href="#map-contour" transform="scale(1.215)"></use><use href="#map-contour" transform="scale(1.33)"></use><use href="#map-contour" transform="scale(1.445)"></use><use href="#map-contour" transform="scale(1.56)"></use><use href="#map-contour" transform="scale(1.675)"></use></g><g transform="translate(811 -163) rotate(13)"><use href="#map-contour" transform="scale(0.18)"></use><use href="#map-contour" transform="scale(0.295)"></use><use href="#map-contour" transform="scale(0.41000000000000003)"></use><use href="#map-contour" transform="scale(0.525)"></use><use href="#map-contour" transform="scale(0.64)"></use><use href="#map-contour" transform="scale(0.7550000000000001)"></use><use href="#map-contour" transform="scale(0.8700000000000001)"></use><use href="#map-contour" transform="scale(0.9850000000000001)"></use><use href="#map-contour" transform="scale(1.1)"></use><use href="#map-contour" transform="scale(1.215)"></use><use href="#map-contour" transform="scale(1.33)"></use><use href="#map-contour" transform="scale(1.445)"></use><use href="#map-contour" transform="scale(1.56)"></use><use href="#map-contour" transform="scale(1.675)"></use></g><g transform="translate(120 696) rotate(-12)"><use href="#map-contour" transform="scale(0.18)"></use><use href="#map-contour" transform="scale(0.295)"></use><use href="#map-contour" transform="scale(0.41000000000000003)"></use><use href="#map-contour" transform="scale(0.525)"></use><use href="#map-contour" transform="scale(0.64)"></use><use href="#map-contour" transform="scale(0.7550000000000001)"></use><use href="#map-contour" transform="scale(0.8700000000000001)"></use><use href="#map-contour" transform="scale(0.9850000000000001)"></use><use href="#map-contour" transform="scale(1.1)"></use><use href="#map-contour" transform="scale(1.215)"></use><use href="#map-contour" transform="scale(1.33)"></use><use href="#map-contour" transform="scale(1.445)"></use><use href="#map-contour" transform="scale(1.56)"></use><use href="#map-contour" transform="scale(1.675)"></use></g></svg>
+<header class="map-heading">
+<h1>知识地图</h1><span>3 个主题 · 147 张知识卡</span>
+<button class="map-cycle">换一组 <span>1 / 4</span>
+<svg aria-hidden="true" class="zz-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M4 12h15m-6-6 6 6-6 6"></path></svg></button></header>
+<div class="map-canvas grow" role="region" aria-label="可拖动的知识关系图">
+<div class="map-stage" style="transform: translate(-50%, -50%) translate(0px, 0px) scale(0.859);">
+<svg width="1000" height="560" aria-hidden="true"><g class="map-branch topic"><path d="M500 232 Q320 183 140 182"></path><g transform="translate(320 195) scale(-1 1) rotate(-7.907162702958458)"><path d="M0 0Q4-26 35-22Q30 0 0 0Z"></path><path d="M0 0Q14-2 22 15Q2 18 0 0Z"></path><path d="M0 0L24-16M0 0L14 10"></path></g></g><g class="map-branch topic"><path d="M500 232 Q678 359 856 316"></path><g transform="translate(678 316.5) scale(1 1) rotate(13.276397042315972)"><path d="M0 0Q4-26 35-22Q30 0 0 0Z"></path><path d="M0 0Q14-2 22 15Q2 18 0 0Z"></path><path d="M0 0L24-16M0 0L14 10"></path></g></g><g class="map-branch topic"><path d="M500 232 Q583 62 666 62"></path><g transform="translate(583 104.5) scale(1 1) rotate(-45.682060393172655)"><path d="M0 0Q4-26 35-22Q30 0 0 0Z"></path><path d="M0 0Q14-2 22 15Q2 18 0 0Z"></path><path d="M0 0L24-16M0 0L14 10"></path></g></g><g class="map-branch card"><path d="M500 232 Q393.5 408.5 287 415"></path><g transform="translate(393.5 366) scale(-1 1) rotate(40.667686016811494)"><path d="M0 0Q4-26 35-22Q30 0 0 0Z"></path><path d="M0 0Q14-2 22 15Q2 18 0 0Z"></path><path d="M0 0L24-16M0 0L14 10"></path></g></g><g class="map-branch card"><path d="M500 232 Q422 63.5 344 65"></path><g transform="translate(422 106) scale(-1 1) rotate(-46.950495633386346)"><path d="M0 0Q4-26 35-22Q30 0 0 0Z"></path><path d="M0 0Q14-2 22 15Q2 18 0 0Z"></path><path d="M0 0L24-16M0 0L14 10"></path></g></g><g class="map-branch card"><path d="M500 232 Q591 413.5 682 425"></path><g transform="translate(591 371) scale(1 1) rotate(46.68019440492743)"><path d="M0 0Q4-26 35-22Q30 0 0 0Z"></path><path d="M0 0Q14-2 22 15Q2 18 0 0Z"></path><path d="M0 0L24-16M0 0L14 10"></path></g></g><g class="map-branch card"><path d="M500 232 Q317.5 357.5 135 313"></path><g transform="translate(317.5 315) scale(-1 1) rotate(12.512185783446345)"><path d="M0 0Q4-26 35-22Q30 0 0 0Z"></path><path d="M0 0Q14-2 22 15Q2 18 0 0Z"></path><path d="M0 0L24-16M0 0L14 10"></path></g></g><g class="map-branch card"><path d="M500 232 Q682 182 864 180"></path><g transform="translate(682 194) scale(1 1) rotate(-8.13010235415598)"><path d="M0 0Q4-26 35-22Q30 0 0 0Z"></path><path d="M0 0Q14-2 22 15Q2 18 0 0Z"></path><path d="M0 0L24-16M0 0L14 10"></path></g></g></svg>
+<a class="map-center" title="我的知识库" href="/wiki"><span><span class="zz-mascot" aria-hidden="true" style="display: block; position: relative; width: 100%; aspect-ratio: 541.935 / 880;">
+<img alt="" draggable="false" src="../../apps/web/public/brand/shadow.svg" style="position: absolute; left: 10.9515%; top: 92.8523%; width: 78.0953%; height: 6.45159%;">
+<img alt="" draggable="false" src="../../apps/web/public/brand/body.png" style="position: absolute; left: 0%; top: 40.7625%; width: 100%; height: 56.7449%;">
+<img class="zz-crown" alt="" draggable="false" src="../../apps/web/public/brand/crown.png" style="position: absolute; left: 4.52453%; top: 0%; width: 95.7144%; height: 49.7067%;">
+<img alt="" draggable="false" src="../../apps/web/public/brand/left-blush.svg" style="position: absolute; left: 20.7147%; top: 63.783%; width: 12.1428%; height: 5.13193%;">
+<img alt="" draggable="false" src="../../apps/web/public/brand/right-blush.svg" style="position: absolute; left: 66.9047%; top: 63.783%; width: 12.381%; height: 5.13193%;">
+<img class="zz-eye" alt="" draggable="false" src="../../apps/web/public/brand/left-eye.svg" style="position: absolute; left: 27.8576%; top: 56.4511%; width: 11.1905%; height: 8.35773%;">
+<img class="zz-eye" alt="" draggable="false" src="../../apps/web/public/brand/right-eye.svg" style="position: absolute; left: 60.7139%; top: 56.4511%; width: 11.1905%; height: 8.35773%;">
+<img alt="" draggable="false" src="../../apps/web/public/brand/smile.svg" style="position: absolute; left: 41.6674%; top: 62.7557%; width: 16.6668%; height: 4.54545%;"></span></span><strong>我的知识库</strong></a>
+<a class="map-node" title="阅读方法" href="/map?node=reading" style="left: 140px; top: 182px;"><i class="map-mark topic"></i><strong>阅读方法</strong><small>主题 · 74 张</small></a>
+<a class="map-node" title="认知科学" href="/map?node=t1" style="left: 856px; top: 316px;"><i class="map-mark topic"></i><strong>认知科学</strong><small>主题 · 37 张</small></a>
+<a class="map-node" title="工程实践" data-side="right" href="/map?node=t2" style="left: 666px; top: 62px;"><i class="map-mark topic"></i><strong>工程实践</strong><small>主题 · 36 张</small></a>
+<a class="map-node" title="为什么看过的内容很快就忘了？" href="/map?node=card0" style="left: 287px; top: 415px;"><i class="map-mark card"></i><strong>为什么看过的内容很快就忘了？</strong></a>
+<a class="map-node" title="如何识别可靠的证据" data-side="left" href="/map?node=card1" style="left: 344px; top: 65px;"><i class="map-mark card"></i><strong>如何识别可靠的证据</strong></a>
+<a class="map-node" title="一页纸读懂复杂概念" href="/map?node=card2" style="left: 682px; top: 425px;"><i class="map-mark card"></i><strong>一页纸读懂复杂概念</strong></a>
+<a class="map-node" title="异步任务与错误传播" href="/map?node=card3" style="left: 135px; top: 313px;"><i class="map-mark card"></i><strong>异步任务与错误传播</strong></a>
+<a class="map-node" title="理解记忆中的提取练习" href="/map?node=card4" style="left: 864px; top: 180px;"><i class="map-mark card"></i><strong>理解记忆中的提取练习</strong></a></div>
+<div class="map-controls" role="group" aria-label="调整地图">
+<button aria-label="缩小地图">−</button>
+<button aria-label="地图复位" title="复位">100%</button>
+<button aria-label="放大地图">
+<svg aria-hidden="true" class="zz-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M12 5v14M5 12h14"></path></svg></button></div></div>
+<div class="map-key" aria-hidden="true"><i class="map-mark topic"></i>主题<i class="map-mark card"></i>知识卡</div></section>
+<aside class="map-detail" aria-label="地图列表">
+<header class="map-detail-head">
+<div class="map-mobile-ip"><span class="zz-mascot" aria-hidden="true" style="display: block; position: relative; width: 100%; aspect-ratio: 541.935 / 880;">
+<img alt="" draggable="false" src="../../apps/web/public/brand/shadow.svg" style="position: absolute; left: 10.9515%; top: 92.8523%; width: 78.0953%; height: 6.45159%;">
+<img alt="" draggable="false" src="../../apps/web/public/brand/body.png" style="position: absolute; left: 0%; top: 40.7625%; width: 100%; height: 56.7449%;">
+<img class="zz-crown" alt="" draggable="false" src="../../apps/web/public/brand/crown.png" style="position: absolute; left: 4.52453%; top: 0%; width: 95.7144%; height: 49.7067%;">
+<img alt="" draggable="false" src="../../apps/web/public/brand/left-blush.svg" style="position: absolute; left: 20.7147%; top: 63.783%; width: 12.1428%; height: 5.13193%;">
+<img alt="" draggable="false" src="../../apps/web/public/brand/right-blush.svg" style="position: absolute; left: 66.9047%; top: 63.783%; width: 12.381%; height: 5.13193%;">
+<img class="zz-eye" alt="" draggable="false" src="../../apps/web/public/brand/left-eye.svg" style="position: absolute; left: 27.8576%; top: 56.4511%; width: 11.1905%; height: 8.35773%;">
+<img class="zz-eye" alt="" draggable="false" src="../../apps/web/public/brand/right-eye.svg" style="position: absolute; left: 60.7139%; top: 56.4511%; width: 11.1905%; height: 8.35773%;">
+<img alt="" draggable="false" src="../../apps/web/public/brand/smile.svg" style="position: absolute; left: 41.6674%; top: 62.7557%; width: 16.6668%; height: 4.54545%;"></span></div>
+<div class="row-between"><span class="map-overline">
+<svg aria-hidden="true" class="zz-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="5" r="2"></circle><circle cx="5" cy="18" r="2"></circle><circle cx="19" cy="18" r="2"></circle><path d="m6 16 5-9m2 0 5 9m-11 2h10"></path></svg>知识地图</span></div><h2>我的知识库</h2>
+<p class="map-total small muted">3 个主题 · 147 张知识卡</p>
+<a class="map-link" href="/wiki">浏览知识库<svg aria-hidden="true" class="zz-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M4 12h15m-6-6 6 6-6 6"></path></svg></a></header>
+<div class="map-filters" role="group" aria-label="筛选知识地图">
+<button aria-pressed="true">全部</button>
+<button aria-pressed="false">主题</button>
+<button aria-pressed="false">卡片</button>
+<button aria-pressed="false">未分类</button></div>
+<label class="map-search">
+<svg aria-hidden="true" class="zz-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><circle cx="10.5" cy="10.5" r="6.5"></circle><path d="m16 16 4.5 4.5"></path></svg>
+<input aria-label="搜索主题或卡片标题" placeholder="搜索主题或卡片标题" type="search" readonly=""></label>
+<div class="map-results"><h3 role="status">共 150 项</h3>
+<div class="map-pager">
+<button aria-label="上一页" disabled="">
+<svg aria-hidden="true" class="zz-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M4 12h15m-6-6 6 6-6 6"></path></svg></button>
+<select aria-label="跳转到页码">
+<option value="1">1 / 5</option>
+<option value="2">2 / 5</option>
+<option value="3">3 / 5</option>
+<option value="4">4 / 5</option>
+<option value="5">5 / 5</option></select>
+<button aria-label="下一页">
+<svg aria-hidden="true" class="zz-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M4 12h15m-6-6 6 6-6 6"></path></svg></button></div></div>
+<nav class="map-related" aria-label="探索相邻节点">
+<a href="/map?node=reading"><i class="map-mark topic"></i><span><strong>阅读方法</strong><small>主题 · 74 张</small></span>
+<svg aria-hidden="true" class="zz-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M4 12h15m-6-6 6 6-6 6"></path></svg></a>
+<a href="/map?node=t1"><i class="map-mark topic"></i><span><strong>认知科学</strong><small>主题 · 37 张</small></span>
+<svg aria-hidden="true" class="zz-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M4 12h15m-6-6 6 6-6 6"></path></svg></a>
+<a href="/map?node=t2"><i class="map-mark topic"></i><span><strong>工程实践</strong><small>主题 · 36 张</small></span>
+<svg aria-hidden="true" class="zz-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M4 12h15m-6-6 6 6-6 6"></path></svg></a>
+<a href="/map?node=card0"><i class="map-mark card"></i><span><strong>为什么看过的内容很快就忘了？</strong><small>知识卡</small></span>
+<svg aria-hidden="true" class="zz-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M4 12h15m-6-6 6 6-6 6"></path></svg></a>
+<a href="/map?node=card1"><i class="map-mark card"></i><span><strong>如何识别可靠的证据</strong><small>知识卡</small></span>
+<svg aria-hidden="true" class="zz-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M4 12h15m-6-6 6 6-6 6"></path></svg></a>
+<a href="/map?node=card2"><i class="map-mark card"></i><span><strong>一页纸读懂复杂概念</strong><small>知识卡</small></span>
+<svg aria-hidden="true" class="zz-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M4 12h15m-6-6 6 6-6 6"></path></svg></a>
+<a href="/map?node=card3"><i class="map-mark card"></i><span><strong>异步任务与错误传播</strong><small>知识卡</small></span>
+<svg aria-hidden="true" class="zz-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M4 12h15m-6-6 6 6-6 6"></path></svg></a>
+<a href="/map?node=card4"><i class="map-mark card"></i><span><strong>理解记忆中的提取练习</strong><small>知识卡</small></span>
+<svg aria-hidden="true" class="zz-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M4 12h15m-6-6 6 6-6 6"></path></svg></a></nav></aside></div></template>
+<template id="view-search"><section class="glass stack search-panel wiki-search">
+<div class="row-between">
+<h1>全局搜索</h1>
+<a class="text-btn" href="/wiki">
+<svg aria-hidden="true" class="zz-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M12 5C9 3 5 3 2 4v15c3-1 7-1 10 1 3-2 7-2 10-1V4c-3-1-7-1-10 1Z"></path><path d="M12 5v15"></path></svg>知识库</a></div>
+<form class="wiki-query">
+<svg aria-hidden="true" class="zz-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><circle cx="10.5" cy="10.5" r="6.5"></circle><path d="m16 16 4.5 4.5"></path></svg>
+<input aria-label="搜索知识库" placeholder="搜索知识卡、主题或概念…" type="search" readonly="">
+<button class="btn dark" type="submit">搜索</button></form>
+<div class="wrap wiki-scopes">
+<button class="filter" aria-pressed="true">知识卡与主题</button>
+<button class="filter" aria-pressed="false">来源与原文</button></div>
+<div class="wrap">
+<a class="tag" href="/wiki?topic=reading"># 阅读方法 · 74</a>
+<a class="tag" href="/wiki?topic=t1"># 认知科学 · 37</a>
+<a class="tag" href="/wiki?topic=t2"># 工程实践 · 36</a></div><h2 class="wiki-result-label">最近更新</h2>
+<a class="wiki-result" href="/wiki/cards/card0"><span class="caption">2026年12月18日 15:03 · 第 2 版</span><strong>为什么看过的内容很快就忘了？</strong><span class="small muted">短时的熟悉感不代表理解。用主动回忆检验自己的记忆，并给下次练习留下线索。</span>
+<svg aria-hidden="true" class="zz-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M4 12h15m-6-6 6 6-6 6"></path></svg></a>
+<a class="wiki-result" href="/wiki/cards/card1"><span class="caption">2026年12月18日 11:26 · 第 2 版</span><strong>如何识别可靠的证据</strong><span class="small muted">先厘清主张，然后查找证据的来源与局限性。</span>
+<svg aria-hidden="true" class="zz-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M4 12h15m-6-6 6 6-6 6"></path></svg></a>
+<a class="wiki-result" href="/wiki/cards/card2"><span class="caption">2026年12月18日 07:49 · 第 2 版</span><strong>一页纸读懂复杂概念</strong><span class="small muted">让复杂概念更容易追溯和复用，别忘了给每个结论留下可核对的出处。</span>
+<svg aria-hidden="true" class="zz-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M4 12h15m-6-6 6 6-6 6"></path></svg></a>
+<a class="wiki-result" href="/wiki/cards/card3"><span class="caption">2026年12月18日 04:13 · 第 2 版</span><strong>异步任务与错误传播</strong><span class="small muted">用独立的任务边界避免级联异常。</span>
+<svg aria-hidden="true" class="zz-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M4 12h15m-6-6 6 6-6 6"></path></svg></a>
+<a class="wiki-result" href="/wiki/cards/card4"><span class="caption">2026年12月18日 00:36 · 第 2 版</span><strong>理解记忆中的提取练习</strong><span class="small muted">短时的熟悉感不代表理解。用主动回忆检验自己的记忆，并给下次练习留下线索。</span>
+<svg aria-hidden="true" class="zz-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M4 12h15m-6-6 6 6-6 6"></path></svg></a></section></template>
+<template id="view-tasks"><dialog class="zz-dialog zz-dialog--drawer" aria-labelledby="_r_0_" open="">
+<div class="zz-dialog-heading"><h2 id="_r_0_">后台任务</h2>
+<button type="button" class="zz-icon-button zz-icon-button--light " aria-label="关闭" title="关闭">
+<svg aria-hidden="true" class="zz-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="m6 6 12 12M18 6 6 18"></path></svg></button></div>
+<div class="zz-stack">
+<nav class="task-tabs" aria-label="任务状态">
+<button aria-pressed="true">全部 <span>2</span></button>
+<button aria-pressed="false">进行中 <span>0</span></button>
+<button aria-pressed="false">失败 <span>0</span></button>
+<button aria-pressed="false">已完成 <span>2</span></button></nav>
+<ul class="zz-list source-task-list">
+<li class="zz-unit zz-stack">
+<div class="zz-row zz-spread"><span class="zz-row">
+<svg aria-hidden="true" class="zz-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M12 5C9 3 5 3 2 4v15c3-1 7-1 10 1 3-2 7-2 10-1V4c-3-1-7-1-10 1Z"></path><path d="M12 5v15"></path></svg><strong>生成练习题</strong></span><span class="zz-tag zz-tag--review">已就绪</span></div>
+<div class="zz-row"></div></li>
+<li class="zz-unit zz-stack">
+<div class="zz-row zz-spread"><span class="zz-row">
+<svg aria-hidden="true" class="zz-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M4 4h16l2 12v4H2v-4z"></path><path d="M2 16h6l2 2h4l2-2h6"></path></svg><strong>从阅读到主动回忆</strong></span><span class="zz-tag zz-tag--review">已就绪</span></div>
+<div class="zz-row"></div></li></ul></div></dialog></template>
+<template id="view-dock"><nav class="bottom-nav" aria-label="移动端主导航">
+<a class="dock-chat" aria-label="问知枝" href="/chat">
+<img alt="" width="48" height="48" src="../../apps/web/public/brand/avatar.svg"></a>
+<a class="nav-pill" href="/">
+<svg aria-hidden="true" class="zz-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="m3 10 9-7 9 7v9a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"></path><path d="M9 21v-7h6v7"></path></svg>首页</a>
+<a class="nav-pill" href="/sources">
+<svg aria-hidden="true" class="zz-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M4 4h16l2 12v4H2v-4z"></path><path d="M2 16h6l2 2h4l2-2h6"></path></svg>来源</a>
+<a class="nav-pill" href="/wiki">
+<svg aria-hidden="true" class="zz-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M12 5C9 3 5 3 2 4v15c3-1 7-1 10 1 3-2 7-2 10-1V4c-3-1-7-1-10 1Z"></path><path d="M12 5v15"></path></svg>知识库</a>
+<a class="nav-pill" href="/map">
+<svg aria-hidden="true" class="zz-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="5" r="2"></circle><circle cx="5" cy="18" r="2"></circle><circle cx="19" cy="18" r="2"></circle><path d="m6 16 5-9m2 0 5 9m-11 2h10"></path></svg>地图</a></nav></template>
+<script>
+const scenes = {
+  home:['首页','收集和提问共用输入区。点击知枝会跳起，输入时它向你侧身。系统开启减少动态效果后角色保持静止。'],
+  sources:['知识来源','102 份资料按时间分区。试试「待选卡」、图文视图和资料详情。运行版每页只取 24 条摘要。'],
+  import:['导入资料','支持链接、粘贴正文和本地文档，提交前选择整理方式。'],
+  guide:['整篇导读','导读独立保存，按章节阅读，切到原文核对，再决定是否留下知识卡。'],
+  original:['原文核对','原文、导读、候选卡在同一来源中切换。运行版可回到各自阅读位置。'],
+  draft:['候选卡','逐张编辑或批量选择，确认保存后才能进入知识库。'],
+  wiki:['知识库','147 张卡片。用类型、主题、学习进度和时间浏览。试试右侧的网格与列表切换。'],
+  card:['知识卡','从卡片查看原文、关联和版本。返回书架时保留原有筛选和滚动位置。'],
+  practice:['卡片练习','点击一个选项并提交，练习中的错题会进入错题本。'],
+  wrong:['错题本','未掌握的题目集中回顾，归档记录可以随时回看。'],
+  chat:['对话与引用','点击引用回到知识卡。手机端底栏正中直接提问，桌面端可用「问知枝」在当前页面发问。'],
+  search:['全局搜索','在来源和知识卡之间切换，直接查看命中片段。运行版支持 Ctrl / ⌘ K。'],
+  map:['知识地图','每组最多展示 8 个节点，列表每页 32 项。按主题和卡片查看关系。'],
+  tasks:['任务进度','任务抽屉按状态筛选。页面隐藏后暂停轮询，返回时恢复。'],
+  settings:['账号与设置','模型、B 站、练习按目的分区。移动端用横向分区，桌面端左侧导航。']
+}
+const $ = selector => document.querySelector(selector)
+const frame = $('iframe')
+const part = id => $('#view-'+id).innerHTML
+const notes = $('footer')
+let scene = 'home'
+const views = Object.keys(scenes)
+$('nav').innerHTML = views.map((id,i) => '<button data-id="'+id+'"><small>'+String(i+1).padStart(2,'0')+'</small>'+scenes[id][0]+'</button>').join('')
+$('nav').onclick = e => {
+  const button = e.target.closest('button')
+  if(button) show(button.dataset.id)
+}
+function width(phone){
+  document.body.classList.toggle('phone',phone)
+  $('#phone').setAttribute('aria-pressed',phone)
+  $('#desktop').setAttribute('aria-pressed',!phone)
+  show(scene)
+}
+$('#phone').onclick = () => width(true)
+$('#desktop').onclick = () => width(false)
+const route = {home:'/',sources:'/sources',wiki:'/wiki',map:'/map',search:'/search',settings:'/settings',chat:'/chat',wrong:'/wrong-book'}
+const reset = '*{box-sizing:border-box;margin:0;padding:0;border:0 solid}button,textarea,select,input{font:inherit;color:inherit;background-color:transparent}a{color:inherit;text-decoration:none}img,svg{display:block}svg{vertical-align:middle}ul,ol{list-style:none}button{cursor:pointer}[hidden]{display:none!important}.self-start{align-self:flex-start}.grove-art{background-image:url(../../apps/web/public/brand/grove.svg)}.main-nav{display:flex}.source-reader{height:calc(100dvh - 140px)}.map-stage{transform:translate(-50%,-50%) scale(.65)!important}@media(max-width:939px){.main-nav,.chat-launcher{display:none!important}.topbar{grid-template-columns:1fr auto}.app-shell{padding-bottom:88px}.source-reader{height:calc(100dvh - 180px)}}@media(min-width:940px){.bottom-nav{display:none!important}}'
+function show(id){
+  scene = id
+  notes.textContent = scenes[id][1]
+  document.querySelectorAll('nav button').forEach(b => b.setAttribute('aria-pressed',b.dataset.id===id))
+  const styles = ['../../Design/zhizhi-tokens','../../apps/web/src/index','../../apps/web/src/source-workspace','../../apps/web/src/pages/settings','../../apps/web/src/grove']
+  const css = styles.map(file => '<link rel="stylesheet" href="'+file+'.css">').join('')
+  const body = (id==='tasks'?part('home'):id==='import'?part('sources'):'') + part(id)
+  frame.srcdoc = '<!doctype html><html lang="zh-CN"><head><meta charset="utf-8"><style>'+reset.split('.grove-art')[0]+'</style>'+css+'<style>.grove-art'+reset.split('.grove-art')[1]+'</style></head><body><div id="root"><div class="app-shell">'+part('header')+'<main>'+body+'</main></div>'+part('dock')+'</div></body></html>'
+}
+frame.onload = () => {
+  const d = frame.contentDocument
+  const find = s => d.querySelector(s)
+  const buttons = s => [...d.querySelectorAll(s)]
+  const section = ['guide','draft','original','import'].includes(scene) ? 'sources' : ['card','practice','wrong'].includes(scene) ? 'wiki' : scene
+  for (const a of buttons('.nav-pill,.dock-chat')) {
+    if (route[section]===a.getAttribute('href')) a.setAttribute('aria-current','page')
+    else a.removeAttribute('aria-current')
+  }
+  if (['home','chat'].includes(scene)) find('.chat-launcher')?.remove()
+  const modal = find('main dialog')
+  if (modal) {
+    modal.removeAttribute('open')
+    modal.showModal()
+    modal.oncancel = () => show(scene==='import'?'sources':'home')
+  }
+  d.onsubmit = e => e.preventDefault()
+  if(scene==='home') {
+    find('textarea').value='如何学会一段程序？从复述到迁移'
+    find('button[type=submit]').disabled=false
+  }
+  if(scene==='chat') find('.zz-thread').scrollTop=1e5
+  d.onchange = e => {
+    if(e.target.closest('.guide-tools')) buttons('.source-stack-body .zz-markdown h2')[Number(e.target.value)]?.scrollIntoView()
+  }
+  d.onclick = e => {
+    const a=e.target.closest('a,button,[role=button]')
+    if(!a) return
+    e.preventDefault()
+    const text=a.innerText?.trim()||''
+    const name=a.getAttribute('aria-label')||text
+    const url=a.getAttribute('href')||''
+    const target=Object.keys(route).find(key=>route[key]===url)
+    if(target) return show(target)
+    if(a.matches('.grove-friend')){
+      const m=a.firstElementChild
+      m.replaceWith(m.cloneNode(true))
+      return
+    }
+    if(a.matches('.jobs-btn')) return show('tasks')
+    if(a.matches('.chat-launcher')||text==='问知识库') return show('chat')
+    if(a.matches('.archive-import')||/上传文档|快速粘贴/.test(text)) return show('import')
+    if(a.matches('.archive-entry')||/开始整理|^导读|返回导读/.test(text)) return show('guide')
+    if(/原文/.test(text)) return show('original')
+    if(/候选卡/.test(text)||a.matches('.source-reader .card-stack-switch')) return show('draft')
+    if(/保存此卡|保存已选|返回知识库/.test(text)||url.startsWith('/wiki?')) return show('wiki')
+    if(/来源列表/.test(text)||url.startsWith('/sources?')) return show('sources')
+    if(a.matches('.archive-icon')&&/图文|列表/.test(name)){
+      const grid=find('.archive-results').toggleAttribute('data-grid')
+      a.setAttribute('aria-label',grid?'列表浏览':'图文浏览')
+      notes.textContent=grid?'图文浏览突出配图和摘要。':'列表浏览以时间和状态为主。'
+      return
+    }
+    if(a.closest('.archive-filters')){
+      const index=buttons('.archive-filters button').indexOf(a)
+      buttons('.archive-filters button').forEach(b=>b.setAttribute('aria-pressed',b===a))
+      for(const item of buttons('.archive-entry')){
+        const kind=item.querySelector('.archive-kind').textContent
+        item.hidden=![true,!!item.querySelector('.archive-pending'),/站|抖音/.test(kind),/网页/.test(kind),/文档/.test(kind),/摘录/.test(kind)][index]
+      }
+      for(const group of buttons('.archive-group')) group.hidden=!group.querySelector('.archive-entry:not([hidden])')
+      return
+    }
+    if(/列表视图|网格视图/.test(name)){
+      find('.wiki-tiles').classList.toggle('is-list',name==='列表视图')
+      for(const b of a.parentNode.querySelectorAll('button')) b.setAttribute('aria-pressed',b===a)
+      return
+    }
+    if(url.startsWith('/chat?')) return show('chat')
+    if(url.startsWith('/map?')) return show('map')
+    if(url.includes('face=practice')||text.includes('开始练习')||text==='练习'||(a.matches('.card-stack-switch')&&scene==='card'))return show('practice')
+    if(url.startsWith('/wiki/cards/')||/回看正文|预览/.test(name)||a.matches('.card-stack-switch'))return show('card')
+    if(a.matches('.quiz-option')){
+      for (const b of buttons('.quiz-option')) b.setAttribute('aria-pressed',b===a)
+      find('.wiki-submit').disabled=false
+      return
+    }
+    if(a.matches('.wiki-submit')){
+      const ok=buttons('.quiz-option')[1].getAttribute('aria-pressed')==='true'
+      a.textContent=ok?'答对了，回看知识卡':'回看知识卡'
+      a.classList.remove('wiki-submit')
+      a.addEventListener('click',()=>show('card'))
+      notes.textContent=(ok?'答对了。':'答案是 B。')+'合上原文复述能检验主动提取，重读和收藏无法直接检验记忆。'
+      return
+    }
+    if(name==='关闭') return show(scene==='import'?'sources':'home')
+    if(text==='收资料') return show('home')
+    notes.textContent='这是离线示例。可从场景列表继续浏览，完整操作请使用本机运行版。'
+  }
+}
+show('home')
+</script>
+</body>
+</html>

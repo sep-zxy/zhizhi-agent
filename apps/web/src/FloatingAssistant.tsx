@@ -1,55 +1,83 @@
-import { useLayoutEffect, useRef, useState } from 'react'
-import { Link } from 'react-router'
-import { ChatPage } from './ChatPage.tsx'
+import { useEffect, useRef, useState } from 'react'
+import { Link, useLocation } from 'react-router'
+import { ChatWorkbench, type ChatWorkbenchProps } from './components/business/ChatWorkbench.tsx'
+import { MeadowFace } from './Meadow.tsx'
 
-export function FloatingAssistant() {
-  const [phase, setPhase] = useState<'closed' | 'open' | 'closing'>('closed')
-  const dialogRef = useRef<HTMLDialogElement>(null)
-  const panelRef = useRef<HTMLDivElement>(null)
+export function FloatingAssistant({ docked, ...props }: ChatWorkbenchProps & { docked?: boolean }) {
+  const { key, pathname } = useLocation()
+  const [openedAt, setOpenedAt] = useState<string | null>(null)
+  const [left, setLeft] = useState(false)
+  const origin = useRef<number | null>(null)
+  const dragged = useRef(false)
+  const orb = useRef<HTMLButtonElement>(null)
+  const panel = useRef<HTMLElement>(null)
+  const open = openedAt === key
 
-  useLayoutEffect(() => {
-    const dialog = dialogRef.current
-    const panel = panelRef.current
-    if (!dialog || !panel || phase === 'closed') return
-    if (phase === 'open') {
-      if (!dialog.open) {
-        dialog.showModal()
-        dialog.querySelector<HTMLInputElement>('.composer input')?.focus({ preventScroll: true })
-      }
-      return
+  function close() {
+    setOpenedAt(null)
+    orb.current?.focus({ preventScroll: true })
+  }
+
+  useEffect(() => {
+    setOpenedAt(null)
+  }, [key])
+
+  useEffect(() => {
+    if (!open) return
+    // 仅停用底下那个重复的输入区，导航和阅读正文仍可用。
+    const backgroundChat = document.querySelector<HTMLElement>('#main-content .meadow-chat-sheet')
+    if (backgroundChat) backgroundChat.inert = true
+    const input = panel.current?.querySelector('textarea:not(:disabled)') ?? panel.current
+    if (input instanceof HTMLElement) input.focus({ preventScroll: true })
+    function escape(event: KeyboardEvent) {
+      if (event.key === 'Escape' && !event.defaultPrevented && !document.querySelector('dialog[open],[role=listbox]')) close()
     }
-
-    // Keep the native modal and its focus trap until the panel finishes shrinking.
-    let cancelled = false
-    const transitions = panel.getAnimations().map(animation => animation.finished)
-    void Promise.allSettled(transitions).then(() => {
-      if (!cancelled) dialog.close()
-    })
-    return () => { cancelled = true }
-  }, [phase])
+    document.addEventListener('keydown', escape)
+    return () => {
+      document.removeEventListener('keydown', escape)
+      if (backgroundChat) backgroundChat.inert = false
+    }
+  }, [open])
 
   return <>
-    <button className="assistant-orb chat-launcher" aria-label="打开全局 AI 对话"
-      aria-haspopup="dialog" aria-controls="assistant-dialog" aria-expanded={phase !== 'closed'}
-      onClick={() => setPhase('open')}/>
-    <dialog id="assistant-dialog" ref={dialogRef} className="chat-dialog" aria-label="AI 对话" data-phase={phase}
-      onCancel={(event) => {
-        event.preventDefault()
-        setPhase('closing')
+    <button ref={orb} type="button" className={docked ? 'meadow-orb dock-chat' : 'meadow-orb'}
+      data-left={(!docked && left) || undefined} aria-label="问知枝" title={docked ? '问知枝' : '问知枝 · 可以拖到另一侧'}
+      aria-controls="assistant-dialog" aria-expanded={open} aria-haspopup="dialog"
+      onPointerDown={(e) => {
+        dragged.current = false
+        if (docked || e.button !== 0) return
+        origin.current = e.clientX
+        e.currentTarget.setPointerCapture(e.pointerId)
       }}
-      onClose={(event) => {
-        if (!event.currentTarget.open) setPhase('closed')
+      onPointerMove={(e) => {
+        if (origin.current === null || !e.currentTarget.hasPointerCapture(e.pointerId)) return
+        const distance = e.clientX - origin.current
+        if (Math.abs(distance) > 6) dragged.current = true
+        if (dragged.current) e.currentTarget.style.translate = distance + 'px'
+      }}
+      onPointerUp={(e) => {
+        if (dragged.current) setLeft(e.clientX < window.innerWidth / 2)
+        e.currentTarget.style.translate = ''
+        origin.current = null
+      }}
+      onPointerCancel={(e) => {
+        e.currentTarget.style.translate = ''
+        origin.current = null
+      }}
+      onClick={(e) => {
+        if (dragged.current && e.detail) return
+        if (open) close()
+        else setOpenedAt(key)
       }}>
-      <div className="chat-panel" ref={panelRef}>
-        <div className="row-between">
-          <Link className="text-btn" to="/chat">打开问答页 ↗</Link>
-          <button className="icon-btn" aria-label="关闭对话" onClick={() => setPhase('closing')}>×</button>
-        </div>
-        {phase !== 'closed' && <ChatPage compact/>}
-      </div>
-      <button className="assistant-orb" aria-label={phase === 'closing' ? '展开 AI 对话' : '收起 AI 对话'}
-        aria-controls="assistant-dialog" aria-expanded={phase === 'open'}
-        onClick={() => setPhase(phase === 'closing' ? 'open' : 'closing')}/>
-    </dialog>
+      <MeadowFace/>
+    </button>
+    <aside id="assistant-dialog" ref={panel} className="meadow-assistant" inert={!open} role="dialog" tabIndex={-1} aria-label="问知枝">
+      <header className="row-between">
+        <h2>问知枝</h2>
+        {pathname !== '/chat' && <Link className="text-btn" to="/chat" onClick={close}>完整对话 ↗</Link>}
+        <button className="icon-btn" aria-label="收起对话" onClick={close}>×</button>
+      </header>
+      {open && <ChatWorkbench {...props} compact />}
+    </aside>
   </>
 }

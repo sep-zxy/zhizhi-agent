@@ -98,7 +98,8 @@ describe('quiz domain with a temporary LocalFs and PGlite', () => {
   it('routes by quiz_gen, then sub_loop, then main_loop, and scopes the keys by tenant', async () => {
     const { tenant } = await fixture()
     const another = await fixture()
-    const query = () => withTenant(dbHandle, tenant, db => readQuizRoute(db, tenant))
+    const decryptSecret = vi.fn(() => 'decrypted-key')
+    const query = () => withTenant(dbHandle, tenant, db => readQuizRoute(db, tenant, decryptSecret))
     await withTenant(dbHandle, another.tenant, async (db) => {
       await db.insert(userApiKeys).values({
         id: 'another-quiz-route', userId: another.tenant.userId, scene: 'quiz_gen',
@@ -106,6 +107,7 @@ describe('quiz domain with a temporary LocalFs and PGlite', () => {
       })
     })
     await expect(query()).resolves.toBeUndefined()
+    expect(decryptSecret).not.toHaveBeenCalled()
     for (const scene of ['main_loop', 'sub_loop', 'quiz_gen']) {
       await withTenant(dbHandle, tenant, async (db) => {
         await db.insert(userApiKeys).values({
@@ -113,7 +115,8 @@ describe('quiz domain with a temporary LocalFs and PGlite', () => {
           provider: 'test', modelId: scene, encryptedSecret: 'fake-secret',
         })
       })
-      await expect(query()).resolves.toMatchObject({ modelId: scene })
+      await expect(query()).resolves.toMatchObject({ modelId: scene, apiKey: 'decrypted-key' })
+      expect(decryptSecret).toHaveBeenLastCalledWith('fake-secret', tenant, scene)
     }
   })
 

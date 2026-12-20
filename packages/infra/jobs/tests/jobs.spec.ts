@@ -30,6 +30,16 @@ describe('DbJobQueue background worker', () => {
     return tenant
   }
 
+  it('reports skipped quiz generation in the compact task feed without exposing the full result', async () => {
+    const tenant = await seedUser()
+    const queue = new DbJobQueue(dbHandle)
+    queue.registerHandler('card_auto_quiz', async () => ({ generated: 0, skippedReason: 'model_unavailable' }))
+    const job = await queue.enqueue(tenant, { jobType: 'card_auto_quiz', payload: {} })
+    await queue.runNextForTenant(tenant, job)
+    const [summary] = await queue.listByTenant(tenant, 'progress')
+    expect(summary?.result).toEqual({ skippedReason: 'model_unavailable' })
+  })
+
   it('consumes queued jobs across tenants via startWorker while preserving TenantContext isolation', async () => {
     const tenantA = await seedUser('user')
     const tenantB = await seedUser('admin')
@@ -77,6 +87,30 @@ describe('DbJobQueue background worker', () => {
 
     const crossRead = await queue.getByIdForTenant(tenantA, jobB)
     expect(crossRead).toBeNull()
+  })
+
+  it('cancels a running job and retries it without accepting its previous result', async () => {
+    const tenant = await seedUser()
+    const queue = new DbJobQueue(dbHandle)
+    let signalStarted = (): void => { throw new Error('Test start notifier is unavailable') }
+    const started = new Promise<void>((resolve) => { signalStarted = resolve })
+    queue.registerHandler('ingest_sub_loop', async (job, _tenant, _progress, signal) => {
+      if (job.attempts === 1) {
+        await new Promise<void>((resolve) => {
+          signal.addEventListener('abort', () => resolve(), { once: true })
+          signalStarted()
+        })
+        return { discarded: true }
+      }
+      return { retried: true }
+    })
+    const jobId = await queue.enqueue(tenant, { jobType: 'ingest_sub_loop', payload: {} })
+    const job = queue.runNextForTenant(tenant, jobId)
+    await started
+    expect(await queue.cancel(tenant, jobId)).toMatchObject({ status: 'cancelled' })
+    expect(await job).toMatchObject({ status: 'cancelled', result: null })
+    expect(await queue.retry(tenant, jobId)).toMatchObject({ status: 'queued', attempts: 1, progress: 0 })
+    expect(await queue.runNextForTenant(tenant, jobId)).toMatchObject({ status: 'succeeded', attempts: 2, result: { retried: true } })
   })
 
   it('claims a requested job once without running a different tenant’s job or an older job', async () => {

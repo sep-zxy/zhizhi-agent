@@ -2,6 +2,7 @@ import { describe, expect, it, vi } from 'vitest'
 import {
   applyCanvasOperation,
   collectPinnedSlotIds,
+  classifySource,
   parseSseDataLine,
   toggleSlotPin,
   ZhizhiApiClient,
@@ -34,6 +35,15 @@ describe('client-core zero-DOM state helpers', () => {
 
     const afterClear = applyCanvasOperation(pinned, { op: 'clear_slot', slotId: 'slot_a' })
     expect(afterClear).toHaveLength(1)
+  })
+
+  it('区分平台分享、文章地址和附带普通参考链接的笔记', () => {
+    expect(classifySource('帮我总结 https://example.com/post')).toMatchObject({
+      sourceType: 'web_article', url: 'https://example.com/post',
+    })
+    expect(classifySource('复制打开抖音 https://v.douyin.com/test/ 详情').sourceType).toBe('video_note')
+    expect(classifySource('BV1234567890').sourceType).toBe('video_note')
+    expect(classifySource('事务重试记录，参考 https://example.com/post').sourceType).toBe('chat_excerpt')
   })
 
   it('parses valid SSE data lines and ignores malformed payloads', () => {

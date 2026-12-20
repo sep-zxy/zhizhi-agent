@@ -1,0 +1,20 @@
+{
+  "name": "@zhizhi/cap-doc-parser",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "exports": {
+    ".": {
+      "types": "./src/index.ts",
+      "default": "./src/index.ts"
+    }
+  },
+  "dependencies": {
+    "@llamaindex/core": "^0.6.23",
+    "@llamaindex/readers": "^3.1.22",
+    "@zhizhi/brand": "workspace:*",
+    "@zhizhi/errors": "workspace:*",
+    "fflate": "^0.8.3",
+    "mammoth": "^1.13.0"
+  }
+}

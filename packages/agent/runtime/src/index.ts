@@ -1,3 +1,7 @@
 export * from './models.ts'
 export * from './tools.ts'
 export * from './runner.ts'
+export * from './sub-loops.ts'
+export * from './session-history.ts'
+export type { AgentEvent, AgentMessage, AgentTool } from '@earendil-works/pi-agent-core'
+export { fauxAssistantMessage, fauxText, fauxToolCall, type FauxResponseStep } from '@earendil-works/pi-ai'

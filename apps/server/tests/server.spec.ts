@@ -2,9 +2,12 @@ import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest'
 import os from 'node:os'
 import path from 'node:path'
 import fs from 'node:fs/promises'
-import type { JobId, PluginId, UserId } from '@zhizhi/brand'
-import { StandardMarkdownDocumentSchema } from '@zhizhi/contracts'
-import { createDatabase, type DatabaseHandle } from '@zhizhi/db'
+import { and, eq } from 'drizzle-orm'
+import { z } from 'zod'
+import { createDeterministicFauxProvider, fauxAssistantMessage, fauxToolCall, runPiAgentTurn } from '@zhizhi/agent-runtime'
+import { mintSessionId, type JobId, type PluginId, type UserId } from '@zhizhi/brand'
+import { SourceJobIdSchema, SourceOwnerIdSchema, StandardMarkdownDocumentSchema } from '@zhizhi/contracts'
+import { chatMessages, createDatabase, withTenant, type DatabaseHandle } from '@zhizhi/db'
 import { IngestPipelineService, type IngestPipelineResult, type IngestSourceRecord } from '@zhizhi/ingest-pipeline'
 import { DbJobQueue, type JobRecord } from '@zhizhi/jobs'
 import { createDouyinPlugin, DOUYIN_PLUGIN_ID } from '@zhizhi/plugin-douyin'
@@ -38,6 +41,22 @@ describe('server foundation: multi-tenant auth, canvas memory, SSE turn & jobs',
     expect(body.status).toBe('ok')
     expect(body.dbDriver).toBe('pglite')
     expect(body.agentRuntime.piAgentAvailable).toBe(true)
+  })
+
+  it('checks invitations before creating accounts and leaves login independent of invitations', async () => {
+    const code = crypto.getRandomValues(new Uint32Array(2)).join('')
+    const gated = createServerApp(createDefaultDependencies(dbHandle, new LocalFsStorageProvider(tempStorageDir),
+      'test-secret-key-32-bytes-minimum!!', { ZHIZHI_INVITE_CODE: code }))
+    const policy = await gated.request('/api/v1/auth/registration')
+    expect(await policy.json()).toEqual({ inviteRequired: true })
+    const account = { email: 'invited@example.test', displayName: 'Invited', password: 'example-password' }
+    const request = (path: string, inviteCode?: string) => gated.request('/api/v1/auth/' + path, {
+      method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ ...account, inviteCode }),
+    })
+    expect((await request('register')).status).toBe(403)
+    expect((await request('register', 'invalid')).status).toBe(403)
+    expect((await request('register', code)).status).toBe(201)
+    expect((await request('login')).status).toBe(200)
   })
 
   it('enforces strict tenant isolation between two registered users', async () => {
@@ -122,6 +141,73 @@ describe('server foundation: multi-tenant auth, canvas memory, SSE turn & jobs',
     expect(sseBody).toMatch(/"type":"tool_end","toolName":"quiz_generate_mcq","callId":"[^"]+","ok":false/)
     expect(sseBody).not.toContain('"type":"canvas_op"')
     expect(sseBody).toContain('"type":"done"')
+  })
+
+  it('replays TenantJsonlSessionStore window across /chat/turn turns and keeps sub-loop receipt compact', async () => {
+    const marker = 'RAW_SOURCE_SECRET_MARKER_XYZ'
+    const memory = '请记住温室巡检交班时间是下午四点。'
+    const faux = createDeterministicFauxProvider()
+    faux.setResponses([
+      fauxAssistantMessage('已记住交班时间。'),
+      fauxAssistantMessage([fauxToolCall('dispatch_ingest_subloop', {})]),
+      fauxAssistantMessage('候选知识卡已就绪，请预览后保存。'),
+    ])
+    const runAgentTurn = vi.fn<typeof runPiAgentTurn>(params => runPiAgentTurn({ ...params, fauxProvider: faux }))
+    const storage = new LocalFsStorageProvider(tempStorageDir)
+    const deps = createDefaultDependencies(dbHandle, storage, 'test-secret-key-32-bytes-minimum!!', {})
+    const memoryApp = createServerApp({ ...deps, runAgentTurn })
+    const registration = z.object({ accessToken: z.string(), user: z.object({ userId: SourceOwnerIdSchema }) })
+    const register = async (name: string) => registration.parse(await (await memoryApp.request('/api/v1/auth/register', {
+      method: 'POST', headers: { 'content-type': 'application/json' },
+      body: JSON.stringify({ email: `${name}@example.test`, displayName: name, password: 'password123' }),
+    })).json())
+    const owner = await register('session-owner')
+    const other = await register('session-other')
+    const tenant = { userId: owner.user.userId, role: 'user' as const }
+    const sessionId = mintSessionId()
+    const model = await memoryApp.request('/api/v1/settings/api-keys', {
+      method: 'PUT', headers: { 'content-type': 'application/json', authorization: `Bearer ${owner.accessToken}` },
+      body: JSON.stringify({ scene: 'sub_loop', provider: 'zhizhi-faux', modelId: 'zhizhi-dev-mock', apiKey: 'offline' }),
+    })
+    expect(model.status).toBe(200)
+    const form = new FormData()
+    form.set('file', new File([`# 温室巡检\n\n${marker}\n\n记录温湿度仪表编号与读数。`], 'greenhouse.md', { type: 'text/markdown' }))
+    const upload = await memoryApp.request('/api/v1/sources/upload', {
+      method: 'POST', headers: { authorization: `Bearer ${owner.accessToken}` }, body: form,
+    })
+    expect(upload.status).toBe(202)
+    const { jobId } = z.object({ jobId: SourceJobIdSchema }).parse(await upload.json())
+    const sourceJob = await deps.jobs.runNextForTenant(tenant, jobId)
+    expect(sourceJob?.status).toBe('succeeded')
+    expect(JSON.stringify(sourceJob?.result)).toContain(marker)
+
+    const turn = (token: string, message: string, sourceJobId?: JobId) => memoryApp.request('/api/v1/chat/turn', {
+      method: 'POST', headers: { 'content-type': 'application/json', authorization: `Bearer ${token}` },
+      body: JSON.stringify({ sessionId, message, sourceJobId, switches: { skillGenCard: true } }),
+    })
+    const first = await turn(owner.accessToken, memory)
+    expect(await first.text()).toContain('"type":"done"')
+    const second = await turn(owner.accessToken, '请把刚上传的文件整理成知识卡。', jobId)
+    const sse = await second.text()
+    expect(sse).toContain('"toolName":"dispatch_ingest_subloop"')
+    expect(sse).toContain('"type":"done"')
+    expect(sse).not.toContain(marker)
+    expect(JSON.stringify(runAgentTurn.mock.calls[1]?.[0].history)).toContain(memory)
+
+    const jsonl = await fs.readFile(path.join(tempStorageDir, 'u', tenant.userId, 'sessions', `${sessionId}.jsonl`), 'utf8')
+    expect(jsonl).toContain('subloop_receipt')
+    expect(jsonl).toContain('"status":"completed"')
+    expect(jsonl).toContain('"draftCount":1')
+    expect(jsonl).not.toContain(marker)
+    const rows = await withTenant(dbHandle, tenant, db => db.select({ content: chatMessages.content }).from(chatMessages)
+      .where(and(eq(chatMessages.userId, tenant.userId), eq(chatMessages.sessionId, sessionId))))
+    expect(rows).toHaveLength(4)
+    expect(JSON.stringify(rows)).not.toContain(marker)
+
+    const denied = await turn(other.accessToken, '请恢复这段历史。')
+    expect(denied.status).toBe(404)
+    expect(await denied.text()).not.toContain(memory)
+    expect(runAgentTurn).toHaveBeenCalledTimes(2)
   })
 
   it('reports the default Douyin in-process plugin as healthy', async () => {

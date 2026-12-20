@@ -256,5 +256,43 @@ ALTER TABLE wiki_topics ADD COLUMN IF NOT EXISTS file_path TEXT,
   ADD COLUMN IF NOT EXISTS search_terms TEXT NOT NULL DEFAULT '';
 ALTER TABLE card_questions ADD COLUMN IF NOT EXISTS source_wrong_book_id TEXT;
 ALTER TABLE wrong_book ADD COLUMN IF NOT EXISTS consecutive_correct_count INTEGER NOT NULL DEFAULT 0;
+ALTER TABLE wiki_topics ADD COLUMN IF NOT EXISTS guide_source TEXT NOT NULL DEFAULT 'manual',
+  ADD COLUMN IF NOT EXISTS revision INTEGER NOT NULL DEFAULT 1;
+ALTER TABLE wiki_card_topics ADD COLUMN IF NOT EXISTS source TEXT NOT NULL DEFAULT 'manual';
+
+DO $$ BEGIN
+IF to_regclass('wiki_topic_changes') IS NULL THEN
+CREATE TABLE wiki_topic_changes (
+  seq SERIAL PRIMARY KEY,
+  user_id TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+  kind TEXT NOT NULL, object_id TEXT NOT NULL, reason TEXT NOT NULL, run_id TEXT,
+  payload JSONB NOT NULL DEFAULT '{}', done BOOLEAN NOT NULL DEFAULT false
+);
+  INSERT INTO wiki_topic_changes(user_id, kind, object_id, reason)
+    SELECT user_id, 'card', id, 'import' FROM wiki_cards
+    UNION ALL SELECT user_id, 'match', id, 'import' FROM wiki_topics
+    UNION ALL SELECT user_id, 'review', id, 'import' FROM wiki_topics;
+END IF;
+END $$;
+CREATE INDEX IF NOT EXISTS idx_topic_pending ON wiki_topic_changes(user_id, done, seq);
+CREATE INDEX IF NOT EXISTS idx_topic_change_lookup ON wiki_topic_changes(user_id, kind, object_id, done);
+CREATE TABLE IF NOT EXISTS wiki_topic_decisions (
+  user_id TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+  id TEXT NOT NULL, kind TEXT NOT NULL, card_id TEXT, topic_id TEXT,
+  status TEXT NOT NULL DEFAULT 'pending', payload JSONB NOT NULL DEFAULT '{}',
+  PRIMARY KEY (user_id, id)
+);
+CREATE INDEX IF NOT EXISTS idx_topic_decisions ON wiki_topic_decisions(user_id, topic_id, card_id);
+CREATE TABLE IF NOT EXISTS wiki_topic_runs (
+  id TEXT PRIMARY KEY, user_id TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+  through INTEGER NOT NULL, status TEXT NOT NULL, tokens INTEGER NOT NULL DEFAULT 0,
+  processed INTEGER NOT NULL DEFAULT 0, assigned INTEGER NOT NULL DEFAULT 0,
+  created INTEGER NOT NULL DEFAULT 0, guides INTEGER NOT NULL DEFAULT 0,
+  message TEXT NOT NULL DEFAULT '', created_at TIMESTAMPTZ NOT NULL DEFAULT now()
+);
+CREATE INDEX IF NOT EXISTS idx_topic_runs ON wiki_topic_runs(user_id, created_at);
+ALTER TABLE wiki_topic_runs ADD COLUMN IF NOT EXISTS assignments JSONB NOT NULL DEFAULT '[]';
+CREATE UNIQUE INDEX IF NOT EXISTS uq_topic_run_active ON wiki_topic_runs(user_id) WHERE status = 'running';
+
 ${FINALIZE_WIKI_MARKDOWN_SQL}
 `

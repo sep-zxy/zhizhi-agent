@@ -1,0 +1,216 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'none'; img-src data:; style-src 'unsafe-inline'; script-src 'unsafe-inline'; base-uri 'none'">
+  <title>知枝 · AI 主题管理实施方案</title>
+  <style>
+    :root {
+      --ink: #203d31;
+      --muted: #506359;
+      --green: #276342;
+      --soft: #e2f1d4;
+      --paper: #fbfaf4;
+      --line: #d7dfd3;
+      --pad: clamp(18px, 3.4vw, 38px);
+    }
+    * { box-sizing: border-box }
+    body { margin: 0; color: var(--ink); background: var(--paper); font: 16px/1.75 'Microsoft YaHei', 'PingFang SC', sans-serif }
+    main, header, footer { width: min(1050px, 92%); margin: auto }
+    header, footer, .row, .brand { display: flex; align-items: center; justify-content: space-between; gap: 14px }
+    header { padding: 22px 0; border-bottom: 1px solid var(--line) }
+    header, footer, small, .key { color: var(--muted); font-size: 14px }
+    .brand { color: var(--ink); font-size: 18px; font-weight: bold; gap: 10px }
+    .intro { padding: 40px 0 28px }
+    h1, h2, h3, p { margin: 0 }
+    h1 { font: 700 clamp(31px, 5vw, 53px)/1.28 'STZhongsong', 'Songti SC', 'SimSun', serif; letter-spacing: .02em }
+    .intro p { margin-top: 12px; color: var(--muted); font-size: clamp(16px, 2vw, 19px) }
+    h2 { font-size: clamp(21px, 3vw, 26px); line-height: 1.5 }
+    h3 { font-size: 18px }
+    .demo { background: #fff; border: 1px solid #ccd9c7; border-radius: 22px; overflow: hidden; box-shadow: 0 8px 24px #203d3107 }
+    .demo-head { padding: var(--pad); padding-bottom: 22px }
+    .choices { display: flex; flex-wrap: wrap; gap: 9px; margin-top: 18px }
+    button { cursor: pointer; border: 1px solid #bdcdb9; border-radius: 32px; padding: 9px 16px; color: var(--green); font: inherit; font-size: 15px; background: white }
+    button:hover { border-color: var(--green) }
+    button[aria-pressed=true] { color: white; background: var(--green); border-color: var(--green) }
+    button:focus-visible, summary:focus-visible { outline: 3px solid #9e6a16; outline-offset: 3px }
+    .stage { display: grid; grid-template-columns: 1fr 1fr; align-items: center; gap: var(--pad); padding: 24px var(--pad); background: #f0f6e9; border-block: 1px solid var(--line) }
+    .book { padding: 22px; border-radius: 6px 14px 14px 6px; border-left: 5px solid #6c9958; background: white; box-shadow: 0 3px 14px #2754320e }
+    .book h3 { margin: 7px 0 14px; line-height: 1.5 }
+    .topics { display: flex; gap: 8px; flex-wrap: wrap }
+    .topics span { font-size: 14px; color: var(--green); background: #edf0ea; border-radius: 6px; padding: 3px 10px }
+    .topics .new { background: #cff09e; font-weight: bold }
+    .explain p { margin-top: 6px; color: #3d5846 }
+    .lesson { padding: 16px var(--pad); color: var(--green); font-size: 15px }
+    section + section { margin-top: 40px }
+    table { width: 100%; border-collapse: collapse; text-align: left; margin-top: 14px; font-size: 15px }
+    td, th { padding: 13px 14px; vertical-align: top; border-bottom: 1px solid var(--line) }
+    th { color: var(--green); background: #ebf0e5 }
+    td:first-child { width: 23%; font-weight: bold }
+    td:last-child { width: 33% }
+    .split { display: grid; grid-template-columns: 1fr 1fr; gap: var(--pad); margin-top: 16px }
+    .split article { border-top: 3px solid var(--green); padding-top: 14px }
+    .split article:last-child { border-color: #b79449 }
+    .split p, details p, li { color: var(--muted); margin-top: 8px }
+    ol { padding-left: 1.5em }
+    strong { color: var(--ink) }
+    details { border-top: 1px solid var(--line); padding-block: 14px }
+    summary { cursor: pointer; color: var(--green); font-weight: bold }
+    code { overflow-wrap: anywhere; font-size: 14px }
+    footer { margin-top: 30px; padding: 20px 0 36px; border-top: 1px solid var(--line) }
+    [hidden] { display: none }
+    @media (max-width: 690px) {
+      .stage, .split { grid-template-columns: 1fr }
+      header, footer, .row { flex-wrap: wrap; gap: 5px }
+      .row { display: block }
+      .intro { padding: 24px 0 }
+      .choices { display: grid; grid-template-columns: 1fr 1fr }
+      button { padding-inline: 6px; font-size: 14px }
+      table, tbody, tr, td { display: block }
+      thead { position: absolute; clip-path: inset(100%); width: 1px; height: 1px; overflow: hidden }
+      td, td:first-child, td:last-child { width: 100%; border: 0; padding: 0 }
+      td:first-child { font-size: 17px; color: var(--green) }
+      td:last-child { color: var(--muted) }
+      tr { padding: 12px 0; border-top: 1px solid var(--line) }
+      section + section { margin-top: 26px }
+    }
+    @media print {
+      .choices, .row small { display: none }
+      main, header, footer { width: 100% }
+      body { font-size: 10pt; background: white }
+      .demo, article, tr, li { break-inside: avoid }
+      h2 { break-after: avoid }
+    }
+  </style>
+</head>
+<body>
+  <header>
+    <div class="brand"><img width="36" height="36" alt="" src="data:image/svg+xml;base64,PHN2ZyBwcmVzZXJ2ZUFzcGVjdFJhdGlvPSJub25lIiBvdmVyZmxvdz0idmlzaWJsZSIgc3R5bGU9ImRpc3BsYXk6IGJsb2NrOyIgd2lkdGg9IjMyIiBoZWlnaHQ9IjMyIiB2aWV3Qm94PSIwIDAgMzIgMzIiIGZpbGw9Im5vbmUiIHhtbG5zPSJodHRwOi8vd3d3LnczLm9yZy8yMDAwL3N2ZyI+CjxnIGlkPSImIzIyOTsmIzE1NjsmIzEzNDsmIzIyOTsmIzE4OTsmIzE2MjsmIzIyOTsmIzE4NjsmIzE0OTsmIzIzMDsmIzE1NzsmIzE5MTsmIzIyODsmIzE4NDsmIzE0MjsmIzIyOTsmIzE2NDsmIzE4MDsmIzIyOTsmIzEzMTsmIzE0MzsiPgo8ZyBjbGlwLXBhdGg9InVybCgjY2xpcDBfMF8yMCkiPgo8cmVjdCB3aWR0aD0iMzIiIGhlaWdodD0iMzIiIHJ4PSIxNiIgZmlsbD0iIzI4NUY0MSIvPgo8cGF0aCBpZD0iJiMyMzM7JiMxNTc7JiMxNjI7JiMyMzM7JiMxMzE7JiMxNjg7JiMyMjc7JiMxMjg7JiMxMjk7JiMyMzA7JiMxNTg7JiMxNTc7JiMyMjk7JiMxODU7JiMxNzg7JiMyMjg7JiMxODQ7JiMxNDI7JiMyMjk7JiMxNDM7JiMxNDA7JiMyMjk7JiMxNDM7JiMxODI7IiBkPSJNNy4wNCAzMy41MzZDNi45MTIgMzAuNDY0IDYuODQ4IDI3LjQ1NiA3LjkzNiAyNC44OTZDOS4xNTIgMjEuOTUyIDExLjIgMjAuMjg4IDEzLjgyNCAxOS41ODRDMTQuNTI4IDE5LjM5MiAxNC43ODQgMTkuMTM2IDE0Ljc4NCAxOC40MzJDMTQuNzg0IDE3LjIxNiAxNC4zMzYgMTYuMDY0IDEzLjY5NiAxNS4yOTZDMTMuNDQgMTQuOTc2IDEzLjMxMiAxNC45NzYgMTMuMDU2IDE1LjEwNEMxMi4yODggMTUuNDg4IDExLjQ1NiAxNS42MTYgMTAuNTYgMTUuMzZDOC4zODQgMTQuNzg0IDYuOTEyIDEyLjggNi4yMDggMTAuNjg4QzYuMDggMTAuMjQgNi4yMDggOS45ODQgNi42NTYgOS44NTZDOC42NCA5LjM0NCAxMC40OTYgOS42IDExLjk2OCAxMC42MjRDMTMuMTg0IDExLjUyIDEzLjk1MiAxMi44NjQgMTQuMDggMTMuOTUyQzE0LjE0NCAxNC4yNzIgMTQuMDE2IDE0LjQgMTMuNzYgMTQuMjA4QzEyLjQxNiAxMy4xODQgMTEuMTM2IDEyLjM1MiA5LjY2NCAxMS43MTJDOS40MDggMTEuNTg0IDkuMzQ0IDExLjY0OCA5LjUzNiAxMS44NEMxMS40NTYgMTMuMDU2IDEzLjM3NiAxNC4yNzIgMTUuMTA0IDE1Ljg3MkMxNS40MjQgMTYuMTkyIDE1LjYxNiAxNi4xMjggMTUuODA4IDE1Ljc0NEMxNi4zMiAxNC42NTYgMTYuOTYgMTMuNjk2IDE3LjUzNiAxMi44NjRDMTcuOTIgMTIuMzUyIDE3Ljg1NiAxMS44NCAxNy42IDExLjJDMTcuMzQ0IDEwLjU2IDE3LjAyNCAxMC4wNDggMTYuNTEyIDkuNzI4QzE2IDkuMzQ0IDE1LjYxNiA5LjgxMTIgMTUuMTY4IDkuODQ5NkwxNi40OTkyIDguMTkyQzE2LjUzNzYgOC41MTIgMTYuNjQgOC43MDQgMTYuOTYgOS4wMjRDMTcuNTM2IDkuNiAxNy45MiAxMC4xNzYgMTguMzA0IDEwLjk0NEMxOC40OTYgMTEuMzkyIDE4LjY4OCAxMS40NTYgMTguOTQ0IDExLjAwOEMxOS42NDggOS43OTIgMjAuMTYgOC40NDggMjAuMzUyIDcuNDg4QzIwLjQxNiA3LjEwNCAyMC4wOTYgNi45NTY4IDE5Ljg0IDYuNjk0NEwyMi4wOCA2Ljk1MzZDMjEuODExMiA3LjEyMzIgMjEuNTY4IDcuMjY0IDIxLjQ0IDcuNjhDMjEuMTg0IDguNzA0IDIwLjkyOCA5LjUzNiAyMC42MDggMTAuMzA0QzIwLjQ4IDEwLjYyNCAyMC41NDQgMTAuNzUyIDIwLjg2NCAxMC42MjRDMjEuODI0IDEwLjI0IDIyLjc4NCAxMC4wNDggMjMuNjE2IDkuOTg0QzI0LjA2NCA5Ljk1MiAyNC4yODggOS45MiAyNC41MTcxIDkuNjY1OTJWMTEuNzEwMUMyNC4yNjI0IDExLjQyNCAyNCAxMS4xNzQ0IDIzLjU1MiAxMS4yMzJDMjEuMzEyIDExLjUyIDE5LjM5MiAxMi44NjQgMTguMTEyIDE0LjUyOEMxNy42NjQgMTUuMTA0IDE3LjM0NCAxNS42MTYgMTcuMDg4IDE2LjE5MkMxNy4wMjQgMTYuMzg0IDE3LjA4OCAxNi40NDggMTcuMjggMTYuMjU2QzE3LjkyIDE1LjYxNiAxOC42ODggMTUuMDQgMTkuNTIgMTQuNjU2QzIwLjkyOCAxMy45NTIgMjIuNTkyIDEzLjgyNCAyMy45MzYgMTQuMjcyQzI0LjM4NCAxNC40IDI0LjUxMiAxNC42MjQgMjQuMzIgMTUuMDRDMjMuNDI0IDE2LjcwNCAyMS45NTIgMTcuNzI4IDIwLjE2IDE3LjcyOEMxOS4zMjggMTcuNzI4IDE4LjYyNCAxNy42IDE4LjExMiAxNy4zNDRDMTcuODU2IDE3LjIxNiAxNy44NTYgMTcuMDg4IDE4LjA0OCAxNi44OTZDMTguODE2IDE2LjI1NiAxOS45MDQgMTUuNzQ0IDIwLjk5MiAxNS40MjRDMjEuMzEyIDE1LjMyOCAyMS4zMTIgMTUuMjMyIDIxLjA1NiAxNS4yNjRDMTkuODQgMTUuNDI0IDE4LjQ5NiAxNiAxNy42IDE2LjcwNEMxNi45NiAxNy4yMTYgMTYuNjQgMTcuNzkyIDE2LjY0IDE4LjQzMkMxNi42MDggMTguOTQ0IDE2LjgzMiAxOS4yIDE3LjQwOCAxOS4zOTJDMjAuMTYgMjAuMDk2IDIyLjI3MiAyMS41NjggMjMuNTUyIDI0LjEyOEMyNC43NjggMjYuNDk2IDI1LjAyNCAyOS4zNzYgMjQuOTYgMzMuNTM2SDcuMDRaIiBmaWxsPSIjRTZGMkQ3Ii8+CjxjaXJjbGUgaWQ9IiYjMjI5OyYjMTgzOyYjMTY2OyYjMjMyOyYjMTM4OyYjMTg5OyYjMjI5OyYjMTY0OyYjMTgwOyIgY3g9IjE1LjA0IiBjeT0iOC4zODQiIHI9IjEuNDcyIiBmaWxsPSIjRTZGMkQ3Ii8+CjxjaXJjbGUgaWQ9IiYjMjMzOyYjMTYxOyYjMTgyOyYjMjMyOyYjMTM4OyYjMTg5OyYjMjI5OyYjMTY0OyYjMTgwOyIgY3g9IjIxLjEyIiBjeT0iNS40NCIgcj0iMS43OTIiIGZpbGw9IiNFNkYyRDciLz4KPGNpcmNsZSBpZD0iJiMyMjk7JiMxNDM7JiMxNzk7JiMyMzI7JiMxMzg7JiMxODk7JiMyMjk7JiMxNjQ7JiMxODA7IiBjeD0iMjUuNjY0IiBjeT0iMTAuNjg4IiByPSIxLjUzNiIgZmlsbD0iI0U2RjJENyIvPgo8ZWxsaXBzZSBpZD0iJiMyMjk7JiMxODM7JiMxNjY7JiMyMzE7JiMxNTY7JiMxODg7IiBjeD0iMTIuMDk2IiBjeT0iMjUuNzkyIiByeD0iMS4wMjQiIHJ5PSIxLjIxNiIgZmlsbD0iIzI4NUY0MSIvPgo8ZWxsaXBzZSBpZD0iJiMyMjk7JiMxNDM7JiMxNzk7JiMyMzE7JiMxNTY7JiMxODg7IiBjeD0iMTkuOTA0IiBjeT0iMjUuNzkyIiByeD0iMS4wMjQiIHJ5PSIxLjIxNiIgZmlsbD0iIzI4NUY0MSIvPgo8cGF0aCBpZD0iJiMyMjk7JiMxOTA7JiMxNzQ7JiMyMzE7JiMxNzI7JiMxNDU7IiBkPSJNMTQuMjcyIDI3LjEzNkMxNC4xNDQgMjYuODggMTQuMzM2IDI2LjYyNCAxNC41OTIgMjYuNzUyQzE1LjEwNCAyNy4wNzIgMTUuNTUyIDI3LjIgMTYgMjcuMkMxNi41MTIgMjcuMiAxNy4wMjQgMjcuMDcyIDE3LjQ3MiAyNi43NTJDMTcuNzI4IDI2LjYyNCAxNy45MiAyNi44OCAxNy43MjggMjcuMTM2QzE3LjM0NCAyNy44NCAxNi43MDQgMjguMTYgMTYgMjguMTZDMTUuMjMyIDI4LjE2IDE0LjY1NiAyNy44NCAxNC4yNzIgMjcuMTM2WiIgZmlsbD0iIzI4NUY0MSIvPgo8L2c+CjwvZz4KPGRlZnM+CjxjbGlwUGF0aCBpZD0iY2xpcDBfMF8yMCI+CjxyZWN0IHdpZHRoPSIzMiIgaGVpZ2h0PSIzMiIgcng9IjE2IiBmaWxsPSJ3aGl0ZSIvPgo8L2NsaXBQYXRoPgo8L2RlZnM+Cjwvc3ZnPgo=">知枝 · 知识库</div>
+    <span>方案评审　2026.12.19</span>
+  </header>
+  <main>
+    <div class="intro">
+      <h1>AI 主题管理实施方案</h1>
+      <p>保存时，AI 给新卡找主题。点击「AI 整理主题」后，新主题也会找到以前的卡。</p>
+    </div>
+    <section class="demo" aria-labelledby="case-title">
+      <div class="demo-head">
+        <div class="row">
+          <h2 id="case-title">先存卡，后建「AI 产品经理」</h2>
+          <small>切换场景，查看预期结果</small>
+        </div>
+        <div class="choices" role="group" aria-label="案例场景">
+          <button type="button" aria-pressed="false" data-demo="save">首次保存</button>
+          <button type="button" aria-pressed="true" data-demo="topic">新主题找旧卡</button>
+          <button type="button" aria-pressed="false" data-demo="remove">手动移除归属</button>
+          <button type="button" aria-pressed="false" data-demo="empty">再次点击整理</button>
+        </div>
+      </div>
+      <div aria-live="polite" aria-atomic="true">
+        <div class="stage">
+          <div class="book">
+            <small>同一张知识卡的所属主题</small>
+            <h3>产品经理如何使用 AI</h3>
+            <div class="topics"><span>人工智能</span><span class="new" id="added">＋ AI 产品经理</span></div>
+          </div>
+          <div class="explain">
+            <h3 id="result">找到旧卡，补上第二个主题</h3>
+            <p id="reason">上次整理后，用户或 AI 建立了「AI 产品经理」。点击整理时，系统用新主题检索本账号的历史卡。示例中，AI 判断这张卡同时符合两个主题。</p>
+          </div>
+        </div>
+        <p class="lesson" id="consequence">一张卡、两处可见。新主题有了内容，AI 也会补写导读。</p>
+      </div>
+    </section>
+    <section>
+      <h2>点击一次，哪些内容会被整理？</h2>
+      <table>
+        <thead><tr><th>上次整理后的变化</th><th>系统查哪些内容</th><th>用户会看到什么</th></tr></thead>
+        <tbody>
+          <tr><td>新存了一张卡</td><td>保存后立即用标题和摘要查已有主题，必要时读正文。允许直接建子主题。</td><td>卡片先入库，后台更新一个或多个归属。</td></tr>
+          <tr><td>新建或改了主题</td><td>从本账号的全部卡片索引找候选，也查相近的主题和上下级关系。</td><td>补上旧卡，列出需要确认的调整。</td></tr>
+          <tr><td>卡片增加、修改或移出</td><td>复核相关卡片和原有成员，沿着变化前后的路径检查上级主题。</td><td>按需细分，先更新下级导读，再汇总到上级。</td></tr>
+          <tr><td>首次启用或上次中断</td><td>首次分批覆盖已有内容，后续优先处理上次没做完的部分。</td><td>显示已完成数量、剩余内容和中断原因。</td></tr>
+        </tbody>
+      </table>
+    </section>
+    <section>
+      <h2>哪些决定交给 AI？</h2>
+      <div class="split">
+        <article>
+          <h3>AI 直接完成</h3>
+          <p>选择主题、创建最多三级的主题、调整 AI 分配的归属、为手建和自动创建的主题补写导读。已由 AI 撰写的导读会随整理更新。</p>
+          <p>例如，多张竞品调研卡逐渐形成独立的学习方向，可以建立「竞品分析」。综合卡可留在「产品经理」。浏览父主题时，所有下级的卡按编号去重。</p>
+        </article>
+        <article>
+          <h3>用户看过影响后确认</h3>
+          <p>合并、删除、改名或移动已有主题时，先列出相关卡片、子主题去向和导读变化。改动人工归属或手写导读也需要用户同意。</p>
+          <p>合并「人工智能」与「AI」时，只合并当前两边的卡，重复卡只算一次。已经从两边移到「产品经理」的卡只留在「产品经理」。</p>
+        </article>
+      </div>
+    </section>
+    <section>
+      <h2>怎样控制模型费用？</h2>
+      <ol>
+        <li><strong>用户决定何时整理。</strong> 集中维护由「AI 整理主题」按钮触发。新卡日常归类和集中整理共用判断规则。</li>
+        <li><strong>相关度严格高于 80% 才交给 AI。</strong> 新主题寻找旧卡时，正好 80% 的卡会跳过。AI 只看通过筛选的候选，再判断是否加入主题。</li>
+        <li><strong>点一次，连续分批处理。</strong> 例如有 83 张符合条件，每批 10 张，预算充足就连续处理 9 批。整轮 Token 预算用尽时记住进度，下次点击接着处理。主题管理共用「资料整理」的模型和密钥。</li>
+      </ol>
+    </section>
+    <section>
+      <details open>
+        <summary>实施顺序与验收</summary>
+        <ol>
+          <li>记录卡片和主题的变化。旧库升级后，先保护已有归属和手写导读。</li>
+          <li>接通来源和对话保存。两张卡同时提交时，同一父主题下只新建一个同名主题。</li>
+          <li>实现增量整理。用 5,000 张测试卡检查分页和断点续做，包含排在第 21 位的相关旧卡。</li>
+          <li>接入整理页面与确认操作。在手机和桌面上验证旧卡补归、父级去重及无变化时模型调用为零。</li>
+        </ol>
+      </details>
+      <details>
+        <summary>版本依据与待核实事项</summary>
+        <p>采用原仓库 <code>codex/web-mobile-redesign-and-ai-knowledge-workflow</code> 的 <code>64b0697</code>。本地构建与线上入口页、15 个脚本和 4 个样式文件的 SHA-256 校验值全部一致。</p>
+        <p>从 <code>2a2d132</code> 到 <code>64b0697</code> 的两个后续提交只改动后端。上线前还需核对实际服务的发布记录、向量模型配置及历史数据覆盖率。</p>
+        <p>关键词或语义检索可能遗漏内容。验收时分别记录开启和关闭向量服务时找回的旧卡、误归的卡和实际用量。</p>
+      </details>
+    </section>
+  </main>
+  <footer><span>知枝 · AI 主题管理</span><span>离线评审稿 · 示例使用模拟数据</span></footer>
+  <script>
+    const title = document.getElementById('result')
+    const reason = document.getElementById('reason')
+    const outcome = document.getElementById('consequence')
+    const topic = document.getElementById('added')
+    const choices = document.querySelectorAll('[data-demo]')
+    const examples = {
+      save: {
+        title: '第一张卡先归入「人工智能」',
+        reason: '保存时，系统读取当前已有的主题。这张卡主要讨论如何用生成式 AI 整理调研结果，已有的「人工智能」能覆盖内容。',
+        outcome: '新卡已保存。用户可以继续收集资料，后台完成归类。',
+      },
+      topic: { title: title.textContent, reason: reason.textContent, outcome: outcome.textContent },
+      remove: {
+        title: '记住用户手动取消的归属',
+        reason: '用户决定只保留「人工智能」，手动移除了「AI 产品经理」。下一次整理遇到相同匹配时，系统会跳过这条已取消的归属。',
+        outcome: '手动决定只影响这一张卡和这个主题。其他卡仍然可以加入「AI 产品经理」。',
+      },
+      empty: {
+        title: '本次模型调用为零',
+        reason: '上轮整理完成，所有变化都已处理。再次点击时，系统先检查是否有新变化或上轮遗留项，然后直接返回。',
+        outcome: '这次只查询整理进度。下一轮从新的变化开始。',
+      },
+    }
+    for (const button of choices) {
+      button.addEventListener('click', () => {
+        const key = button.dataset.demo
+        const example = examples[key]
+        for (const item of choices) item.setAttribute('aria-pressed', String(item === button))
+        topic.hidden = key !== 'topic'
+        title.textContent = example.title
+        reason.textContent = example.reason
+        outcome.textContent = example.outcome
+      })
+    }
+  </script>
+</body>
+</html>

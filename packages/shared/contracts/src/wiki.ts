@@ -3,8 +3,12 @@ import {
   asBrand,
   type CardId,
   type CardVersionId,
+  type DraftId,
   type SourceId,
+  type TodoId,
   type TopicId,
+  type TopicRunId,
+  type TopicSuggestionId,
   type WikiEdgeId,
   type WikiLogId,
 } from '@zhizhi/brand'
@@ -98,10 +102,14 @@ export const CreateWikiCardInputSchema = z.object({
   personalNote: TextSchema.nullable().optional(),
   topicIds: SetCardTopicsInputSchema.shape.topicIds.optional(),
   changeSummary: TextSchema.optional(),
+  todoId: IdSchema.transform(asBrand<TodoId>).optional(),
+  sourceDraftId: IdSchema.transform(asBrand<DraftId>).optional(),
 })
 export type CreateWikiCardInput = z.infer<typeof CreateWikiCardInputSchema>
 
-export const UpdateWikiCardInputSchema = CreateWikiCardInputSchema.partial().extend({
+export const UpdateWikiCardInputSchema = CreateWikiCardInputSchema.omit({ todoId: true, sourceDraftId: true }).partial().extend({
+  addTopicIds: SetCardTopicsInputSchema.shape.topicIds.optional(),
+  removeTopicIds: SetCardTopicsInputSchema.shape.topicIds.optional(),
   masteryLevel: MasteryLevelSchema.optional(),
 })
 export type UpdateWikiCardInput = z.infer<typeof UpdateWikiCardInputSchema>
@@ -153,6 +161,47 @@ export const WikiCardDetailSchema = WikiCardSummarySchema.extend({
   relations: WikiCardRelationsViewSchema,
 })
 export type WikiCardDetail = z.infer<typeof WikiCardDetailSchema>
+
+export const WikiLookupQuerySchema = z.object({
+  query: TextSchema.trim().min(1),
+  candidateTopics: z.array(TitleSchema).optional(),
+})
+export type WikiLookupQuery = z.infer<typeof WikiLookupQuerySchema>
+
+const WikiIndexTopicSchema = z.object({ id: WikiTopicIdSchema, title: TitleSchema })
+export const WikiLookupResultSchema = z.object({
+  topics: z.array(WikiIndexTopicSchema),
+  cards: z.array(z.object({
+    id: WikiCardIdSchema,
+    title: TitleSchema,
+    summary: TextSchema,
+    topics: z.array(WikiIndexTopicSchema),
+  })),
+})
+export type WikiLookupResult = z.infer<typeof WikiLookupResultSchema>
+
+const SplitCardContentSchema = z.object({ title: TitleSchema, bodyMarkdown: MarkdownBodySchema })
+const SplitCardEdgeSchema = z.object({
+  fromDraftIndex: CountSchema,
+  toDraftIndex: CountSchema,
+  relationType: z.enum(['prerequisite', 'contrast', 'supplement']),
+})
+
+export const WikiSplitSubmissionSchema = z.object({
+  drafts: z.array(SplitCardContentSchema).min(2),
+  edges: z.array(SplitCardEdgeSchema),
+})
+
+export const WikiSplitResultSchema = WikiSplitSubmissionSchema.extend({
+  drafts: z.array(SplitCardContentSchema.extend({ sourceRefs: z.array(WikiSourceRefSchema) })).min(2),
+}).superRefine(({ drafts, edges }, ctx) => {
+  for (const [index, edge] of edges.entries()) {
+    if (edge.fromDraftIndex >= drafts.length || edge.toDraftIndex >= drafts.length || edge.fromDraftIndex === edge.toDraftIndex) {
+      ctx.addIssue({ code: 'custom', path: ['edges', index], message: 'Edge must link two distinct drafts by zero-based index' })
+    }
+  }
+})
+export type WikiSplitResult = z.infer<typeof WikiSplitResultSchema>
 
 export const WikiCardVersionSchema = z.object({
   id: IdSchema.transform(asBrand<CardVersionId>),
@@ -248,6 +297,42 @@ export const WikiTopicSchema = z.object({
   createdAt: z.iso.datetime(),
 })
 export type WikiTopic = z.infer<typeof WikiTopicSchema>
+
+export const WikiTopicRunIdSchema = IdSchema.transform(asBrand<TopicRunId>)
+export const WikiTopicSuggestionIdSchema = IdSchema.transform(asBrand<TopicSuggestionId>)
+export const WikiTopicSuggestionSchema = z.object({
+  id: WikiTopicSuggestionIdSchema,
+  revision: IdSchema,
+  kind: z.enum(['rename', 'merge', 'move', 'delete', 'guide', 'detach']),
+  topicId: WikiTopicIdSchema,
+  title: TitleSchema,
+  targetId: WikiTopicIdSchema.nullable().optional(),
+  targetTitle: TitleSchema.optional(),
+  cardId: WikiCardIdSchema.optional(),
+  reason: TextSchema,
+  impact: TextSchema,
+  currentGuide: TextSchema,
+  proposedGuide: TextSchema,
+})
+export type WikiTopicSuggestion = z.infer<typeof WikiTopicSuggestionSchema>
+export const WikiTopicDecisionSchema = z.object({ action: z.enum(['accept', 'ignore']), revision: IdSchema })
+export type WikiTopicDecision = z.infer<typeof WikiTopicDecisionSchema>
+export const WikiTopicRunSchema = z.object({
+  id: WikiTopicRunIdSchema.nullable(),
+  status: z.enum(['idle', 'running', 'completed', 'partial', 'failed']),
+  processed: CountSchema,
+  remaining: CountSchema,
+  assigned: CountSchema,
+  created: CountSchema,
+  guides: CountSchema,
+  tokens: CountSchema,
+  message: z.string(),
+  suggestions: z.array(WikiTopicSuggestionSchema),
+  assignments: z.array(z.object({
+    cardId: WikiCardIdSchema, cardTitle: TitleSchema, topicId: WikiTopicIdSchema, topicTitle: TitleSchema,
+  })).optional(),
+})
+export type WikiTopicRun = z.infer<typeof WikiTopicRunSchema>
 
 export const WikiLogActionSchema = z.enum([
   'card_created',

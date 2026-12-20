@@ -165,6 +165,39 @@ describe('整卡与主题向量写入', () => {
 })
 
 describe('三路召回和两档查重', () => {
+  it('在截取候选前优先匹配完整短语及跨字段全部词，知识库列表遵循相同顺序', async () => {
+    const tenant = await createTenant(dbHandle)
+    const search = new WikiSearchService({ dbHandle, storage })
+    const remote = await wiki.createCard(tenant, {
+      title: 'clone、fetch 与 pull', summary: 'Git 远端同步', bodyMarkdown: '先用 git fetch 下载，再决定是否合并。',
+    })
+    const phrase = await wiki.createCard(tenant, {
+      title: 'git fetch 用法', summary: '远端更新', bodyMarkdown: '只下载，不合并。',
+    })
+    for (let index = 0; index < 21; index += 1) {
+      await wiki.createCard(tenant, {
+        title: `Git 工作流 ${index}`, summary: 'Git 入门', bodyMarkdown: 'Git add、commit、push',
+      })
+    }
+    const q = 'GIT   fetch'
+    const result = await search.search(tenant, { q, limit: 2 })
+    expect(result.hits.map(hit => hit.card.id)).toEqual([phrase.id, remote.id])
+    expect(result.hits[1]?.snippet).toContain('**git fetch**')
+    const cards = await wiki.listCards(tenant, { q })
+    expect(cards.slice(0, 2).map(card => card.id)).toEqual([phrase.id, remote.id])
+    expect(cards).toHaveLength(23)
+  })
+
+  it('中文连续词在正文索引中完整命中优先于标题和摘要只匹配一个双字词', async () => {
+    const tenant = await createTenant(dbHandle)
+    const search = new WikiSearchService({ dbHandle, storage })
+    await wiki.createCard(tenant, { title: '缓存', summary: '分布式缓存', bodyMarkdown: '缓存雪崩' })
+    const target = await wiki.createCard(tenant, { title: '防护', summary: '拦截', bodyMarkdown: '用布隆过滤器避免缓存穿透。' })
+    const q = '缓存穿透'
+    expect((await search.search(tenant, { q })).hits[0]?.card.id).toBe(target.id)
+    expect((await wiki.listCards(tenant, { q }))[0]?.id).toBe(target.id)
+  })
+
   it('支持标题、简介和正文权重、中英文词片和命中上下文', async () => {
     const tenant = await createTenant(dbHandle)
     const search = new WikiSearchService({ dbHandle, storage })

@@ -42,7 +42,7 @@ export function registerAutoQuizJobHandler(jobs: DbJobQueue, deps: QuizDomainDep
       if (!missing.length) return skipped('already_covered')
       const filePath = version === card.versionNo ? card.filePath : await readVersionPath(db, tenant, cardId, version)
       if (!filePath) return skipped('version_not_found')
-      const modelRoute = await readQuizRoute(db, tenant)
+      const modelRoute = await readQuizRoute(db, tenant, deps.decryptSecret)
       const body = await readCardBody(deps.storage, tenant, cardId, filePath)
       return { version, missing, modelRoute, context: { title: card.title, body } }
     })
@@ -94,7 +94,7 @@ export function registerDiffQuizJobHandler(jobs: DbJobQueue, deps: QuizDomainDep
       ])
       if (normalizePlainTextForDiff(fromBody) === normalizePlainTextForDiff(toBody)) return skipped('formatting_only')
       if (await diffAlreadyGenerated(db, tenant, cardId, fromVersionNo, toVersionNo)) return skipped('already_covered')
-      const modelRoute = await readQuizRoute(db, tenant)
+      const modelRoute = await readQuizRoute(db, tenant, deps.decryptSecret)
       return { modelRoute, context: { fromBody, toBody, existingCoverage: coverage, remaining: AUTO_QUIZ_CARD_CAP - coverage.length } }
     })
     if ('skippedReason' in snapshot) return snapshot

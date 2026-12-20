@@ -98,12 +98,26 @@ pnpm dev
 - 前端页面：`http://127.0.0.1:5173`
 - 后端服务：`http://127.0.0.1:3080`（自动在 `.zhizhi/` 下初始化本地嵌入式 PGlite 与附件目录）
 
+在「知识来源」可导入抖音或 B 站链接，以及 20 MB 内的 MD、TXT、PDF 和 DOCX。候选知识卡在来源工作台确认后保存。B 站扫码绑定在「设置」中完成。无原生字幕时，服务端可配置以下任一种音频转写服务。
+
+- Cloudflare Workers AI 使用 `ZHIZHI_ASR_CF_ACCOUNT_ID`、`ZHIZHI_ASR_CF_GATEWAY_ID` 和 `ZHIZHI_ASR_CF_TOKEN`，通过指定网关调用 Whisper Large V3 Turbo。只授予该网关运行权限，关闭内容日志和缓存。三项优先于其他转写配置，缺项会阻止启动。
+- OpenAI 兼容服务使用 `ZHIZHI_ASR_BASE_URL`、`ZHIZHI_ASR_API_KEY` 和 `ZHIZHI_ASR_MODEL`。
+
+设置服务端环境变量 `ZHIZHI_INVITE_CODE` 可启用邀请码注册，未设置时允许公开注册。更换邀请码后重启服务，已注册账号仍可直接登录。
+
+生产环境需要设置独立随机的 `ZHIZHI_MASTER_KEY`，用于加密模型与 B 站凭证。本地开发缺少该变量时使用 `ZHIZHI_JWT_SECRET` 派生密钥。使用自定义模型服务时，通过 `ZHIZHI_MODEL_BASE_URLS` 设置以逗号分隔的允许源，例如 `https://model.example.com`。
+
+知识卡保存后，后台使用「设置 → 资料整理」中的模型自动归类。进入「知识库 → 整理」点击「AI 整理主题」，可以为新主题找回旧卡、更新主题导读并查看待确认建议。首次点击会处理历史数据，以后按变化和剩余进度处理。服务端用 `ZHIZHI_TOPIC_TOKEN_BUDGET` 设置每次点击的模型预算，默认 100000 Token。达到预算时，再次点击可从上次进度继续。
+
 运行全套类型检查、Lint、5 条静态门禁与测试：
 
 ```sh
 pnpm run check:all
-pnpm --filter @zhizhi/web run build
+pnpm run test:integration
+pnpm run build
 ```
+
+`pnpm run test:e2e` 启动隔离的本地 HTTP 实例验证上传、整理、保存和回读。设置 `ZHIZHI_LIVE_E2E=1` 后，还会使用已配置的 DeepSeek 与 ASR 服务验证真实 B 站视频，消耗相应服务用量。
 
 如需在共享服务器使用容器拉起 PostgreSQL（含 pgvector）与 MinIO：
 

@@ -1,4 +1,5 @@
 import type { AgentTool, AgentToolResult } from '@earendil-works/pi-agent-core'
+import { asBrand, type JobId, type SourceId } from '@zhizhi/brand'
 import type { CardId, TopicId } from '@zhizhi/brand'
 import {
   KbBrowseIndexToolInputSchema,
@@ -19,6 +20,7 @@ import type {
   UiSwitchState,
 } from '@zhizhi/contracts'
 import { ZhizhiError } from '@zhizhi/errors'
+import { z } from 'zod'
 
 export type ToolCategory = 'core' | 'skill_gen_card' | `quiz_${QuizToolType}`
 
@@ -26,6 +28,25 @@ export interface ToolExecutionContext {
   readonly tenant: TenantContext
   readonly pinnedSlotIds: ReadonlySet<string>
   readonly emit: (event: SseEvent) => void
+  readonly sourceJobId?: JobId
+  readonly userMessage?: string
+  readonly recordSubLoopReceipt?: (receipt: SubLoopReceipt) => void
+}
+
+export type DispatchIngestInput = { url: string; sourceJobId?: never } | { sourceJobId: JobId; url?: never }
+
+export const SubLoopReceiptSchema = z.object({
+  status: z.enum(['queued', 'completed']),
+  sourceId: z.string().min(1).transform(asBrand<SourceId>).optional(),
+  jobId: z.string().min(1).transform(asBrand<JobId>).optional(),
+  draftCount: z.number().int().nonnegative().optional(),
+})
+export type SubLoopReceipt = z.infer<typeof SubLoopReceiptSchema>
+
+type DispatchIngest = (input: DispatchIngestInput, tenant: TenantContext, signal?: AbortSignal) => Promise<SubLoopReceipt>
+
+export interface DefaultToolRegistryOptions {
+  readonly dispatchIngest?: DispatchIngest
 }
 
 export interface RegisteredToolSpec {
@@ -147,7 +168,7 @@ export interface KbSearchProvider {
   previewSplit?(tenant: TenantContext, cardId: CardId, splitInstruction?: string): Promise<Record<string, unknown>>
 }
 
-export interface DefaultToolRegistryDeps {
+export interface DefaultToolRegistryDeps extends DefaultToolRegistryOptions {
   readonly kbSearch?: KbSearchProvider
   readonly quizGenerator?: QuizToolProvider
 }
@@ -167,14 +188,34 @@ function toolInput<T>(
   throw new ZhizhiError({ code: 'VALIDATION_FAILED', message, cause: parsed.error })
 }
 
-export function createDefaultToolRegistry({ kbSearch, quizGenerator }: DefaultToolRegistryDeps = {}): ZhizhiToolRegistry {
+export function createDefaultToolRegistry({ kbSearch, quizGenerator, dispatchIngest }: DefaultToolRegistryDeps = {}): ZhizhiToolRegistry {
   const registry = new ZhizhiToolRegistry()
+
+  if (dispatchIngest) {
+    registry.register({
+      name: 'dispatch_ingest_subloop',
+      label: '采集链接或已上传文件并生成知识卡草稿',
+      category: 'skill_gen_card',
+      description: '提交本轮消息里的资料链接或已关联的上传任务。返回任务或来源回执，供用户在信源工作台查看候选卡。',
+      parameters: {
+        type: 'object',
+        properties: { url: { type: 'string', description: '本轮用户消息里的资料链接，已有上传任务时省略' } },
+      },
+      async execute(args, ctx, signal) {
+        const input = resolveDispatchInput(args['url'], ctx)
+        if (input === undefined) {
+          throw new ZhizhiError({ code: 'VALIDATION_FAILED', message: '本轮未提供资料链接或上传任务' })
+        }
+        return await dispatchSource(dispatchIngest, input, ctx, signal)
+      },
+    })
+  }
 
   registry.register({
     name: 'kb_search',
     label: '检索个人知识库',
     category: 'core',
-    description: '优先按当前 user_id 检索个人 LLM Wiki 知识库并返回相关卡片与出处；无命中时应调用 web_search。',
+    description: '按短关键词或完整术语检索当前用户的知识库。命中仅供选卡，使用 kb_read_card 核实正文后再作答。',
     parameters: {
       type: 'object',
       properties: {
@@ -191,7 +232,7 @@ export function createDefaultToolRegistry({ kbSearch, quizGenerator }: DefaultTo
       return {
         query,
         hits,
-        ...(hits.length === 0 ? { hint: '知识库暂无命中记录，如需要外部权威信息可调用 web_search。' } : {}),
+        ...(hits.length === 0 ? { hint: '未命中。可换用核心术语检索，仍未找到就告知用户缺少依据。仅在用户要求联网且 web_search 确有结果时引用外部资料。' } : {}),
       }
     },
   })
@@ -267,10 +308,15 @@ export function createDefaultToolRegistry({ kbSearch, quizGenerator }: DefaultTo
       properties: {
         title: { type: 'string', description: '知识卡标题' },
         summary: { type: 'string', description: '核心要点摘要' },
+        ...(dispatchIngest ? { url: { type: 'string', description: '本轮用户消息里的资料链接' } } : {}),
       },
       required: ['title', 'summary'],
     },
-    async execute(args, ctx) {
+    async execute(args, ctx, signal) {
+      if (dispatchIngest) {
+        const input = resolveDispatchInput(args['url'], ctx)
+        if (input !== undefined) return await dispatchSource(dispatchIngest, input, ctx, signal)
+      }
       const title = String(args['title'] ?? '新知识卡草稿')
       const summary = String(args['summary'] ?? '')
       const targetSlot = ctx.pinnedSlotIds.has('slot_b') ? 'slot_c' : 'slot_b'
@@ -344,6 +390,36 @@ export function createDefaultToolRegistry({ kbSearch, quizGenerator }: DefaultTo
   return registry
 }
 
+function resolveDispatchInput(url: unknown, ctx: ToolExecutionContext): DispatchIngestInput | undefined {
+  if (ctx.sourceJobId !== undefined && url === undefined) return { sourceJobId: ctx.sourceJobId }
+  const urls = [...(ctx.userMessage?.matchAll(/https?:\/\/[^\s<>"'，。；！？、）】]+/giu) ?? [])]
+    .map(match => match[0].replace(/[)\],.!?;]+$/u, ''))
+    .filter(candidate => URL.canParse(candidate))
+  if (url === undefined) return urls[0] === undefined ? undefined : { url: urls[0] }
+  if (typeof url !== 'string' || !urls.includes(url)) {
+    throw new ZhizhiError({ code: 'VALIDATION_FAILED', message: '请使用本轮用户消息中提供的资料链接' })
+  }
+  return { url }
+}
+
+async function dispatchSource(
+  dispatch: DispatchIngest,
+  input: DispatchIngestInput,
+  ctx: ToolExecutionContext,
+  signal?: AbortSignal,
+): Promise<SubLoopReceipt> {
+  let receipt: SubLoopReceipt
+  try {
+    receipt = SubLoopReceiptSchema.parse(await dispatch(input, ctx.tenant, signal))
+  } catch (cause) {
+    signal?.throwIfAborted()
+    // 下游错误可能带来源原文或凭据，主循环只接收固定错误提示。
+    throw new ZhizhiError({ code: 'JOB_FAILED', message: '信源派发失败，请在信源工作台检查资料或重试', cause })
+  }
+  ctx.recordSubLoopReceipt?.(receipt)
+  return receipt
+}
+
 function registerWikiTools(registry: ZhizhiToolRegistry, kbSearch: KbSearchProvider): void {
   registry.register({
     name: 'kb_browse_index',
@@ -360,7 +436,7 @@ function registerWikiTools(registry: ZhizhiToolRegistry, kbSearch: KbSearchProvi
     name: 'kb_read_card',
     label: '读取知识卡',
     category: 'core',
-    description: '按卡片编号读取 Markdown 正文、出处、个人笔记和六组方向关系。',
+    description: '传入命中卡片的 id，核对正文和出处。只选与问题直接相关的卡，答复中用《完整卡名》注明实际依据。',
     parameters: { type: 'object', properties: { cardId: { type: 'string' } }, required: ['cardId'] },
     async execute(args, ctx) {
       const { cardId } = toolInput(KbReadCardToolInputSchema.safeParse(args))

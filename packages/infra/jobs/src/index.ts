@@ -1,4 +1,4 @@
-import { and, asc, eq } from 'drizzle-orm'
+import { and, asc, eq, lt, or, sql } from 'drizzle-orm'
 import { asBrand, mintJobId, type JobId, type UserId } from '@zhizhi/brand'
 import type { TenantContext } from '@zhizhi/contracts'
 import { asyncJobs, users, withTenant, type DatabaseHandle } from '@zhizhi/db'
@@ -10,6 +10,7 @@ export type ZhizhiJobType =
   | 'card_diff_quiz'
   | 'card_auto_summary'
   | 'card_auto_link'
+  | 'wiki_topics'
 
 export interface EnqueueJobInput {
   readonly jobType: ZhizhiJobType
@@ -33,6 +34,7 @@ export type JobHandler = (
   job: JobRecord,
   tenant: TenantContext,
   reportProgress: (percent: number) => Promise<void>,
+  signal: AbortSignal,
 ) => Promise<Record<string, unknown>>
 
 export interface JobWorkerOptions {
@@ -46,6 +48,7 @@ export interface JobWorkerOptions {
  */
 export class DbJobQueue {
   private readonly handlers = new Map<ZhizhiJobType, JobHandler>()
+  private readonly running = new Map<JobId, AbortController>()
   private readonly dbHandle: DatabaseHandle
 
   constructor(dbHandle: DatabaseHandle) {
@@ -80,7 +83,7 @@ export class DbJobQueue {
       }
 
       const id = mintJobId()
-      await db.insert(asyncJobs).values({
+      const [inserted] = await db.insert(asyncJobs).values({
         id,
         userId: tenant.userId,
         jobType: input.jobType,
@@ -89,15 +92,32 @@ export class DbJobQueue {
         progress: 0,
         payloadJson: input.payload,
         maxAttempts: input.maxAttempts ?? 3,
-      })
-      return id
+      }).onConflictDoNothing({ target: [asyncJobs.userId, asyncJobs.dedupeKey] }).returning()
+      if (inserted) return id
+      if (input.dedupeKey) {
+        const [existing] = await db.select({ id: asyncJobs.id }).from(asyncJobs)
+          .where(and(eq(asyncJobs.userId, tenant.userId), eq(asyncJobs.dedupeKey, input.dedupeKey)))
+        if (existing) return asBrand<JobId>(existing.id)
+      }
+      throw new ZhizhiError({ code: 'CONFLICT', message: '任务已更新，请重试' })
     })
   }
 
-  async listByTenant(tenant: TenantContext): Promise<JobRecord[]> {
+  async listByTenant(tenant: TenantContext, view: 'full' | 'progress' = 'full'): Promise<JobRecord[]> {
     return withTenant(this.dbHandle, tenant, async (db) => {
       const rows = await db
-        .select()
+        .select({
+          id: asyncJobs.id, jobType: asyncJobs.jobType, status: asyncJobs.status, progress: asyncJobs.progress,
+          errorText: asyncJobs.errorText, attempts: asyncJobs.attempts,
+          payloadJson: view === 'full' ? asyncJobs.payloadJson : sql`jsonb_strip_nulls(jsonb_build_object(
+            'input', jsonb_build_object('titleHint', ${asyncJobs.payloadJson} #>> '{input,titleHint}'),
+            'pluginId', ${asyncJobs.payloadJson}->'pluginId', 'disposition', ${asyncJobs.payloadJson}->'disposition'))`,
+          resultJson: view === 'full' ? asyncJobs.resultJson : sql`case when ${asyncJobs.resultJson} is not null
+            then jsonb_strip_nulls(jsonb_build_object('sourceId', ${asyncJobs.resultJson}->'sourceId',
+              'title', ${asyncJobs.resultJson} #>> '{document,frontmatter,title}',
+              'skippedReason', ${asyncJobs.resultJson}->'skippedReason',
+              'warnings', ${asyncJobs.resultJson}->'warnings')) end`,
+        })
         .from(asyncJobs)
         .where(eq(asyncJobs.userId, tenant.userId))
         .orderBy(asc(asyncJobs.createdAt))
@@ -137,6 +157,43 @@ export class DbJobQueue {
     })
   }
 
+  async retry(tenant: TenantContext, jobId: JobId): Promise<JobRecord> {
+    return this.transition(tenant, jobId, ['failed', 'cancelled'], {
+      status: 'queued', progress: 0, resultJson: null, errorText: null,
+      // 保留累计尝试次数。取消后重新入队时，旧 worker 不能匹配到新的执行批次。
+      maxAttempts: sql`${asyncJobs.attempts} + 3`,
+    })
+  }
+
+  async cancel(tenant: TenantContext, jobId: JobId): Promise<JobRecord> {
+    const job = await this.transition(tenant, jobId, ['queued', 'running'], { status: 'cancelled', errorText: null })
+    this.running.get(jobId)?.abort()
+    return job
+  }
+
+  private async transition(
+    tenant: TenantContext, jobId: JobId, from: readonly string[], changes: Parameters<ReturnType<DatabaseHandle['db']['update']>['set']>[0],
+  ): Promise<JobRecord> {
+    return withTenant(this.dbHandle, tenant, async (db) => {
+      const scope = and(eq(asyncJobs.userId, tenant.userId), eq(asyncJobs.id, jobId))
+      const [current] = await db.select().from(asyncJobs).where(scope)
+      if (!current) throw new ZhizhiError({ code: 'NOT_FOUND', message: '任务不存在' })
+      if (current.jobType === 'wiki_topics') {
+        throw new ZhizhiError({ code: 'CONFLICT', message: '请从知识库的整理页查看进度或继续整理' })
+      }
+      if (!from.includes(current.status) || (current.status === 'cancelled' && this.running.has(jobId))) {
+        throw new ZhizhiError({ code: 'CONFLICT', message: '当前任务状态无法执行此操作，请刷新后重试' })
+      }
+      const [row] = await db.update(asyncJobs).set({ ...changes, updatedAt: new Date() })
+        .where(and(scope, eq(asyncJobs.status, current.status), eq(asyncJobs.attempts, current.attempts))).returning()
+      if (!row) throw new ZhizhiError({ code: 'CONFLICT', message: '任务状态已更新，请刷新后重试' })
+      return {
+        id: jobId, jobType: row.jobType as ZhizhiJobType, status: row.status, progress: row.progress,
+        payload: row.payloadJson as Record<string, unknown>, result: null, errorText: row.errorText, attempts: row.attempts,
+      }
+    })
+  }
+
   /**
    * 消费当前租户的一条待执行任务（便于同步测试与后台 Worker 轮询共用）。
    */
@@ -145,17 +202,20 @@ export class DbJobQueue {
       const [row] = await tx
         .select()
         .from(asyncJobs)
-        .where(and(eq(asyncJobs.userId, tenant.userId), eq(asyncJobs.status, 'queued'),
+        .where(and(eq(asyncJobs.userId, tenant.userId), claimable(),
           jobId === undefined ? undefined : eq(asyncJobs.id, jobId)))
         .orderBy(asc(asyncJobs.createdAt), asc(asyncJobs.id))
         .limit(1)
         .for('update', { skipLocked: true })
       if (!row) return null
 
-      await tx
+      const [claimed] = await tx
         .update(asyncJobs)
         .set({ status: 'running', attempts: row.attempts + 1, updatedAt: new Date() })
-        .where(and(eq(asyncJobs.id, row.id), eq(asyncJobs.userId, tenant.userId)))
+        .where(and(eq(asyncJobs.id, row.id), eq(asyncJobs.userId, tenant.userId),
+          eq(asyncJobs.status, row.status), eq(asyncJobs.attempts, row.attempts)))
+        .returning()
+      if (!claimed) return null
 
       return {
         id: asBrand<JobId>(row.id),
@@ -172,6 +232,8 @@ export class DbJobQueue {
 
     if (!picked) return null
 
+    const activeClaim = () => and(eq(asyncJobs.id, picked.id), eq(asyncJobs.userId, tenant.userId),
+      eq(asyncJobs.status, 'running'), eq(asyncJobs.attempts, picked.attempts))
     const handler = this.handlers.get(picked.jobType)
     if (!handler) {
       const errMsg = `No handler registered for job type "${picked.jobType}"`
@@ -179,39 +241,54 @@ export class DbJobQueue {
         await db
           .update(asyncJobs)
           .set({ status: 'failed', errorText: errMsg, updatedAt: new Date() })
-          .where(and(eq(asyncJobs.id, picked.id), eq(asyncJobs.userId, tenant.userId)))
+          .where(activeClaim())
       })
       throw new ZhizhiError({ code: 'JOB_FAILED', message: errMsg })
     }
 
+    const controller = new AbortController()
+    this.running.set(picked.id, controller)
     try {
       const result = await handler(picked, tenant, async (percent) => {
+        controller.signal.throwIfAborted()
         const clamped = Math.max(0, Math.min(100, Math.round(percent)))
-        await withTenant(this.dbHandle, tenant, async (db) => {
-          await db
+        const [active] = await withTenant(this.dbHandle, tenant, async (db) => {
+          return db
             .update(asyncJobs)
             .set({ progress: clamped, updatedAt: new Date() })
-            .where(and(eq(asyncJobs.id, picked.id), eq(asyncJobs.userId, tenant.userId)))
+            .where(activeClaim()).returning()
         })
-      })
+        if (!active) controller.abort()
+        controller.signal.throwIfAborted()
+      }, controller.signal)
 
-      await withTenant(this.dbHandle, tenant, async (db) => {
-        await db
+      // A single worker serves all accounts. Yield between pages of a topic run.
+      if (picked.jobType === 'wiki_topics' && result['continue'] === true) {
+        await withTenant(this.dbHandle, tenant, async (db) => {
+          await db.update(asyncJobs).set({ status: 'queued', createdAt: new Date(), updatedAt: new Date() }).where(activeClaim())
+        })
+        return await this.getByIdForTenant(tenant, picked.id)
+      }
+      const [finished] = await withTenant(this.dbHandle, tenant, async (db) => {
+        return db
           .update(asyncJobs)
           .set({ status: 'succeeded', progress: 100, resultJson: result, errorText: null, updatedAt: new Date() })
-          .where(and(eq(asyncJobs.id, picked.id), eq(asyncJobs.userId, tenant.userId)))
+          .where(activeClaim()).returning()
       })
-      return { ...picked, status: 'succeeded', progress: 100, result }
+      return finished ? { ...picked, status: 'succeeded', progress: 100, result } : await this.getByIdForTenant(tenant, picked.id)
     } catch (err) {
+      if (controller.signal.aborted) return await this.getByIdForTenant(tenant, picked.id)
       const message = err instanceof Error ? err.message : String(err)
       const nextStatus = picked.attempts < picked.maxAttempts ? 'queued' : 'failed'
-      await withTenant(this.dbHandle, tenant, async (db) => {
-        await db
+      const [finished] = await withTenant(this.dbHandle, tenant, async (db) => {
+        return db
           .update(asyncJobs)
           .set({ status: nextStatus, errorText: message, updatedAt: new Date() })
-          .where(and(eq(asyncJobs.id, picked.id), eq(asyncJobs.userId, tenant.userId)))
+          .where(activeClaim()).returning()
       })
-      return { ...picked, status: nextStatus, errorText: message }
+      return finished ? { ...picked, status: nextStatus, errorText: message } : await this.getByIdForTenant(tenant, picked.id)
+    } finally {
+      this.running.delete(picked.id)
     }
   }
 
@@ -223,7 +300,7 @@ export class DbJobQueue {
     const queued = await this.dbHandle.db
       .select({ userId: asyncJobs.userId })
       .from(asyncJobs)
-      .where(eq(asyncJobs.status, 'queued'))
+      .where(claimable())
       .orderBy(asc(asyncJobs.createdAt))
       .limit(1)
 
@@ -280,4 +357,11 @@ export class DbJobQueue {
       }
     }
   }
+}
+
+// Topic workers renew before each bounded model request. An interrupted job can resume
+// from its persisted cursor, with the new attempt number fencing out the old worker.
+function claimable() {
+  return or(eq(asyncJobs.status, 'queued'), and(eq(asyncJobs.jobType, 'wiki_topics'), eq(asyncJobs.status, 'running'),
+    lt(asyncJobs.updatedAt, new Date(Date.now() - 5 * 60_000))))
 }

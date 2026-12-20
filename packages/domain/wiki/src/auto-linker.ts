@@ -55,7 +55,7 @@ export function registerAutoLinkJobHandler(jobs: DbJobQueue, deps: WikiWorkerDep
   const { dbHandle, storage, embeddingProvider, runSubLoop = runPiSubLoopTask } = deps
   const linkCard = async (tenant: TenantContext, cardId: CardId, versionNo: number, expectedTitle?: string): Promise<AutoLinkAttempt> => {
     const snapshot = await withWikiRead(dbHandle, tenant, async (db) => {
-      const modelRoute = await readSubLoopModelRoute(db, tenant)
+      const modelRoute = await readSubLoopModelRoute(db, tenant, deps.decryptSecret)
       if (!modelRoute || modelRoute.provider === 'zhizhi-faux') return undefined
       const [source] = await db.select({
         ...CandidateFields, filePath: wikiCards.filePath,

@@ -1,0 +1,459 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>知枝 Web · 信源采集前端接入、B 站扫码与 LlamaIndexTS 文档拆卡执行方案</title>
+<style>
+:root {
+  color-scheme: light;
+  --bg: #f0f2ec;
+  --surface: #ffffff;
+  --surface-glass: rgba(255, 255, 255, 0.78);
+  --surface-alt: #e9ede6;
+  --ink: #262b27;
+  --dim: #59645b;
+  --muted: #7d887f;
+  --line: #dde3d9;
+  --line-strong: #c2cbc0;
+  --teal: #276342;
+  --teal-soft: #e2f1d4;
+  --teal-dark: #2b2e2a;
+  --accent: #b5e875;
+  --amber-soft: #fbf1dc;
+  --amber-ink: #8a5a14;
+  --info-soft: #e6f1f3;
+  --info-ink: #2e5963;
+  --red-soft: #f9e7e5;
+  --red-ink: #a23d3d;
+  --sans: "Inter", "Noto Sans SC", "Microsoft YaHei", system-ui, sans-serif;
+  --mono: "JetBrains Mono", ui-monospace, Consolas, monospace;
+}
+* { box-sizing: border-box; }
+html { scroll-behavior: smooth; }
+body {
+  margin: 0;
+  background: linear-gradient(168.29deg, #e8ede8 14.29%, #f5f7eb 52.14%, #cfebab 85.71%);
+  background-attachment: fixed;
+  color: var(--ink);
+  font: 14.5px/1.66 var(--sans);
+}
+code {
+  font-family: var(--mono);
+  font-size: 0.86em;
+  background: var(--teal-soft);
+  color: var(--teal);
+  padding: 1px 6px;
+  border-radius: 6px;
+}
+pre {
+  margin: 0;
+  padding: 14px 16px;
+  border-radius: 14px;
+  background: var(--teal-dark);
+  color: #f7f9f3;
+  font: 12.5px/1.6 var(--mono);
+  overflow-x: auto;
+}
+a { color: var(--teal); }
+.topbar {
+  position: sticky;
+  top: 0;
+  z-index: 20;
+  backdrop-filter: blur(20px);
+  background: rgba(255, 255, 255, 0.78);
+  border-bottom: 1px solid rgba(255, 255, 255, 0.72);
+}
+.topbar-inner {
+  max-width: 1240px;
+  margin: 0 auto;
+  padding: 12px 24px;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+}
+.brand {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  font-weight: 700;
+  font-size: 16px;
+}
+.logo {
+  width: 30px;
+  height: 30px;
+  border-radius: 999px;
+  display: grid;
+  place-items: center;
+  background: var(--teal-dark);
+  color: var(--accent);
+  font-size: 13px;
+}
+.pill-tag {
+  font-size: 11.5px;
+  padding: 3px 10px;
+  border-radius: 999px;
+  background: var(--teal-soft);
+  color: var(--teal);
+  font-weight: 600;
+}
+.nav {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 14px;
+  font-size: 13px;
+}
+.nav a {
+  text-decoration: none;
+  color: var(--dim);
+  font-weight: 600;
+}
+.nav a:hover { color: var(--teal); }
+main {
+  max-width: 1240px;
+  margin: 0 auto;
+  padding: 20px 24px 64px;
+}
+.hero {
+  background: var(--teal-dark);
+  color: #f7f9f3;
+  border-radius: 28px;
+  padding: 28px 32px;
+  display: grid;
+  grid-template-columns: minmax(0, 1.5fr) minmax(260px, 1fr);
+  gap: 20px 28px;
+  box-shadow: 0 28px 48px -20px rgba(20, 28, 20, 0.28);
+}
+.eyebrow {
+  font-size: 11px;
+  letter-spacing: 0.12em;
+  text-transform: uppercase;
+  color: var(--accent);
+  font-weight: 600;
+}
+.hero h1 {
+  margin: 6px 0 10px;
+  font-size: clamp(24px, 3.2vw, 34px);
+  line-height: 1.24;
+  font-weight: 600;
+}
+.hero p {
+  margin: 0;
+  color: #ccd2c7;
+  font-size: 14px;
+}
+.hero-decisions {
+  display: grid;
+  gap: 8px;
+}
+.dec-chip {
+  background: rgba(255, 255, 255, 0.08);
+  border: 1px solid rgba(255, 255, 255, 0.14);
+  border-radius: 14px;
+  padding: 9px 12px;
+  font-size: 12.5px;
+}
+.dec-chip strong { color: var(--accent); display: block; font-size: 11.5px; }
+section { margin-top: 28px; scroll-margin-top: 70px; }
+.sec-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 8px 16px;
+  margin-bottom: 12px;
+}
+.sec-head h2 {
+  margin: 0;
+  font-size: 20px;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.sec-num {
+  font-size: 12px;
+  background: var(--teal-dark);
+  color: #f7f9f3;
+  padding: 3px 9px;
+  border-radius: 999px;
+}
+.sec-sub { margin: 0; font-size: 13px; color: var(--dim); }
+.glass {
+  background: var(--surface-glass);
+  backdrop-filter: blur(20px);
+  border: 1px solid rgba(255, 255, 255, 0.65);
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.88);
+  border-radius: 22px;
+  padding: 18px 20px;
+}
+.grid-2 { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 14px; }
+.grid-3 { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 14px; }
+.card-title { margin: 0 0 8px; font-size: 16px; font-weight: 700; color: var(--ink); }
+.tag {
+  display: inline-block;
+  font-size: 11.5px;
+  font-weight: 600;
+  padding: 2px 9px;
+  border-radius: 999px;
+}
+.tag-green { background: var(--teal-soft); color: var(--teal); }
+.tag-dark { background: var(--teal-dark); color: #f7f9f3; }
+.tag-amber { background: var(--amber-soft); color: var(--amber-ink); }
+.tag-info { background: var(--info-soft); color: var(--info-ink); }
+.tag-red { background: var(--red-soft); color: var(--red-ink); }
+ul { margin: 6px 0 0; padding-left: 18px; color: var(--dim); }
+li + li { margin-top: 5px; }
+.table-wrap { overflow-x: auto; border-radius: 18px; border: 1px solid var(--line); background: var(--surface); }
+table { width: 100%; border-collapse: collapse; min-width: 780px; font-size: 13px; text-align: left; }
+th, td { padding: 11px 14px; border-bottom: 1px solid var(--line); vertical-align: top; }
+thead th { background: var(--surface-alt); font-weight: 700; color: var(--ink); }
+tbody tr:last-child > * { border-bottom: 0; }
+.check-item {
+  display: flex;
+  align-items: flex-start;
+  gap: 8px;
+  padding: 10px 12px;
+  border-radius: 14px;
+  background: var(--surface);
+  border: 1px solid var(--line);
+  font-size: 13px;
+}
+.check-item input { margin-top: 3px; accent-color: var(--teal); }
+footer {
+  margin-top: 36px;
+  padding-top: 14px;
+  border-top: 1px solid var(--line-strong);
+  font-size: 12.5px;
+  color: var(--dim);
+  display: flex;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+@media (max-width: 960px) {
+  .hero, .grid-2, .grid-3 { grid-template-columns: 1fr; }
+}
+</style>
+</head>
+<body>
+<header class="topbar">
+  <div class="topbar-inner">
+    <div class="brand">
+      <span class="logo">枝</span>
+      <span>知枝 Web · 信源接入与文档拆卡执行方案</span>
+      <span class="pill-tag">对应 Agent Note · 2026-12-02</span>
+    </div>
+    <nav class="nav">
+      <a href="#decisions">已拍板基准</a>
+      <a href="#packages">包与文件落位</a>
+      <a href="#phases">分阶段实施</a>
+      <a href="#contracts">核心契约</a>
+      <a href="#acceptance">验收清单</a>
+    </nav>
+  </div>
+</header>
+
+<main>
+  <section class="hero" id="decisions">
+    <div>
+      <div class="eyebrow">EXECUTION SPEC · OWNER 2 STREAM · GREEN GLASS V0.3</div>
+      <h1>信源前端接入 · B 站扫码 WBI · LlamaIndexTS 拆卡子循环</h1>
+      <p>
+        本方案以 <code>.agents/notes/implemented/architecture/2026-12-02-sources-ingest-bilibili-llamaindex-frontend.md</code> 为工程权威定义，
+        严格对齐 <code>Design/zhizhi-web-prototype-v3.2.html</code>、<code>docs/DESIGN_SYSTEM_TECH_SPEC.md</code> 与 <code>docs/specs/zhizhi-3person-delivery-plan.html</code>（2 号线边界）。
+      </p>
+    </div>
+    <div class="hero-decisions">
+      <div class="dec-chip"><strong>1. 前端壳层与 Token</strong>v3.2 顶栏 4 入口（首页/来源/知识库/地图）+ 全局 AI/搜索/任务/设置，全量消费 <code>--zz-*</code></div>
+      <div class="dec-chip"><strong>2. B 站 AI 字幕（选项 A）</strong>设置页官方扫码拿加密 <code>SESSDATA</code> + WBI <code>player/wbi/v2</code>；未绑自动走 <code>dash.audio</code> ASR 兜底</div>
+      <div class="dec-chip"><strong>3. 文档统一化（纯 TS）</strong><code>@zhizhi/cap-doc-parser</code> 封装 <code>@llamaindex/readers</code> + <code>MarkdownNodeParser</code>，零 Docker 启动</div>
+      <div class="dec-chip"><strong>4. 子循环拆卡与隔离</strong>干净 <code>Agent</code> 子循环 Map-Reduce，1 份长文档可拆 1..N 张候选草稿勾选保存，原文不进主循环</div>
+    </div>
+  </section>
+
+  <section id="packages">
+    <div class="sec-head">
+      <h2><span class="sec-num">01</span>仓库包结构与新增 / 改造落位</h2>
+      <p class="sec-sub">遵守五层架构与 <code>verify-workspace-deps</code> 双面隔离边界</p>
+    </div>
+    <div class="table-wrap">
+      <table>
+        <thead>
+          <tr>
+            <th>层次</th>
+            <th>包 / 文件路径</th>
+            <th>状态</th>
+            <th>核心职责与产出</th>
+          </tr>
+        </thead>
+        <tbody>
+          <tr>
+            <td><span class="tag tag-green">共享契约</span></td>
+            <td><code>packages/shared/contracts/src/standard-markdown.ts</code><br><code>packages/shared/contracts/src/wiki.ts</code><br><code>packages/shared/contracts/src/sources.ts</code>（新）</td>
+            <td><span class="tag tag-amber">扩展</span></td>
+            <td>新增 <code>WikiCardDraftItemSchema</code>（多候选草稿）、上传/编辑/任务/B站扫码 DTO；<code>CreateWikiCardInputSchema</code> 增可选 <code>todoId</code></td>
+          </tr>
+          <tr>
+            <td><span class="tag tag-info">L3-B 能力</span></td>
+            <td><code>packages/capabilities/doc-parser</code>（<code>@zhizhi/cap-doc-parser</code>）</td>
+            <td><span class="tag tag-dark">新建</span></td>
+            <td>封装 <code>DocumentParserProvider</code> Seam，内置纯 TS <code>LlamaIndexTsDocumentParser</code>（MD/TXT/PDF/DOCX + docx 图片解包 + 切片）</td>
+          </tr>
+          <tr>
+            <td><span class="tag tag-info">L3-B 插槽</span></td>
+            <td><code>packages/ingest/plugin-bilibili</code>（<code>@zhizhi/plugin-bilibili</code>）</td>
+            <td><span class="tag tag-dark">新建</span></td>
+            <td>复制 <code>plugin-douyin</code> 模式：<code>b23.tv</code> 展开、WBI 签名、<code>buvid3</code>、优先 <code>ai-zh</code> 字幕、<code>dash.audio</code> 降级 ASR、<code>opus</code> 图文</td>
+          </tr>
+          <tr>
+            <td><span class="tag tag-info">L3-B 插槽</span></td>
+            <td><code>packages/ingest/plugin-document</code>（<code>@zhizhi/plugin-document</code>）</td>
+            <td><span class="tag tag-dark">新建</span></td>
+            <td>支持 <code>local_file</code>，接入 <code>cap-doc-parser</code>，产出结构化 <code>chunks</code>、内嵌图片 <code>binaryAssets</code> 与页码/章节锚点</td>
+          </tr>
+          <tr>
+            <td><span class="tag tag-info">L3-A/B 子循环</span></td>
+            <td><code>packages/agent/runtime/src/runner.ts</code><br><code>packages/ingest/pipeline/src/index.ts</code></td>
+            <td><span class="tag tag-amber">升级</span></td>
+            <td>新增干净 <code>runPiSubAgentLoop()</code>；<code>IngestPipelineService</code> 按长度自动路由单次整理或 Map-Reduce 多卡拆分，透传解密凭证</td>
+          </tr>
+          <tr>
+            <td><span class="tag tag-amber">L2 服务端</span></td>
+            <td><code>apps/server/src/crypto.ts</code>（新）<br><code>apps/server/src/routes/sources.ts</code>（新）<br><code>apps/server/src/app.ts</code></td>
+            <td><span class="tag tag-amber">扩展</span></td>
+            <td>AES-GCM 密钥加解密闭环；上传 <code>/sources/upload</code>、编辑删图 <code>PATCH /sources/:id</code>、任务重试取消、B 站扫码与密钥设置接口</td>
+          </tr>
+          <tr>
+            <td><span class="tag tag-green">L1 客户端</span></td>
+            <td><code>packages/client/core/src/api.ts</code><br><code>apps/web/src/components/ui/*</code><br><code>apps/web/src/App.tsx</code> &amp; <code>SourcesPage.tsx</code></td>
+            <td><span class="tag tag-amber">重构</span></td>
+            <td>全量迁移 Green Glass <code>--zz-*</code> Token、顶栏 4 入口壳层、全局任务/设置弹窗、链接+文件双模导入及多候选卡勾选批量保存</td>
+          </tr>
+        </tbody>
+      </table>
+    </div>
+  </section>
+
+  <section id="phases">
+    <div class="sec-head">
+      <h2><span class="sec-num">02</span>给 GPT / 执行者的四阶段推进顺序</h2>
+      <p class="sec-sub">每完成一阶段均可独立跑通单测与 <code>pnpm run check:all</code></p>
+    </div>
+    <div class="grid-2">
+      <article class="glass">
+        <h3 class="card-title">Phase 1 · 契约、AES-GCM 与干净多卡子循环</h3>
+        <ul>
+          <li>在 <code>contracts</code> 定义 <code>WikiCardDraftItemSchema</code>、<code>sources.ts</code>（编辑/删图/上传/B 站扫码 DTO）与 <code>CreateWikiCardInputSchema.todoId</code>。</li>
+          <li>新增服务端 AES-GCM 加密/解密工具，修复 <code>app.ts</code> 与 <code>ingest/pipeline</code> 明文透传 <code>encryptedSecret</code> 问题。</li>
+          <li>在 <code>agent/runtime</code> 新增干净上下文 <code>runPiSubAgentLoop()</code>，在 <code>ingest/pipeline</code> 实现长短分流：短内容出 1 卡，长切片 Map-Reduce 拆出 <code>1..N</code> 张 <code>wikiCardDrafts</code>（含离线 faux 确定性拆分）。</li>
+        </ul>
+      </article>
+      <article class="glass">
+        <h3 class="card-title">Phase 2 · LlamaIndexTS 文档域与 B 站插件</h3>
+        <ul>
+          <li>新建 <code>@zhizhi/cap-doc-parser</code>，以 <code>@llamaindex/readers</code> + <code>MarkdownNodeParser</code> / <code>SentenceSplitter</code> 解析 MD/TXT/PDF/DOCX 并解包 DOCX 内嵌图片，建真实样例单测。</li>
+          <li>新建 <code>@zhizhi/plugin-document</code>（<code>sourceType: 'local_file'</code>）。</li>
+          <li>新建 <code>@zhizhi/plugin-bilibili</code>：短链展开、<code>view</code> 元数据、WBI 签名、<code>player/wbi/v2</code> 字幕优先、无字幕切 <code>dash.audio</code> + ASR、<code>opus</code> 图文。</li>
+        </ul>
+      </article>
+      <article class="glass">
+        <h3 class="card-title">Phase 3 · 服务端路由拆分与 B 站扫码接口</h3>
+        <ul>
+          <li>拆分挂载 <code>apps/server/src/routes/sources.ts</code>：<code>POST /sources/upload</code>（<code>originAssetKey</code> 原件落盘）、<code>PATCH /sources/:id</code>（同步删存储废图）、<code>POST /jobs/:id/{retry,cancel}</code>。</li>
+          <li>新增 <code>/settings/api-keys</code>（脱敏回显 + 加密落库）与 <code>/integrations/bilibili/{qrcode,qrcode/poll,status,session}</code>。</li>
+          <li>扩展 <code>packages/client/core/src/api.ts</code> 的 Zod 校验调用方法与 <code>createWikiCard()</code>。</li>
+        </ul>
+      </article>
+      <article class="glass">
+        <h3 class="card-title">Phase 4 · Green Glass 前端重构与全链路联调</h3>
+        <ul>
+          <li>落地 <code>apps/web/src/components/ui/*</code> 严格消费 <code>--zz-*</code> Semantic Token，重构 <code>App.tsx</code> 为 v3.2 顶栏 4 入口玻璃壳层（保留旧路由兼容）。</li>
+          <li>重构 <code>SourcesPage.tsx</code>：链接/文件双模式导入弹窗、来源编辑与图片物理删除、多候选卡草稿勾选编辑与一键保存至 <code>POST /api/v1/wiki/cards</code>。</li>
+          <li>落地「后台任务抽屉」与「设置 → 模型路由 &amp; B 站扫码绑定」UI，跑通真样本 E2E 与双账号隔离验证。</li>
+        </ul>
+      </article>
+    </div>
+  </section>
+
+  <section id="contracts">
+    <div class="sec-head">
+      <h2><span class="sec-num">03</span>关键架构细节与接口约定</h2>
+      <p class="sec-sub">防止长文档失真、主循环污染与跨租户越权</p>
+    </div>
+    <div class="grid-2">
+      <div class="glass">
+        <h3 class="card-title">多候选卡草稿与 1 号保存接口对齐</h3>
+        <pre>// IngestPipelineResult 新增字段（向后兼容 wikiCardDraft）
+wikiCardDrafts: Array&lt;{
+  draftId: string
+  title: string
+  bodyMarkdown: string      // 仅含已落盘的 asset://u/{userId}/assets/...
+  candidateTopics: string[]
+  excerptAnchor?: string    // 如 "P4–P7" / "03:12–08:45"
+  selectedByDefault: boolean
+  requiresUserSave: true
+}&gt;
+
+// 前端点击保存 → 逐张或批量调用 1 号已有接口：
+// POST /api/v1/wiki/cards (CreateWikiCardInputSchema)
+{ title, bodyMarkdown, sourceRefs: [{ sourceId, title, url, excerpt }], topicIds }</pre>
+      </div>
+      <div class="glass">
+        <h3 class="card-title">B 站 WBI 字幕 + 扫码存储安全边界</h3>
+        <ul>
+          <li><strong>扫码落库</strong>：轮询 <code>qrcode/poll</code> 确认后，服务端提取 <code>SESSDATA / bili_jct / DedeUserID</code>，AES-GCM 加密写入 <code>user_api_keys(scene='bilibili_cookie')</code>，接口仅返回 <code>{ connected: true, dedeUserId }</code>。</li>
+          <li><strong>运行时解耦</strong>：<code>IngestPipelineService</code> 通过 <code>PluginExtractRuntime.resolveIntegrationSecret?.('bilibili_cookie')</code> 按租户解密并注入 <code>plugin-bilibili</code>，插件不直接引入 <code>@zhizhi/db</code>。</li>
+          <li><strong>无 Cookie 降级</strong>：未扫码或遇到 <code>need_login_subtitle: true</code> 时自动拉取 <code>dash.audio</code> 交 <code>@zhizhi/cap-asr</code>，绝不阻断采集流程。</li>
+        </ul>
+      </div>
+    </div>
+  </section>
+
+  <section id="acceptance">
+    <div class="sec-head">
+      <h2><span class="sec-num">04</span>验收规范与防过度验收红线</h2>
+      <p class="sec-sub">唯一收口：<code>pnpm run check:all</code> + <code>pnpm run test:integration</code> + <code>pnpm run build</code>（全部零外网/零 Docker 跑通）</p>
+    </div>
+    <div class="grid-2" id="checklist">
+      <label class="check-item"><input type="checkbox" data-k="1"><span><strong>Token 与编译构建</strong>：除 <code>Design/zhizhi-tokens.*</code> 外无硬编码 Hex，<code>pnpm run tokens:check</code> 与 <code>@zhizhi/web</code> 构建全绿（不要求 Playwright 自动化）。</span></label>
+      <label class="check-item"><input type="checkbox" data-k="2"><span><strong>B 站 5 项单测 + 1 次手工冒烟</strong>：Mock 覆盖 <code>b23.tv</code> SSRF、WBI、BCC 字幕、<code>dash.audio</code> 降级与 <code>opus</code> 图文；本地 <code>pnpm dev</code> 实测 1 条链接即可。</span></label>
+      <label class="check-item"><input type="checkbox" data-k="3"><span><strong>文档 4 项单测 + 多卡勾选</strong>：覆盖 MD 切片、DOCX 解包图、PDF 分块与空白 PDF 提示；长文档输出多张 <code>wikiCardDrafts</code> 勾选调用 <code>POST /api/v1/wiki/cards</code>。</span></label>
+      <label class="check-item"><input type="checkbox" data-k="4"><span><strong>加密与双租户隔离</strong>：AES-GCM 密文落库、回包脱敏、删图同步 <code>storage.delete</code>；User A/B 越权返回 <code>403/404</code>。</span></label>
+    </div>
+    <div class="glass" style="margin-top:14px;">
+      <h3 class="card-title">防过度验收红线（Out-of-Scope · 执行者禁止越界）</h3>
+      <ul>
+        <li><strong>禁上重型浏览器 E2E / Docker / 外网单测</strong>：禁止引入 Playwright / Puppeteer / Cypress，禁止让 <code>vitest</code> 真实请求外网 B 站或 LLM API。</li>
+        <li><strong>禁越界代写 1 号 / 3 号业务</strong>：禁止顺手开发 <code>/wiki</code> 完整目录编辑、<code>/search</code>、<code>/map</code>、<code>/chat</code> SSE 或 <code>/wrong-book</code>；旧路由保留占位兼容即可。</li>
+        <li><strong>禁改公共门禁与共享测试底座</strong>：禁止修改 <code>vitest.config.ts</code> 或 <code>scripts/verify-*.ts</code>，禁止跨包复制 test helpers。</li>
+      </ul>
+    </div>
+  </section>
+
+  <footer>
+    <span>权威工程文档：<code>.agents/notes/implemented/architecture/2026-12-02-sources-ingest-bilibili-llamaindex-frontend.md</code></span>
+    <span>视觉基线：<code>Design/zhizhi-web-prototype-v3.2.html</code> · <code>docs/DESIGN_SYSTEM_TECH_SPEC.md</code></span>
+  </footer>
+</main>
+
+<script>
+(() => {
+  const key = 'zhizhi_sources_plan_checks_v1'
+  const boxes = Array.from(document.querySelectorAll('#checklist input[type="checkbox"]'))
+  try {
+    const saved = JSON.parse(localStorage.getItem(key) || '{}')
+    boxes.forEach(b => { if (saved[b.dataset.k]) b.checked = true })
+  } catch {}
+  boxes.forEach(b => b.addEventListener('change', () => {
+    try {
+      const next = {}
+      boxes.forEach(x => { next[x.dataset.k] = x.checked })
+      localStorage.setItem(key, JSON.stringify(next))
+    } catch {}
+  }))
+})()
+</script>
+</body>
+</html>

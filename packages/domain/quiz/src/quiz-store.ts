@@ -2,7 +2,7 @@ import { and, eq, sql } from 'drizzle-orm'
 import type { runPiSubLoopTask } from '@zhizhi/agent-runtime'
 import { asBrand, mintQuestionId, type CardId, type QuestionId, type WrongBookId } from '@zhizhi/brand'
 import {
-  DrawnQuestionSchema, McqQuestionPayloadSchema, QuizAttemptSchema, WrongBookEntrySchema, type TenantContext,
+  DrawnQuestionSchema, McqQuestionPayloadSchema, QuizAttemptSchema, WrongBookEntrySchema, type ModelKeyScene, type TenantContext,
 } from '@zhizhi/contracts'
 import {
   cardQuestions, quizAttempts, userMemories, users, wikiCards, wikiCardVersions, withTenant, wrongBook,
@@ -17,6 +17,7 @@ import type { GeneratedQuestion } from './quiz-llm.ts'
 export interface QuizDomainDeps {
   readonly dbHandle: DatabaseHandle
   readonly storage: StorageProvider
+  readonly decryptSecret?: (secret: string, tenant: TenantContext, scene: ModelKeyScene) => string
   readonly runSubLoop?: typeof runPiSubLoopTask
 }
 

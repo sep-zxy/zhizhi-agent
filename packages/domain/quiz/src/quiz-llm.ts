@@ -7,7 +7,7 @@ import { ZhizhiError } from '@zhizhi/errors'
 import { normalizeCoverage } from './quiz-store.ts'
 import type { QuizDomainDeps, QuizReader } from './quiz-store.ts'
 
-const routePriority = ['quiz_gen', 'sub_loop', 'main_loop']
+const routePriority = ['quiz_gen', 'sub_loop', 'main_loop'] as const
 const option = McqOptionSchema.extend({ text: z.string().trim().min(1) }).strict()
 const ModelQuestion = z.strictObject({
   dimension: QuizDimensionSchema,
@@ -39,15 +39,19 @@ interface Prompt {
   readonly avoidCoverage?: readonly string[]
 }
 
-export async function readQuizRoute(db: QuizReader, tenant: TenantContext): Promise<ModelRouteSpec | undefined> {
+export async function readQuizRoute(
+  db: QuizReader, tenant: TenantContext, decryptSecret: QuizDomainDeps['decryptSecret'],
+): Promise<ModelRouteSpec | undefined> {
   const rows = await db.select({
     scene: userApiKeys.scene, provider: userApiKeys.provider, modelId: userApiKeys.modelId,
-    apiKey: userApiKeys.encryptedSecret, baseUrl: userApiKeys.baseUrl,
-  }).from(userApiKeys).where(and(eq(userApiKeys.userId, tenant.userId), inArray(userApiKeys.scene, routePriority)))
+    encryptedSecret: userApiKeys.encryptedSecret, baseUrl: userApiKeys.baseUrl,
+  }).from(userApiKeys).where(and(eq(userApiKeys.userId, tenant.userId), inArray(userApiKeys.scene, [...routePriority])))
   for (const scene of routePriority) {
     const row = rows.find(candidate => candidate.scene === scene)
-    if (row) return {
-      provider: row.provider, modelId: row.modelId, apiKey: row.apiKey,
+    if (!row) continue
+    if (!decryptSecret) throw new ZhizhiError({ code: 'INTERNAL_ERROR', message: 'Model credential decryption is unavailable' })
+    return {
+      provider: row.provider, modelId: row.modelId, apiKey: decryptSecret(row.encryptedSecret, tenant, scene),
       ...(row.baseUrl === null ? {} : { baseUrl: row.baseUrl }),
     }
   }
