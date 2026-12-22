@@ -30,6 +30,8 @@ import { FfmpegKeyframeExtractor } from '@zhizhi/cap-media-frames'
 import {
   CanvasSlotStateSchema,
   ChatTurnRequestSchema,
+  GIT_SUMMARY_INGEST_PATH,
+  LOCAL_FILE_INGEST_PATH,
   PageSceneSchema,
   SourceDispositionSchema,
   SourceTypeSchema,
@@ -67,9 +69,12 @@ import { isZhizhiError, ZhizhiError } from '@zhizhi/errors'
 import { IngestPipelineService } from '@zhizhi/ingest-pipeline'
 import { DbJobQueue } from '@zhizhi/jobs'
 import { createDouyinPluginFromEnv } from '@zhizhi/plugin-douyin'
+import { createLocalFilePlugin } from '@zhizhi/plugin-local-file'
 import { SourcePluginRegistry } from '@zhizhi/plugin-sdk'
 import type { StorageProvider } from '@zhizhi/storage'
 import { authenticateUser, registerUser, signAccessToken, verifyAccessToken } from './auth.ts'
+import { createGitCollectorPatRoutes, createGitSummaryRoutes, GIT_COLLECTOR_PATS_SUBPATH } from './git-collector-routes.ts'
+import { createLocalFileRoutes } from './local-file-routes.ts'
 import { createQuizRoutes, createWrongBookRoutes } from './quiz-routes.ts'
 import { createWikiRoutes } from './wiki-routes.ts'
 
@@ -112,7 +117,7 @@ const SaveCanvasStateBodySchema = z.object({
 })
 
 const IngestSourceBodySchema = z.object({
-  sourceType: SourceTypeSchema.default('video_note'),
+  sourceType: SourceTypeSchema.exclude(['git_summary']).default('video_note'),
   titleHint: z.string().min(1).max(200).optional(),
   url: z.string().url().optional(),
   rawText: z.string().min(1).optional(),
@@ -444,6 +449,11 @@ export function createServerApp(deps: ServerDependencies): Hono<{ Variables: App
   })
 
   protectedApi.route('/wiki', createWikiRoutes(deps))
+  protectedApi.route(GIT_COLLECTOR_PATS_SUBPATH, createGitCollectorPatRoutes(deps.dbHandle))
+
+  // The ingest routes verify scoped PATs, not the JWT used by the rest of /api/v1.
+  app.route(GIT_SUMMARY_INGEST_PATH, createGitSummaryRoutes(deps))
+  app.route(LOCAL_FILE_INGEST_PATH, createLocalFileRoutes(deps))
   protectedApi.route('/quiz', createQuizRoutes(deps))
   protectedApi.route('/wrong-book', createWrongBookRoutes(deps))
   app.route('/api/v1', protectedApi)
@@ -483,6 +493,7 @@ export function createDefaultDependencies(
   const jobs = new DbJobQueue(dbHandle)
   const plugins = new SourcePluginRegistry()
   plugins.register(createDouyinPluginFromEnv(env))
+  plugins.register(createLocalFilePlugin())
 
   const ingestPipeline = new IngestPipelineService({
     dbHandle,

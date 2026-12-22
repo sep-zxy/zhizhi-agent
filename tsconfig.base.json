@@ -32,6 +32,7 @@
       "@zhizhi/plugin-sdk": ["./packages/ingest/plugin-sdk/src/index.ts"],
       "@zhizhi/ingest-pipeline": ["./packages/ingest/pipeline/src/index.ts"],
       "@zhizhi/plugin-douyin": ["./packages/ingest/plugin-douyin/src/index.ts"],
+      "@zhizhi/plugin-local-file": ["./packages/ingest/plugin-local-file/src/index.ts"],
       "@zhizhi/agent-runtime": ["./packages/agent/runtime/src/index.ts"],
       "@zhizhi/client-core": ["./packages/client/core/src/index.ts"]
     }

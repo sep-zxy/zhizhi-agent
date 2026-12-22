@@ -1,5 +1,7 @@
 import { useCallback, useEffect, useRef, useState, type ReactElement, type ReactNode } from 'react'
 import { Link, useSearchParams } from 'react-router'
+import { GitCollectorPanel } from './GitCollectorPanel.tsx'
+import { GitWikiCardDraft, type GitWikiSaveState } from './GitWikiCardDraft.tsx'
 import { MarkdownPreview } from './MarkdownPreview.tsx'
 import { SourceCardStack } from './SourceCardStack.tsx'
 import { useSourceAccount } from './SourceAccount.tsx'
@@ -8,6 +10,8 @@ import {
   type ClientJobItem,
   type ClientSourceItem,
 } from '@zhizhi/client-core'
+
+type SourceId = ClientSourceItem['id']
 
 const SAMPLE_DOUYIN_INPUT =
   '5.89 复制打开抖音，看看【RabbittuX的作品】数万人催更的Purrge win版本来啦 # AI... https://v.douyin.com/enP6_nqH4bQ/ m@Q.kP 06/16 :0pm mDU:/'
@@ -18,6 +22,12 @@ function formatTimestamp(sec: number | undefined): string {
   const mm = String(Math.floor(total / 60)).padStart(2, '0')
   const ss = String(total % 60).padStart(2, '0')
   return `${mm}:${ss}`
+}
+
+function gitCommitRange(source: ClientSourceItem): string {
+  const prefix = 'commit:'
+  const range = source.frontmatterJson.originRef.anchors.find(anchor => anchor.startsWith(prefix))?.slice(prefix.length)
+  return range || '未记录'
 }
 
 function SourceEmptyState({ children }: { children: ReactNode }) {
@@ -33,17 +43,27 @@ export function SourcesScenePage(): ReactElement {
   const showJobs = params.get('view') === 'jobs'
   const loginUrl = showJobs ? '/settings?from=jobs' : '/settings?from=sources'
   const [expired, setExpired] = useState(false)
-  const active = useRef(false)
+  const currentSession = useRef(session)
   useEffect(() => {
-    active.current = true
-    return () => { active.current = false }
-  }, [])
+    currentSession.current = session
+    return () => {
+      if (currentSession.current === session) currentSession.current = null
+    }
+  }, [session])
+
+  const handleSessionExpired = useCallback((token: string): void => {
+    if (currentSession.current?.accessToken !== token) return
+    updateSession(null)
+    setExpired(true)
+  }, [updateSession])
 
   const [jobs, setJobs] = useState<ClientJobItem[]>([])
   const [sources, setSources] = useState<ClientSourceItem[]>([])
   const [cardRefresh, setCardRefresh] = useState(0)
-  const [selectedSourceId, setSelectedSourceId] = useState<string | null>(null)
+  const [selectedSourceId, setSelectedSourceId] = useState<SourceId | null>(null)
   const [previewMode, setPreviewMode] = useState<'rendered' | 'raw' | 'json'>('rendered')
+  const [wikiSaveStates, setWikiSaveStates] = useState<ReadonlyMap<SourceId, GitWikiSaveState>>(() => new Map())
+  const wikiSaveLocks = useRef(new Set<SourceId>())
 
   const [submitting, setSubmitting] = useState(false)
   const [statusNotice, setStatusNotice] = useState<string | null>(null)
@@ -51,11 +71,14 @@ export function SourcesScenePage(): ReactElement {
   const [trackingJobId, setTrackingJobId] = useState<string | null>(null)
 
   const refreshAll = useCallback(async (token: string): Promise<void> => {
+    const requestSession = currentSession.current
+    if (requestSession?.accessToken !== token) return
     try {
       const [jobList, sourceList] = await Promise.all([
         api.listJobs(token),
         api.listSources(token),
       ])
+      if (currentSession.current !== requestSession) return
       const reversedJobs = [...jobList].reverse()
       setJobs(reversedJobs)
       setSources(sourceList)
@@ -76,15 +99,14 @@ export function SourcesScenePage(): ReactElement {
         })
       }
     } catch (err) {
+      if (currentSession.current !== requestSession) return
       if (err instanceof ZhizhiApiError && err.status === 401) {
-        if (!active.current) return
-        updateSession(null)
-        setExpired(true)
+        handleSessionExpired(token)
         return
       }
       setErrorNotice(err instanceof Error ? err.message : String(err))
     }
-  }, [api, trackingJobId, updateSession])
+  }, [api, handleSessionExpired, trackingJobId])
 
   useEffect(() => {
     if (!session) return
@@ -101,7 +123,7 @@ export function SourcesScenePage(): ReactElement {
   }, [hasActiveJobs, refreshAll, session, trackingJobId])
 
   async function handleIngestSubmit(): Promise<void> {
-    if (!session) return
+    if (!session || currentSession.current !== session) return
     const text = shareInput.trim()
     if (!text) {
       setErrorNotice('请先粘贴抖音分享口令或视频/图文链接。')
@@ -122,7 +144,7 @@ export function SourcesScenePage(): ReactElement {
         runNow: false,
       })
 
-      if (!active.current) return
+      if (currentSession.current !== session) return
       setTrackingJobId(res.jobId)
       if (res.job?.result?.sourceId) {
         setSelectedSourceId(res.job.result.sourceId)
@@ -132,13 +154,48 @@ export function SourcesScenePage(): ReactElement {
       setShareInput('')
       await refreshAll(session.accessToken)
     } catch (err) {
-      setErrorNotice(err instanceof Error ? err.message : String(err))
+      if (currentSession.current === session) setErrorNotice(err instanceof Error ? err.message : String(err))
     } finally {
-      setSubmitting(false)
+      if (currentSession.current === session) setSubmitting(false)
+    }
+  }
+
+  async function saveDraftWikiCard(source: ClientSourceItem, title: string, bodyMarkdown: string): Promise<void> {
+    if (!session || currentSession.current !== session || wikiSaveLocks.current.has(source.id)) return
+    // Keep the lock across source selection changes and after success, not just until the form rerenders.
+    wikiSaveLocks.current.add(source.id)
+    setWikiSaveStates(previous => new Map(previous).set(source.id, { status: 'saving' }))
+    try {
+      const card = await api.createWikiCard(session.accessToken, {
+        title,
+        bodyMarkdown,
+        sourceRefs: [{ sourceId: source.id, title: source.title }],
+      })
+      if (currentSession.current !== session) return
+      setWikiSaveStates(previous => new Map(previous).set(source.id, { status: 'saved', cardId: card.id, title: card.title }))
+      setCardRefresh(value => value + 1)
+    } catch (err) {
+      if (currentSession.current !== session) return
+      wikiSaveLocks.current.delete(source.id)
+      if (err instanceof ZhizhiApiError && err.status === 401) {
+        handleSessionExpired(session.accessToken)
+        return
+      }
+      const message = err instanceof ZhizhiApiError && err.code === 'VALIDATION_FAILED'
+        ? '请检查标题与 Markdown 内容后再保存。'
+        : '未能确认保存结果。重试前请先核对知识卡是否已创建。'
+      setWikiSaveStates(previous => new Map(previous).set(source.id, { status: 'error', message }))
     }
   }
 
   const selectedSource = sources.find(s => s.id === selectedSourceId) ?? sources[0] ?? null
+  const isGitSource = selectedSource?.sourceType === 'git_summary'
+  const canSaveDraft = selectedSource?.disposition === 'wiki_card'
+    && (isGitSource || selectedSource.sourceType === 'local_file')
+  const draftSaveState = selectedSource && canSaveDraft ? wikiSaveStates.get(selectedSource.id) : undefined
+  const draftLabel = canSaveDraft
+    ? (draftSaveState?.status === 'saved' ? '已保存知识卡' : '知识卡草稿')
+    : '知识卡草稿（未写正式库）'
   const selectedSourceJob = selectedSource
     ? jobs.find(j => j.result?.sourceId === selectedSource.id) ?? null
     : null
@@ -219,13 +276,25 @@ export function SourcesScenePage(): ReactElement {
           <section className="glass stack source-list-panel">
             <div className="row-between"><h2>知识来源</h2>{session && <span className="caption muted">{sources.length} 份资料</span>}</div>
             <div className="stack grow source-directory">
-              {session && sources.length ? sources.map(src => (
-                <button key={src.id} className={`list-button ${src.id === selectedSource?.id ? 'selected' : ''}`}
-                  aria-pressed={src.id === selectedSource?.id} onClick={() => setSelectedSourceId(src.id)}>
-                  <span className="tag">{src.pluginId}</span><h3>{src.title}</h3>
-                  <span className="caption muted">{src.frontmatterJson.assets.length} 张图 · {src.disposition}</span>
-                </button>
-              )) : <SourceEmptyState>{session ? <p>暂无资料，可以从下方导入第一份。</p> :
+              {session && sources.length ? sources.map((src) => {
+                const isSelected = src.id === selectedSource?.id
+                const isGit = src.sourceType === 'git_summary'
+                const commitRange = isGit ? gitCommitRange(src) : null
+                return (
+                  <button key={src.id} className={`list-button ${isSelected ? 'selected' : ''}`}
+                    aria-pressed={isSelected} onClick={() => setSelectedSourceId(src.id)}>
+                    <span className="tag">{isGit ? 'Git' : src.pluginId}</span><h3>{src.title}</h3>
+                    {isGit ? (
+                      <span className="caption muted">仓库：{src.frontmatterJson.originRef.label}</span>
+                    ) : (
+                      <span className="caption muted">{src.frontmatterJson.assets.length} 张图 · {src.disposition}</span>
+                    )}
+                    {commitRange ? (
+                      <span className="caption muted">Commit 范围：<code>{commitRange}</code></span>
+                    ) : null}
+                  </button>
+                )
+              }) : <SourceEmptyState>{session ? <p>暂无资料，可以从下方导入第一份。</p> :
                 <Link className="text-btn" to={loginUrl}>{expired ? '登录已过期，重新登录' : '登录查看我的来源'}</Link>}</SourceEmptyState>}
             </div>
           </section>
@@ -236,10 +305,10 @@ export function SourcesScenePage(): ReactElement {
                 <div className="min-w-0 flex-1">
                   <div className="flex flex-wrap items-center gap-1.5">
                     <span className="rounded-full bg-leaf px-2 py-0.5 font-mono text-[11px] font-medium text-ink">
-                      {selectedSource.pluginId}
+                      {isGitSource ? 'Git 摘要' : selectedSource.pluginId}
                     </span>
                     <span className="rounded-full bg-amber px-2 py-0.5 text-[11px] font-medium text-warn">
-                      {selectedSource.disposition === 'wiki_card' ? '知识卡草稿（未写正式库）' : selectedSource.disposition}
+                      {selectedSource.disposition === 'wiki_card' ? draftLabel : selectedSource.disposition}
                     </span>
                     {selectedSource.frontmatterJson.parseTrace?.subLoopModel ? (
                       <span className="rounded-full bg-mist px-2 py-0.5 font-mono text-[11px] text-info">
@@ -252,8 +321,10 @@ export function SourcesScenePage(): ReactElement {
                     </span>
                   </div>
                   <div className="mt-1 flex flex-wrap items-center gap-x-3 gap-y-1 text-xs text-muted">
-                    <span>{selectedSource.frontmatterJson.originRef.label}</span>
-                    {selectedSource.frontmatterJson.originRef.url ? (
+                    <span className="min-w-0 break-words">
+                      {isGitSource ? '仓库：' : ''}{selectedSource.frontmatterJson.originRef.label}
+                    </span>
+                    {!isGitSource && selectedSource.frontmatterJson.originRef.url ? (
                       <a
                         href={selectedSource.frontmatterJson.originRef.url}
                         target="_blank"
@@ -265,6 +336,11 @@ export function SourcesScenePage(): ReactElement {
                     ) : null}
                     <span className="font-mono text-[11px]">sourceId={selectedSource.id}</span>
                   </div>
+                  {isGitSource ? (
+                    <p className="mt-1 break-all text-xs text-muted">
+                      Commit 范围：<code>{gitCommitRange(selectedSource)}</code>
+                    </p>
+                  ) : null}
                 </div>
 
                 {/* 视图切换：Markdown 渲染 / 原始 MD / 元数据 JSON */}
@@ -291,6 +367,18 @@ export function SourcesScenePage(): ReactElement {
                   ))}
                 </div>
               </div>
+
+              {selectedSource && canSaveDraft ? (
+                <GitWikiCardDraft
+                  key={selectedSource.id}
+                  source={selectedSource}
+                  saveState={draftSaveState}
+                  onSave={(title, bodyMarkdown) => saveDraftWikiCard(selectedSource, title, bodyMarkdown)}
+                  renderPreview={markdown => (
+                    <MarkdownPreview markdown={markdown} accessToken={session.accessToken} api={api} allowRemoteImages={false} />
+                  )}
+                />
+              ) : null}
 
               {/* 若本次任务存在降级告警，顶部直接提示 */}
               {selectedSourceJob?.result?.warnings && selectedSourceJob.result.warnings.length > 0 ? (
@@ -351,6 +439,7 @@ export function SourcesScenePage(): ReactElement {
                     markdown={selectedSource.standardMarkdown}
                     accessToken={session.accessToken}
                     api={api}
+                    allowRemoteImages={!isGitSource}
                   />
                 ) : null}
 
@@ -398,6 +487,15 @@ export function SourcesScenePage(): ReactElement {
             </button> : <Link className="btn dark compact" to={loginUrl}>导入资料</Link>}
           </div>
         </section>
+
+        {session ? (
+          <GitCollectorPanel
+            key={session.user.userId}
+            api={api}
+            accessToken={session.accessToken}
+            onSessionExpired={handleSessionExpired}
+          />
+        ) : null}
       </>}
       {session && statusNotice && <p className="notice" role="status">{statusNotice}{!showJobs &&
         <Link className="text-btn ml-2" to="/sources?view=jobs">查看进度 →</Link>}</p>}

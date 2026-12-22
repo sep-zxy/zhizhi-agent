@@ -7,19 +7,23 @@ export function MarkdownPreview({
   markdown,
   accessToken,
   api,
+  allowRemoteImages = true,
 }: {
   readonly markdown: string
   readonly accessToken: string
   readonly api: ZhizhiApiClient
+  readonly allowRemoteImages?: boolean
 }): ReactElement {
   return (
     <div className="space-y-3 text-sm leading-7 text-ink">
       <Markdown
         remarkPlugins={[remarkGfm]}
-        urlTransform={(url) => {
+        urlTransform={(url, attribute) => {
           if (url.startsWith('asset://')) {
             return api.resolveAssetUrl(accessToken, url)
           }
+          // Git drafts should not cause network requests to external image hosts on preview.
+          if (attribute === 'src' && !allowRemoteImages) return ''
           if (/^(https?:\/\/|mailto:|\/)/i.test(url)) {
             return url
           }

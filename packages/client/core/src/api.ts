@@ -1,15 +1,22 @@
+import type { PatId, SourceId } from '@zhizhi/brand'
 import {
+  CreateGitCollectorPatInputSchema,
+  CreateGitCollectorPatResultSchema,
+  CreateWikiCardInputSchema,
+  GIT_COLLECTOR_PATS_PATH,
+  ListGitCollectorPatsResultSchema,
   SourceDispositionSchema,
   SourceIdSchema,
   SourceTypeSchema,
   StandardMarkdownFrontmatterSchema,
   WikiCardDetailSchema,
   WikiCardSummarySchema,
-  type WikiCardDetail,
-  type WikiCardSummary,
+  type GitCollectorPatSummary,
   type SourceDisposition,
   type SourceType,
   type StandardMarkdownFrontmatter,
+  type WikiCardDetail,
+  type WikiCardSummary,
 } from '@zhizhi/contracts'
 import { z } from 'zod'
 
@@ -40,12 +47,12 @@ export interface PluginHealthItem {
 export interface WikiCardDraftSummary {
   readonly title: string
   readonly bodyMarkdown: string
-  readonly sourceId: string
+  readonly sourceId: SourceId
   readonly requiresUserSave: true
 }
 
 export interface SourceJobResult {
-  readonly sourceId?: string
+  readonly sourceId?: SourceId
   readonly disposition?: SourceDisposition
   readonly warnings?: readonly string[]
   readonly wikiCardDraft?: WikiCardDraftSummary
@@ -63,7 +70,7 @@ export interface ClientJobItem {
 }
 
 export interface ClientSourceItem {
-  readonly id: z.infer<typeof SourceIdSchema>
+  readonly id: SourceId
   readonly userId: string
   readonly pluginId: string
   readonly sourceType: SourceType
@@ -128,12 +135,12 @@ const PluginHealthItemSchema = z.object({
 const WikiCardDraftSchema = z.object({
   title: z.string(),
   bodyMarkdown: z.string(),
-  sourceId: z.string(),
+  sourceId: SourceIdSchema,
   requiresUserSave: z.literal(true),
 })
 
 const SourceJobResultSchema = z.object({
-  sourceId: z.string().optional(),
+  sourceId: SourceIdSchema.optional(),
   disposition: SourceDispositionSchema.optional(),
   warnings: z.array(z.string()).optional(),
   wikiCardDraft: WikiCardDraftSchema.optional(),
@@ -296,6 +303,46 @@ export class ZhizhiApiClient {
     return parsed.sources
   }
 
+  async listGitCollectorPats(accessToken: string, signal?: AbortSignal): Promise<GitCollectorPatSummary[]> {
+    const raw = await this.requestJson(GIT_COLLECTOR_PATS_PATH, {
+      accessToken,
+      cache: 'no-store',
+      ...(signal ? { signal } : {}),
+    })
+    return parseOrThrow(ListGitCollectorPatsResultSchema, raw, 'Invalid Git collector PAT list').pats
+  }
+
+  async createGitCollectorPat(
+    accessToken: string,
+    input: z.input<typeof CreateGitCollectorPatInputSchema>,
+    signal?: AbortSignal,
+  ): Promise<z.output<typeof CreateGitCollectorPatResultSchema>> {
+    const body = parseOrThrow(CreateGitCollectorPatInputSchema, input, 'Invalid Git collector PAT settings', 'VALIDATION_FAILED')
+    const raw = await this.requestJson(GIT_COLLECTOR_PATS_PATH, {
+      method: 'POST',
+      accessToken,
+      body,
+      cache: 'no-store',
+      ...(signal ? { signal } : {}),
+    })
+    return parseOrThrow(CreateGitCollectorPatResultSchema, raw, 'Invalid Git collector PAT response')
+  }
+
+  async revokeGitCollectorPat(accessToken: string, patId: PatId, signal?: AbortSignal): Promise<void> {
+    await this.requestJson(`${GIT_COLLECTOR_PATS_PATH}/${encodeURIComponent(patId)}`, {
+      method: 'DELETE',
+      accessToken,
+      cache: 'no-store',
+      ...(signal ? { signal } : {}),
+    })
+  }
+
+  async createWikiCard(accessToken: string, input: z.input<typeof CreateWikiCardInputSchema>): Promise<WikiCardDetail> {
+    const body = parseOrThrow(CreateWikiCardInputSchema, input, 'Invalid Wiki card input', 'VALIDATION_FAILED')
+    const raw = await this.requestJson('/api/v1/wiki/cards', { method: 'POST', accessToken, body })
+    return parseOrThrow(z.object({ card: WikiCardDetailSchema }), raw, 'Invalid Wiki card response').card
+  }
+
   async listSourceCards(accessToken: string, sourceId: ClientSourceItem['id']): Promise<WikiCardSummary[]> {
     const query = new URLSearchParams({ sourceId })
     const raw = await this.requestJson(`/api/v1/wiki/cards?${query}`, { accessToken })
@@ -324,6 +371,8 @@ export class ZhizhiApiClient {
       readonly method?: 'GET' | 'POST' | 'PUT' | 'DELETE'
       readonly accessToken?: string
       readonly body?: unknown
+      readonly cache?: RequestCache
+      readonly signal?: AbortSignal
     } = {},
   ): Promise<Record<string, unknown>> {
     const headers: Record<string, string> = {}
@@ -338,6 +387,8 @@ export class ZhizhiApiClient {
       method: options.method ?? 'GET',
       headers,
       ...(options.body !== undefined ? { body: JSON.stringify(options.body) } : {}),
+      ...(options.cache ? { cache: options.cache } : {}),
+      ...(options.signal ? { signal: options.signal } : {}),
     })
 
     const text = await res.text()
@@ -386,10 +437,15 @@ function toClientJob(raw: z.infer<typeof ClientJobItemSchema>): ClientJobItem {
   }
 }
 
-function parseOrThrow<T>(schema: z.ZodType<T>, value: unknown, fallbackMessage: string): T {
+function parseOrThrow<T>(
+  schema: z.ZodType<T>,
+  value: unknown,
+  fallbackMessage: string,
+  code: 'SCHEMA_INVALID' | 'VALIDATION_FAILED' = 'SCHEMA_INVALID',
+): T {
   const parsed = schema.safeParse(value)
   if (!parsed.success) {
-    throw new ZhizhiApiError('SCHEMA_INVALID', fallbackMessage, 422)
+    throw new ZhizhiApiError(code, fallbackMessage, 422)
   }
   return parsed.data
 }

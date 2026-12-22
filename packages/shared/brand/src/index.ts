@@ -6,6 +6,7 @@ declare const brandSymbol: unique symbol
 export type Branded<T extends string, B extends string> = T & { readonly [brandSymbol]: B }
 
 export type UserId = Branded<string, 'UserId'>
+export type PatId = Branded<string, 'PatId'>
 export type SourceId = Branded<string, 'SourceId'>
 export type CardId = Branded<string, 'CardId'>
 export type CardVersionId = Branded<string, 'CardVersionId'>
@@ -58,6 +59,7 @@ export function asBrand<T extends Branded<string, string>>(value: string): T {
 }
 
 export const mintUserId = (): UserId => mintId<UserId>('usr')
+export const mintPatId = (): PatId => mintId<PatId>('pat')
 export const mintSourceId = (): SourceId => mintId<SourceId>('src')
 export const mintCardId = (): CardId => mintId<CardId>('crd')
 export const mintCardVersionId = (): CardVersionId => mintId<CardVersionId>('cvr')

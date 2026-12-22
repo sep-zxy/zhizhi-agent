@@ -1,0 +1,9 @@
+{
+  "repoLabel": "Fixture alias",
+  "commitRange": "ce7cd824a1f750126f63c2d96b79532d84d69255..fadcbc814ad32788a1589cceadefdd32abf2a8cd",
+  "commitMessages": [
+    "Set value\n\nA synthetic note."
+  ],
+  "filteredDiff": "diff --git a/src/main.txt b/src/main.txt\nindex 08fe272..e039be3 100644\n--- a/src/main.txt\n+++ b/src/main.txt\n@@ -1 +1 @@\n-first line\n+second line\n",
+  "projectBrief": "Top level: README.md, src/\nREADME headings:\n- Fixture project"
+}

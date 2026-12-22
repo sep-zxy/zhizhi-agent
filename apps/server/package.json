@@ -22,6 +22,7 @@
     "@zhizhi/ingest-pipeline": "workspace:*",
     "@zhizhi/jobs": "workspace:*",
     "@zhizhi/plugin-douyin": "workspace:*",
+    "@zhizhi/plugin-local-file": "workspace:*",
     "@zhizhi/plugin-sdk": "workspace:*",
     "@zhizhi/storage": "workspace:*",
     "drizzle-orm": "^0.45.4",

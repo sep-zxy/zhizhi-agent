@@ -247,6 +247,8 @@ export interface SubLoopTaskParams {
   readonly userPrompt: string
   readonly modelRoute?: ModelRouteSpec
   readonly maxTokens?: number
+  readonly signal?: AbortSignal
+  readonly requireLiveProvider?: boolean
 }
 
 export interface SubLoopTaskResult {
@@ -263,7 +265,11 @@ export interface SubLoopTaskResult {
  * 与主循环对话上下文完全隔离。
  */
 export async function runPiSubLoopTask(params: SubLoopTaskParams): Promise<SubLoopTaskResult> {
+  params.signal?.throwIfAborted()
   const target = resolvePiModelTarget(params.modelRoute)
+  if (params.requireLiveProvider && target.isFaux) {
+    throw new ZhizhiError({ code: 'PLUGIN_UNAVAILABLE', message: 'A live sub-loop model must be configured' })
+  }
   const response = await target.models.completeSimple(
     target.model,
     {
@@ -279,8 +285,10 @@ export async function runPiSubLoopTask(params: SubLoopTaskParams): Promise<SubLo
     {
       ...(target.apiKey !== undefined ? { apiKey: target.apiKey } : {}),
       ...(params.maxTokens !== undefined ? { maxTokens: params.maxTokens } : {}),
+      ...(params.signal !== undefined ? { signal: params.signal } : {}),
     },
   )
+  params.signal?.throwIfAborted()
 
   if (response.stopReason === 'error') {
     throw new ZhizhiError({

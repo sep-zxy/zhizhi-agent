@@ -48,6 +48,34 @@ importers:
         specifier: ^4.6.7
         version: 4.6.7
 
+  apps/collector-desktop:
+    dependencies:
+      '@tauri-apps/api':
+        specifier: 2.13.0
+        version: 2.13.0
+      '@zhizhi/contracts':
+        specifier: workspace:*
+        version: link:../../packages/shared/contracts
+      react:
+        specifier: ^19.1.0
+        version: 19.3.1
+      react-dom:
+        specifier: ^19.1.0
+        version: 19.3.1(react@19.3.1)
+    devDependencies:
+      vite:
+        specifier: ^6.3.5
+        version: 6.4.6(@types/node@22.20.7)(jiti@2.7.0)(lightningcss@1.33.0)(tsx@4.23.15)(yaml@2.9.1)
+
+  apps/git-collector:
+    dependencies:
+      '@zhizhi/contracts':
+        specifier: workspace:*
+        version: link:../../packages/shared/contracts
+      '@zhizhi/errors':
+        specifier: workspace:*
+        version: link:../../packages/shared/errors
+
   apps/server:
     dependencies:
       '@hono/node-server':
@@ -92,6 +120,9 @@ importers:
       '@zhizhi/plugin-douyin':
         specifier: workspace:*
         version: link:../../packages/ingest/plugin-douyin
+      '@zhizhi/plugin-local-file':
+        specifier: workspace:*
+        version: link:../../packages/ingest/plugin-local-file
       '@zhizhi/plugin-sdk':
         specifier: workspace:*
         version: link:../../packages/ingest/plugin-sdk
@@ -207,6 +238,9 @@ importers:
 
   packages/client/core:
     dependencies:
+      '@zhizhi/brand':
+        specifier: workspace:*
+        version: link:../../shared/brand
       '@zhizhi/contracts':
         specifier: workspace:*
         version: link:../../shared/contracts
@@ -396,6 +430,21 @@ importers:
       zod:
         specifier: ^4.6.7
         version: 4.6.7
+
+  packages/ingest/plugin-local-file:
+    dependencies:
+      '@zhizhi/brand':
+        specifier: workspace:*
+        version: link:../../shared/brand
+      '@zhizhi/contracts':
+        specifier: workspace:*
+        version: link:../../shared/contracts
+      '@zhizhi/errors':
+        specifier: workspace:*
+        version: link:../../shared/errors
+      '@zhizhi/plugin-sdk':
+        specifier: workspace:*
+        version: link:../plugin-sdk
 
   packages/ingest/plugin-sdk:
     dependencies:
@@ -1615,6 +1664,9 @@ packages:
     resolution: {integrity: sha512-BCNiY0a1ZjdOHVqw7kyb7U72BwfMF3dfUuN+tQsLWky/J5JOI/r7abibglXfygrZhVO/3u3V+E25kkKTeMkXaQ==}
     peerDependencies:
       vite: ^5.2.0 || ^6 || ^7 || ^8
+
+  '@tauri-apps/api@2.13.0':
+    resolution: {integrity: sha512-O0uLpOZcFxbHMtkSv8sE6WNTuoUu4pOHtKQn0R6GPAFNJaOgaFa+LrR3emw1jRWA9ebVC8PZUS3Q2p881yFNrA==}
 
   '@types/babel__core@7.20.5':
     resolution: {integrity: sha512-qoQprZvz5wQFJwMDqeseRXWv3rqMvhgpbXFfVyWhbx9X47POIA6i/+dXefEmZKoAgOaTdaIgNSMqMIU61yRyzA==}
@@ -4181,6 +4233,8 @@ snapshots:
       '@tailwindcss/oxide': 4.3.5
       tailwindcss: 4.3.5
       vite: 6.4.6(@types/node@22.20.7)(jiti@2.7.0)(lightningcss@1.33.0)(tsx@4.23.15)(yaml@2.9.1)
+
+  '@tauri-apps/api@2.13.0': {}
 
   '@types/babel__core@7.20.5':
     dependencies:

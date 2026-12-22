@@ -20,6 +20,8 @@
     "packages/domain/*/tests/**/*.ts",
     "apps/server/src/**/*.ts",
     "apps/server/tests/**/*.ts",
+    "apps/git-collector/src/**/*.ts",
+    "apps/git-collector/tests/**/*.ts",
     "scripts/**/*.ts"
   ],
   "exclude": ["**/node_modules/**", "**/lib/**", "**/dist/**"]
