@@ -27,6 +27,7 @@ const SNAP_THRESHOLD_LOGICAL: f64 = 20.0;
 const HOVER_MARGIN_LOGICAL: f64 = 14.0;
 const DRAG_SETTLE_DELAY: Duration = Duration::from_millis(320);
 const COLLAPSE_DELAY: Duration = Duration::from_millis(420);
+const SUPPRESS_MOVE_WINDOW: Duration = Duration::from_millis(260);
 const WATCHER_TICK: Duration = Duration::from_millis(100);
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize)]
@@ -78,6 +79,9 @@ struct DockInner {
     last_moved_at: Option<Instant>,
     leave_since: Option<Instant>,
     anchor: Option<PhysicalPosition<i32>>,
+    dock_center: Option<i32>,
+    expected_pos: Option<PhysicalPosition<i32>>,
+    suppress_move_until: Option<Instant>,
 }
 
 pub struct FloatDockState {
@@ -100,6 +104,9 @@ impl FloatDockState {
                 last_moved_at: None,
                 leave_since: None,
                 anchor: None,
+                dock_center: None,
+                expected_pos: None,
+                suppress_move_until: None,
             }),
             suppress_move: AtomicBool::new(false),
         }
@@ -181,36 +188,44 @@ fn detect_edge(
     }
 }
 
+fn axis_center(pos: PhysicalPosition<i32>, size: PhysicalSize<u32>, edge: DockEdge) -> i32 {
+    match edge {
+        DockEdge::Left | DockEdge::Right => (i64::from(pos.y) + i64::from(size.height) / 2) as i32,
+        DockEdge::Top => (i64::from(pos.x) + i64::from(size.width) / 2) as i32,
+    }
+}
+
 fn compute_target_position(
     area: &PhysicalRect<i32, u32>,
-    current_pos: PhysicalPosition<i32>,
-    current_size: PhysicalSize<u32>,
     next_size: PhysicalSize<u32>,
     edge: Option<DockEdge>,
+    dock_center: Option<i32>,
     anchor: Option<PhysicalPosition<i32>>,
+    fallback_pos: PhysicalPosition<i32>,
 ) -> PhysicalPosition<i32> {
     let min_x = i64::from(area.position.x);
     let min_y = i64::from(area.position.y);
     let max_x = min_x + i64::from(area.size.width) - i64::from(next_size.width);
     let max_y = min_y + i64::from(area.size.height) - i64::from(next_size.height);
-    let center_x = i64::from(current_pos.x) + i64::from(current_size.width) / 2;
-    let center_y = i64::from(current_pos.y) + i64::from(current_size.height) / 2;
 
     match edge {
         Some(DockEdge::Left) => {
+            let center_y = i64::from(dock_center.unwrap_or(fallback_pos.y));
             let y = clamp_i64(center_y - i64::from(next_size.height) / 2, min_y, max_y);
             PhysicalPosition::new(area.position.x, y)
         }
         Some(DockEdge::Right) => {
+            let center_y = i64::from(dock_center.unwrap_or(fallback_pos.y));
             let y = clamp_i64(center_y - i64::from(next_size.height) / 2, min_y, max_y);
             PhysicalPosition::new(max_x.max(min_x) as i32, y)
         }
         Some(DockEdge::Top) => {
+            let center_x = i64::from(dock_center.unwrap_or(fallback_pos.x));
             let x = clamp_i64(center_x - i64::from(next_size.width) / 2, min_x, max_x);
             PhysicalPosition::new(x, area.position.y)
         }
         None => {
-            let base = anchor.unwrap_or(current_pos);
+            let base = anchor.unwrap_or(fallback_pos);
             let x = clamp_i64(i64::from(base.x), min_x, max_x);
             let y = clamp_i64(i64::from(base.y), min_y, max_y);
             PhysicalPosition::new(x, y)
@@ -234,21 +249,32 @@ fn apply_float_geometry(
         return;
     };
     let next_size = target_size(next_mode, edge, scale);
-    let anchor = {
-        let state = app.state::<Desktop>();
-        state
-            .float_dock
-            .inner
-            .lock()
-            .ok()
-            .and_then(|inner| inner.anchor)
-    };
-    let next_pos =
-        compute_target_position(&area, current_pos, current_size, next_size, edge, anchor);
-
     let state = app.state::<Desktop>();
+    let (anchor, dock_center) = {
+        let Ok(mut inner) = state.float_dock.inner.lock() else {
+            return;
+        };
+        let center = match edge {
+            Some(dock_edge) => {
+                let c = inner
+                    .dock_center
+                    .unwrap_or_else(|| axis_center(current_pos, current_size, dock_edge));
+                inner.dock_center = Some(c);
+                Some(c)
+            }
+            None => None,
+        };
+        inner.suppress_move_until = Some(Instant::now() + SUPPRESS_MOVE_WINDOW);
+        (inner.anchor, center)
+    };
+
     state.float_dock.suppress_move.store(true, Ordering::SeqCst);
     let _ = float.set_size(next_size);
+    // Read actual OS-enforced outer size (e.g. Win32 min width/height or DPI rounding)
+    // before positioning so the docked edge aligns flush without drift.
+    let actual_size = float.outer_size().unwrap_or(next_size);
+    let next_pos =
+        compute_target_position(&area, actual_size, edge, dock_center, anchor, current_pos);
     let _ = float.set_position(next_pos);
     state
         .float_dock
@@ -258,6 +284,8 @@ fn apply_float_geometry(
     if let Ok(mut inner) = state.float_dock.inner.lock() {
         inner.mode = next_mode;
         inner.edge = edge;
+        inner.expected_pos = Some(next_pos);
+        inner.suppress_move_until = Some(Instant::now() + SUPPRESS_MOVE_WINDOW);
         if edge.is_none() && next_mode == FloatMode::Compact {
             inner.anchor = Some(next_pos);
         }
@@ -301,6 +329,17 @@ pub fn on_float_moved(app: &AppHandle) {
     };
     let pos = float.outer_position().ok();
     if let Ok(mut inner) = state.float_dock.inner.lock() {
+        if inner
+            .suppress_move_until
+            .is_some_and(|until| Instant::now() < until)
+        {
+            return;
+        }
+        if let (Some(point), Some(expected)) = (pos, inner.expected_pos) {
+            if point == expected {
+                return;
+            }
+        }
         inner.last_moved_at = Some(Instant::now());
         inner.leave_since = None;
         if let Some(point) = pos {
@@ -343,8 +382,14 @@ pub fn start_dock_watcher(app: AppHandle) {
                     let detected = detect_edge(&area, pos, size, threshold);
                     let changed = detected != inner.edge;
                     inner.edge = detected;
-                    if detected.is_none() {
-                        inner.anchor = Some(pos);
+                    match detected {
+                        Some(dock_edge) => {
+                            inner.dock_center = Some(axis_center(pos, size, dock_edge));
+                        }
+                        None => {
+                            inner.dock_center = None;
+                            inner.anchor = Some(pos);
+                        }
                     }
                     Some((detected, changed))
                 } else {
@@ -514,6 +559,9 @@ pub fn show_float(app: &AppHandle) -> Result<(), String> {
             inner.anchor = Some(point);
             inner.edge = edge;
             inner.mode = initial_mode;
+            inner.dock_center = edge.map(|e| axis_center(point, size, e));
+            inner.expected_pos = Some(point);
+            inner.suppress_move_until = Some(Instant::now() + SUPPRESS_MOVE_WINDOW);
         }
     } else if let Some(primary) = float.primary_monitor().map_err(|_| window_error())? {
         let area = primary.work_area();
@@ -531,6 +579,9 @@ pub fn show_float(app: &AppHandle) -> Result<(), String> {
             inner.anchor = Some(point);
             inner.edge = None;
             inner.mode = FloatMode::Compact;
+            inner.dock_center = None;
+            inner.expected_pos = Some(point);
+            inner.suppress_move_until = Some(Instant::now() + SUPPRESS_MOVE_WINDOW);
         }
     }
     state
@@ -675,29 +726,92 @@ mod tests {
             position: PhysicalPosition::new(0, 0),
             size: PhysicalSize::new(1920, 1080),
         };
-        let tab = PhysicalSize::new(10, 60);
         let expanded = PhysicalSize::new(244, 132);
         let right_pos = compute_target_position(
             &area,
-            PhysicalPosition::new(1910, 400),
-            tab,
             expanded,
             Some(DockEdge::Right),
+            Some(430),
             None,
+            PhysicalPosition::new(1910, 400),
         );
         assert_eq!(right_pos.x, 1920 - 244);
+        assert_eq!(right_pos.y, 430 - 66);
         assert!(fits(&area, expanded, right_pos));
 
         let left_pos = compute_target_position(
             &area,
-            PhysicalPosition::new(0, 10),
-            tab,
             expanded,
             Some(DockEdge::Left),
+            Some(40),
             None,
+            PhysicalPosition::new(0, 10),
         );
         assert_eq!(left_pos.x, 0);
         assert_eq!(left_pos.y, 0);
         assert!(fits(&area, expanded, left_pos));
+    }
+
+    #[test]
+    fn repeated_top_and_right_dock_cycles_never_drift_even_with_os_min_size() {
+        let area = PhysicalRect {
+            position: PhysicalPosition::new(0, 0),
+            size: PhysicalSize::new(1920, 1080),
+        };
+        // Simulate Windows clamping small docked windows to a larger actual OS size.
+        let docked_top_actual = PhysicalSize::new(136, 39);
+        let expanded = PhysicalSize::new(244, 132);
+        let top_center = Some(600);
+        let p1 = compute_target_position(
+            &area,
+            docked_top_actual,
+            Some(DockEdge::Top),
+            top_center,
+            None,
+            PhysicalPosition::new(0, 0),
+        );
+        let p2 =
+            compute_target_position(&area, expanded, Some(DockEdge::Top), top_center, None, p1);
+        let p3 = compute_target_position(
+            &area,
+            docked_top_actual,
+            Some(DockEdge::Top),
+            top_center,
+            None,
+            p2,
+        );
+        assert_eq!(p1, p3);
+        assert_eq!(p1.y, 0);
+        assert_eq!(p2.y, 0);
+
+        let docked_right_actual = PhysicalSize::new(136, 60);
+        let right_center = Some(500);
+        let r1 = compute_target_position(
+            &area,
+            docked_right_actual,
+            Some(DockEdge::Right),
+            right_center,
+            None,
+            PhysicalPosition::new(0, 0),
+        );
+        let r2 = compute_target_position(
+            &area,
+            expanded,
+            Some(DockEdge::Right),
+            right_center,
+            None,
+            r1,
+        );
+        let r3 = compute_target_position(
+            &area,
+            docked_right_actual,
+            Some(DockEdge::Right),
+            right_center,
+            None,
+            r2,
+        );
+        assert_eq!(r1, r3);
+        assert_eq!(r1.x, 1920 - 136);
+        assert_eq!(r2.x, 1920 - 244);
     }
 }
