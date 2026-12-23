@@ -210,8 +210,9 @@ pub(crate) async fn finish_capture(
         if app.emit_to("main", "inbox-changed", ()).is_err() {
             eprintln!("Could not notify the inbox window about a saved item");
         }
+        let from_float = window.label() == "capture";
         if !is_edit {
-            crate::local_upload::auto_enqueue(&app, &item);
+            crate::local_upload::auto_enqueue(&app, &item, from_float);
         }
         Ok(item)
     })

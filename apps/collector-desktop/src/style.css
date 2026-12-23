@@ -119,9 +119,12 @@ pre { margin: 0; max-height: 34rem; overflow: auto; padding: 0.8rem; background:
 .float-dock-tab { display: grid; place-items: center; width: 100vw; height: 100vh; background: var(--green); cursor: pointer; }
 .float-dock-bar { width: 3px; height: 22px; border-radius: 999px; background: var(--on-green); opacity: 0.85; }
 .float-dock-tab[data-edge='top'] .float-dock-bar { width: 24px; height: 3px; }
-.float-pill { display: flex; align-items: center; justify-content: center; width: 100vw; height: 100vh; padding: 0 0.65rem; border: 1px solid var(--edge); background: var(--surface); cursor: move; user-select: none; }
+.float-pill { display: flex; align-items: center; justify-content: center; width: 100vw; height: 100vh; padding: 0 0.65rem; border: 1px solid var(--edge); background: var(--surface); cursor: move; user-select: none; transition: background-color 120ms ease, color 120ms ease, border-color 120ms ease; }
+.float-pill[data-dragging='true'] { border: 2px solid var(--green); background: var(--green); color: var(--on-green); cursor: copy; }
+.float-pill[data-error='true'] { border-color: var(--error); color: var(--error); }
 .float-pill .brand { gap: 0.45rem; font-size: 0.88rem; }
 .float-pill .brand > * { pointer-events: none; }
+.float-pill-drop-text, .float-pill-status { font-size: 0.88rem; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; pointer-events: none; }
 .float { display: grid; grid-template-rows: auto 1fr auto; gap: 0.4rem; padding: 0.45rem 0.55rem; border: 1px solid var(--edge); width: 100vw; height: 100vh; }
 .float-bar { gap: 0.4rem; }
 .float-bar .brand { align-self: stretch; flex: 1; gap: 0.4rem; font-size: 0.86rem; cursor: move; user-select: none; }

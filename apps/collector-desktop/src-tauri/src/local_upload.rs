@@ -547,7 +547,7 @@ async fn drain(app: AppHandle) {
     }
 }
 
-pub(crate) fn auto_enqueue(app: &AppHandle, item: &inbox::InboxItem) {
+pub(crate) fn auto_enqueue(app: &AppHandle, item: &inbox::InboxItem, force_upload: bool) {
     let state = app.state::<Desktop>();
     let current = {
         let Ok(db) = state.db() else {
@@ -558,7 +558,7 @@ pub(crate) fn auto_enqueue(app: &AppHandle, item: &inbox::InboxItem) {
             Err(_) => return,
         }
     };
-    if !current.input.upload_on_drop {
+    if !force_upload && !current.input.upload_on_drop {
         return;
     }
     if !state
@@ -566,6 +566,9 @@ pub(crate) fn auto_enqueue(app: &AppHandle, item: &inbox::InboxItem) {
         .status(&current.input.api_url)
         .unwrap_or(false)
     {
+        if force_upload {
+            emit(app, &UploadRecord::failed(item, "未登录，已存本机"));
+        }
         return;
     }
     if item.size_bytes > MAX_FILE_BYTES as i64 {

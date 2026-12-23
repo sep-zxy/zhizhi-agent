@@ -18,9 +18,8 @@ use tauri::{
 const MAIN: &str = "main";
 const FLOAT: &str = "capture";
 
-// Logical pixel sizes for the 3 floating window states.
+// Logical pixel sizes for the 2 floating window states (compact pill never enlarges).
 const COMPACT_SIZE: (f64, f64) = (144.0, 42.0);
-const EXPANDED_SIZE: (f64, f64) = (244.0, 132.0);
 const DOCKED_SIDE_SIZE: (f64, f64) = (10.0, 60.0);
 const DOCKED_TOP_SIZE: (f64, f64) = (68.0, 10.0);
 const SNAP_THRESHOLD_LOGICAL: f64 = 20.0;
@@ -61,7 +60,6 @@ impl DockEdge {
 #[serde(rename_all = "snake_case")]
 pub enum FloatMode {
     Compact,
-    Expanded,
     Docked,
 }
 
@@ -136,7 +134,6 @@ fn scaled_size(logical: (f64, f64), scale: f64) -> PhysicalSize<u32> {
 fn target_size(mode: FloatMode, edge: Option<DockEdge>, scale: f64) -> PhysicalSize<u32> {
     let logical = match mode {
         FloatMode::Compact => COMPACT_SIZE,
-        FloatMode::Expanded => EXPANDED_SIZE,
         FloatMode::Docked => match edge {
             Some(DockEdge::Top) => DOCKED_TOP_SIZE,
             _ => DOCKED_SIDE_SIZE,
@@ -412,14 +409,15 @@ pub fn start_dock_watcher(app: AppHandle) {
                 };
             }
             if detected_edge.is_some() {
-                apply_float_geometry(&app, &float, FloatMode::Expanded, detected_edge);
+                apply_float_geometry(&app, &float, FloatMode::Compact, detected_edge);
             } else if changed {
                 apply_float_geometry(&app, &float, FloatMode::Compact, None);
             }
             continue;
         }
 
-        // 2. Skip hover auto-collapse while user is actively dragging the window.
+        // 2. Skip hover auto-collapse while user is actively dragging the window,
+        //    or when undocked (undocked stays at compact size permanently).
         let (mode, edge, frontend_active, moving) = {
             let Ok(inner) = desktop.float_dock.inner.lock() else {
                 continue;
@@ -431,7 +429,7 @@ pub fn start_dock_watcher(app: AppHandle) {
                 inner.last_moved_at.is_some(),
             )
         };
-        if moving {
+        if moving || edge.is_none() {
             continue;
         }
 
@@ -441,14 +439,14 @@ pub fn start_dock_watcher(app: AppHandle) {
             (6.0 * scale).round() as i32
         };
         let near = cursor_near_window(&app, pos, size, margin);
-        let want_expanded = near || frontend_active;
+        let want_visible_pill = near || frontend_active;
 
-        if want_expanded {
+        if want_visible_pill {
             if let Ok(mut inner) = desktop.float_dock.inner.lock() {
                 inner.leave_since = None;
             }
-            if mode != FloatMode::Expanded {
-                apply_float_geometry(&app, &float, FloatMode::Expanded, edge);
+            if mode != FloatMode::Compact {
+                apply_float_geometry(&app, &float, FloatMode::Compact, edge);
             }
         } else {
             let should_collapse = {
@@ -463,15 +461,8 @@ pub fn start_dock_watcher(app: AppHandle) {
                     }
                 }
             };
-            if should_collapse {
-                let target_mode = if edge.is_some() {
-                    FloatMode::Docked
-                } else {
-                    FloatMode::Compact
-                };
-                if mode != target_mode {
-                    apply_float_geometry(&app, &float, target_mode, edge);
-                }
+            if should_collapse && mode != FloatMode::Docked {
+                apply_float_geometry(&app, &float, FloatMode::Docked, edge);
             }
         }
     });
@@ -479,14 +470,14 @@ pub fn start_dock_watcher(app: AppHandle) {
 
 #[tauri::command]
 pub fn set_float_active(app: AppHandle, state: State<'_, Desktop>, active: bool) {
-    let expand_needed = {
+    let reveal_needed = {
         let Ok(mut inner) = state.float_dock.inner.lock() else {
             return;
         };
         inner.frontend_active = active;
         if active {
             inner.leave_since = None;
-            if inner.mode != FloatMode::Expanded {
+            if inner.mode == FloatMode::Docked {
                 Some(inner.edge)
             } else {
                 None
@@ -495,10 +486,10 @@ pub fn set_float_active(app: AppHandle, state: State<'_, Desktop>, active: bool)
             None
         }
     };
-    if let Some(edge) = expand_needed {
+    if let Some(edge) = reveal_needed {
         if let Ok(float) = window(&app, FLOAT) {
             if float.is_visible().unwrap_or(false) {
-                apply_float_geometry(&app, &float, FloatMode::Expanded, edge);
+                apply_float_geometry(&app, &float, FloatMode::Compact, edge);
             }
         }
     }
