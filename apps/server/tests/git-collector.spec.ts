@@ -113,7 +113,7 @@ describe('Git collector ingest and scoped PAT', () => {
     const [stored] = await dbHandle.db.select().from(gitCollectorPats).where(eq(gitCollectorPats.id, pat.id))
     const tokenHash = createHash('sha256').update(token).digest('hex')
     expect(stored?.tokenHash).toBe(tokenHash)
-    expect(pat.scope).toBe('git:ingest')
+    expect(pat.scope).toBe('collector:ingest')
     const ownerList = await apiRequest(GIT_COLLECTOR_PATS_PATH, ownerJwt)
     const ownerText = await ownerList.text()
     expect(ownerText).not.toContain(token)

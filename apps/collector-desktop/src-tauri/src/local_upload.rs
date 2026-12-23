@@ -14,7 +14,7 @@ pub(crate) const MAX_FILE_BYTES: usize = 10 * 1024 * 1024;
 const MAX_TITLE_CHARS: usize = 200;
 
 const UNKNOWN: &str = "无法确认知枝是否已收到这份资料。请先到知枝来源页核对，不要直接重发。";
-const NO_TOKEN: &str = "请在设置中添加当前 API 地址的桌面上传令牌。";
+const NO_TOKEN: &str = "请先在设置中通过网页登录知枝账号。";
 const NO_API: &str = "请先保存知枝 API 地址。";
 const NO_PROVIDER: &str = "知枝尚未配置解析模型，未生成草稿。请先在知枝服务端配置解析模型。";
 const MODEL_FAILED: &str = "知枝的解析模型请求失败，未生成草稿。请稍后重试。";
@@ -23,7 +23,7 @@ const SERVER_FAILED: &str = "知枝处理请求失败，未生成草稿。请稍
 const REJECTED: &str = "知枝拒绝了这份资料，未生成草稿。请检查标题和文件内容。";
 const TOO_LARGE: &str = "资料超过 10 MiB 上传上限，仅保存在本机收件箱。";
 const TOO_LARGE_REMOTE: &str = "资料超过知枝 10 MiB 上传上限，未生成草稿。";
-const TOKEN_REJECTED: &str = "知枝没有接受上传令牌。请检查令牌是否过期或撤销。";
+const TOKEN_REJECTED: &str = "知枝登录凭据已失效或被撤销，请重新通过网页登录。";
 const NO_ENDPOINT: &str = "此 API 地址没有知枝本地上传入口。请核对服务地址和版本。";
 const RATE_LIMITED: &str = "知枝暂时限制了请求，请稍后重试。";
 const REDIRECTED: &str = "知枝返回了重定向。采集器没有跟随，请核对 API 地址。";

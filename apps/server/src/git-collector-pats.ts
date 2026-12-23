@@ -1,7 +1,8 @@
 import { createHash, randomBytes } from 'node:crypto'
-import { and, desc, eq, gt, isNull, sql } from 'drizzle-orm'
+import { and, desc, eq, gt, inArray, isNull, sql } from 'drizzle-orm'
 import { asBrand, mintPatId, type PatId, type UserId } from '@zhizhi/brand'
 import {
+  COLLECTOR_PAT_SCOPE,
   CollectorPatScopeSchema,
   GIT_COLLECTOR_PAT_SCOPE,
   GitCollectorPatTokenSchema,
@@ -29,6 +30,8 @@ function hashToken(token: string): string {
 
 function normalizeScope(scope: string): CollectorPatScope {
   switch (scope) {
+    case COLLECTOR_PAT_SCOPE:
+      return COLLECTOR_PAT_SCOPE
     case GIT_COLLECTOR_PAT_SCOPE:
       return GIT_COLLECTOR_PAT_SCOPE
     case LOCAL_FILE_INGEST_SCOPE:
@@ -58,7 +61,7 @@ export async function createGitCollectorPat(
   const createdAt = new Date()
   const expiresAt = new Date(createdAt.getTime() + input.expiresInDays * 86_400_000)
   const id = mintPatId()
-  const scope = CollectorPatScopeSchema.parse(input.scope ?? GIT_COLLECTOR_PAT_SCOPE)
+  const scope = CollectorPatScopeSchema.parse(input.scope ?? COLLECTOR_PAT_SCOPE)
   await withTenant(dbHandle, tenant, async (db) => {
     await db.insert(gitCollectorPats).values({
       id,
@@ -104,15 +107,36 @@ export async function authenticateCollectorPat(
   if (!token.success) throw invalidToken()
 
   // Authentication is the pre-tenant lookup; the unique hash selects exactly one token owner.
+  const allowedScopes = scope === COLLECTOR_PAT_SCOPE ? [COLLECTOR_PAT_SCOPE] : [COLLECTOR_PAT_SCOPE, scope]
   const [row] = await dbHandle.db.select({ userId: gitCollectorPats.userId }).from(gitCollectorPats)
     .where(and(
       eq(gitCollectorPats.tokenHash, hashToken(token.data)),
-      eq(gitCollectorPats.scope, scope),
+      inArray(gitCollectorPats.scope, allowedScopes),
       isNull(gitCollectorPats.revokedAt),
       gt(gitCollectorPats.expiresAt, new Date()),
     )).limit(1)
   if (!row) throw invalidToken()
   return { userId: asBrand<UserId>(row.userId), role: 'user' }
+}
+
+export async function revokeCurrentCollectorPat(
+  dbHandle: DatabaseHandle,
+  authorization: string | undefined,
+): Promise<void> {
+  const token = GitCollectorPatTokenSchema.safeParse(authorization?.startsWith('Bearer ') ? authorization.slice(7).trim() : undefined)
+  if (!token.success) throw invalidToken()
+  const hash = hashToken(token.data)
+  const [row] = await dbHandle.db.select({ id: gitCollectorPats.id, userId: gitCollectorPats.userId })
+    .from(gitCollectorPats)
+    .where(and(
+      eq(gitCollectorPats.tokenHash, hash),
+      isNull(gitCollectorPats.revokedAt),
+      gt(gitCollectorPats.expiresAt, new Date()),
+    ))
+    .limit(1)
+  if (!row) throw invalidToken()
+  const tenant: TenantContext = { userId: asBrand<UserId>(row.userId), role: 'user' }
+  await revokeGitCollectorPat(dbHandle, tenant, asBrand<PatId>(row.id))
 }
 
 export function authenticateGitCollectorPat(dbHandle: DatabaseHandle, authorization: string | undefined): Promise<TenantContext> {

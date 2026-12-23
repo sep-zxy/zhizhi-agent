@@ -86,7 +86,7 @@ impl Session {
             .as_ref()
             .is_some_and(|(api, _)| api == &settings.input.api_url)
         {
-            return Err("请在设置中添加当前 API 地址的 Git 采集令牌。".into());
+            return Err("请先在设置中通过网页登录知枝账号。".into());
         }
         Ok(SendContext {
             origin,
@@ -152,6 +152,17 @@ impl GitState {
         if changed_origin {
             session.token = None;
         }
+        session.invalidate();
+        Ok(())
+    }
+
+    pub(crate) fn set_token(
+        &self,
+        target: String,
+        token: Option<HeaderValue>,
+    ) -> Result<(), String> {
+        let mut session = self.session()?;
+        session.token = token.map(|value| (target, value));
         session.invalidate();
         Ok(())
     }

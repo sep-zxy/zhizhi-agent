@@ -4,8 +4,14 @@ import { LOCAL_FILE_INGEST_SCOPE } from './local-file.ts'
 
 export const GIT_SUMMARY_INGEST_PATH = '/api/v1/ingest/git-summary'
 export const GIT_COLLECTOR_PATS_PATH = '/api/v1/pats'
+export const COLLECTOR_PAT_LOGOUT_PATH = '/api/v1/collector/logout'
+export const COLLECTOR_PAT_SCOPE = 'collector:ingest'
 export const GIT_COLLECTOR_PAT_SCOPE = 'git:ingest'
-export const CollectorPatScopeSchema = z.enum([GIT_COLLECTOR_PAT_SCOPE, LOCAL_FILE_INGEST_SCOPE])
+export const CollectorPatScopeSchema = z.enum([
+  COLLECTOR_PAT_SCOPE,
+  GIT_COLLECTOR_PAT_SCOPE,
+  LOCAL_FILE_INGEST_SCOPE,
+])
 export type CollectorPatScope = z.infer<typeof CollectorPatScopeSchema>
 export const GIT_SUMMARY_MAX_BODY_BYTES = 256 * 1024
 export const GIT_SUMMARY_MAX_COMMITS = 60

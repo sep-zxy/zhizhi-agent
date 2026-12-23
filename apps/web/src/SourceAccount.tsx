@@ -81,7 +81,7 @@ export function SettingsPage() {
   </>
 }
 
-function LoginForm() {
+export function LoginForm() {
   const { api, updateSession } = useSourceAccount()
   const [email, setEmail] = useState('dev@zhizhi.local')
   const [displayName, setDisplayName] = useState('本地测试账号')

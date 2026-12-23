@@ -22,14 +22,26 @@ export function Desk(): ReactElement {
 
   useEffect(() => {
     let active = true
-    let unlisten: (() => void) | undefined
+    let unlistenInbox: (() => void) | undefined
+    let unlistenAuth: (() => void) | undefined
     void listen('show-inbox', () => { if (active) setPage('inbox') }, { target: 'main' }).then((stop) => {
-      if (active) unlisten = stop
+      if (active) unlistenInbox = stop
       else stop()
     }).catch(() => {
       if (active) setError('无法响应浮窗和托盘的页面切换。仍可在左侧打开收件箱。')
     })
-    return () => { active = false; unlisten?.() }
+    void listen('auth-changed', () => {
+      if (!active) return
+      void invoke<Settings>('get_settings').then((value) => {
+        if (active) setSettings(value)
+      }).catch((cause: unknown) => {
+        if (active) setError(errorMessage(cause))
+      })
+    }, { target: 'main' }).then((stop) => {
+      if (active) unlistenAuth = stop
+      else stop()
+    }).catch(() => undefined)
+    return () => { active = false; unlistenInbox?.(); unlistenAuth?.() }
   }, [])
 
   useEffect(() => {
@@ -51,6 +63,16 @@ export function Desk(): ReactElement {
             <button key={id} type="button" aria-current={page === id ? 'page' : undefined} onClick={() => setPage(id)}>{title}</button>
           ))}
         </nav>
+        <button
+          type="button"
+          className="rail-auth"
+          onClick={() => setPage('settings')}
+          title="前往设置管理知枝账号登录"
+        >
+          {settings?.tokenConfigured
+            ? `已登录 · ${settings.accountLabel || '知枝账号'}`
+            : '未登录 · 点击网页登录'}
+        </button>
         <span className="rail-note">本机工作台 · 关闭窗口仅隐藏至托盘</span>
       </aside>
       <main className="workspace">

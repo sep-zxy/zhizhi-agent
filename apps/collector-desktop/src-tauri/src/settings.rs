@@ -10,6 +10,14 @@ pub struct Settings {
     pub input: SettingsInput,
     pub git_path: Option<PathBuf>,
     pub position: Option<[i32; 2]>,
+    pub dock_edge: Option<String>,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct StoredAuth {
+    pub api_url: String,
+    pub token: String,
+    pub account_label: String,
 }
 
 #[derive(Default, Deserialize, Serialize)]
@@ -29,8 +37,52 @@ pub fn ensure_table(db: &Connection) -> rusqlite::Result<()> {
     db.execute_batch(
         "CREATE TABLE IF NOT EXISTS collector_settings (
              id INTEGER PRIMARY KEY CHECK (id = 1), value TEXT NOT NULL
+         ) STRICT;
+         CREATE TABLE IF NOT EXISTS collector_auth (
+             id INTEGER PRIMARY KEY CHECK (id = 1),
+             api_url TEXT NOT NULL,
+             token TEXT NOT NULL,
+             account_label TEXT NOT NULL DEFAULT ''
          ) STRICT;",
     )
+}
+
+pub fn load_auth(db: &Connection) -> Result<Option<StoredAuth>, String> {
+    let row = db.query_row(
+        "SELECT api_url, token, account_label FROM collector_auth WHERE id = 1",
+        [],
+        |row| {
+            Ok(StoredAuth {
+                api_url: row.get(0)?,
+                token: row.get(1)?,
+                account_label: row.get(2)?,
+            })
+        },
+    );
+    match row {
+        Ok(auth) => Ok(Some(auth)),
+        Err(rusqlite::Error::QueryReturnedNoRows) => Ok(None),
+        Err(_) => Err("无法读取采集器登录信息。".into()),
+    }
+}
+
+pub fn save_auth(db: &Connection, auth: &StoredAuth) -> Result<(), String> {
+    db.execute(
+        "INSERT INTO collector_auth (id, api_url, token, account_label) VALUES (1, ?1, ?2, ?3)
+         ON CONFLICT (id) DO UPDATE SET
+           api_url = excluded.api_url,
+           token = excluded.token,
+           account_label = excluded.account_label",
+        [&auth.api_url, &auth.token, &auth.account_label],
+    )
+    .map_err(|_| "无法保存采集器登录信息。".to_owned())?;
+    Ok(())
+}
+
+pub fn clear_auth(db: &Connection) -> Result<(), String> {
+    db.execute("DELETE FROM collector_auth WHERE id = 1", [])
+        .map_err(|_| "无法清除采集器登录信息。".to_owned())?;
+    Ok(())
 }
 
 pub fn load(db: &Connection) -> Result<Settings, String> {
