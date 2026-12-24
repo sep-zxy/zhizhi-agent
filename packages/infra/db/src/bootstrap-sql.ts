@@ -46,6 +46,18 @@ CREATE TABLE IF NOT EXISTS git_collector_pats (
 );
 CREATE INDEX IF NOT EXISTS idx_git_collector_pats_user ON git_collector_pats(user_id);
 
+CREATE TABLE IF NOT EXISTS desktop_auth_codes (
+  id TEXT PRIMARY KEY,
+  user_id TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+  code_hash TEXT NOT NULL UNIQUE,
+  challenge TEXT NOT NULL,
+  device_name TEXT NOT NULL,
+  created_at TIMESTAMPTZ NOT NULL DEFAULT now(),
+  expires_at TIMESTAMPTZ NOT NULL,
+  consumed_at TIMESTAMPTZ
+);
+CREATE INDEX IF NOT EXISTS idx_desktop_auth_codes_user ON desktop_auth_codes(user_id);
+
 CREATE TABLE IF NOT EXISTS user_api_keys (
   id TEXT PRIMARY KEY,
   user_id TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,

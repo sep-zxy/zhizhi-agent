@@ -1,4 +1,4 @@
-import { createHash } from 'node:crypto'
+import { createHash, randomBytes } from 'node:crypto'
 import fs from 'node:fs/promises'
 import os from 'node:os'
 import path from 'node:path'
@@ -7,6 +7,10 @@ import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest'
 import type { runPiSubLoopTask } from '@zhizhi/agent-runtime'
 import {
   CreateGitCollectorPatResultSchema,
+  DESKTOP_AUTH_AUTHORIZE_PATH,
+  DESKTOP_AUTH_TOKEN_PATH,
+  DesktopAuthAuthorizeResultSchema,
+  DesktopAuthTokenResultSchema,
   GIT_COLLECTOR_PATS_PATH,
   GIT_SUMMARY_INGEST_PATH,
   GIT_SUMMARY_MAX_BODY_BYTES,
@@ -240,5 +244,45 @@ describe('Git collector ingest and scoped PAT', () => {
     expect(await echoed.text()).not.toContain('syntheticSourceFixture')
     expect(await (await apiRequest('/api/v1/sources', ownerJwt)).json()).toEqual(before)
     expect(await (await apiRequest('/api/v1/jobs', ownerJwt)).json()).toEqual(beforeJobs)
+  })
+
+  it('binds desktop authorization to the local session verifier and spends the code once', async () => {
+    const verifier = randomBytes(32).toString('base64url')
+    const challenge = createHash('sha256').update(verifier).digest('base64url')
+    const authorize = await apiRequest(DESKTOP_AUTH_AUTHORIZE_PATH, ownerJwt, 'POST', {
+      challenge,
+      deviceName: 'Fixture workstation',
+    })
+    expect(authorize.status).toBe(201)
+    const { code, expiresAt } = DesktopAuthAuthorizeResultSchema.parse(await authorize.json())
+    expect(new Date(expiresAt).getTime() - Date.now()).toBeLessThanOrEqual(120_000)
+
+    const exchange = (body: unknown) => app.request(DESKTOP_AUTH_TOKEN_PATH, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(body),
+    })
+    // A borrowed or forged link yields a code the attacker cannot spend:
+    // without the verifier that never left the desktop, exchange fails and
+    // does not consume the code.
+    const forged = await exchange({ code, verifier: randomBytes(32).toString('base64url') })
+    expect(forged.status).toBe(401)
+
+    const exchanged = await exchange({ code, verifier })
+    expect(exchanged.status).toBe(200)
+    const { token, accountLabel } = DesktopAuthTokenResultSchema.parse(await exchanged.json())
+    expect(accountLabel).toBe('Git collector fixture')
+    summarize.mockResolvedValueOnce({
+      text: JSON.stringify(MODEL_DRAFT), modelId: 'fixture', provider: 'test', tokensUsed: 42, isFaux: false,
+    })
+    expect((await apiRequest(GIT_SUMMARY_INGEST_PATH, token, 'POST', SAMPLE_INPUT)).status).toBe(201)
+
+    // One-time: replaying the same code and verifier mints nothing.
+    expect((await exchange({ code, verifier })).status).toBe(401)
+    // Authorizing requires a signed-in user, not a collector token.
+    expect((await apiRequest(DESKTOP_AUTH_AUTHORIZE_PATH, token, 'POST', {
+      challenge,
+      deviceName: 'Fixture workstation',
+    })).status).toBe(401)
   })
 })

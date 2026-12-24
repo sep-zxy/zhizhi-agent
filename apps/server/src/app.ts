@@ -75,7 +75,7 @@ import { SourcePluginRegistry } from '@zhizhi/plugin-sdk'
 import type { StorageProvider } from '@zhizhi/storage'
 import { authenticateUser, registerUser, signAccessToken, verifyAccessToken } from './auth.ts'
 import { revokeCurrentCollectorPat } from './git-collector-pats.ts'
-import { createGitCollectorPatRoutes, createGitSummaryRoutes, GIT_COLLECTOR_PATS_SUBPATH } from './git-collector-routes.ts'
+import { createDesktopAuthAuthorizeRoutes, createDesktopAuthTokenRoutes, createGitCollectorPatRoutes, createGitSummaryRoutes, DESKTOP_AUTH_AUTHORIZE_SUBPATH, GIT_COLLECTOR_PATS_SUBPATH } from './git-collector-routes.ts'
 import { createLocalFileRoutes } from './local-file-routes.ts'
 import { createQuizRoutes, createWrongBookRoutes } from './quiz-routes.ts'
 import { createWikiRoutes } from './wiki-routes.ts'
@@ -452,6 +452,8 @@ export function createServerApp(deps: ServerDependencies): Hono<{ Variables: App
 
   protectedApi.route('/wiki', createWikiRoutes(deps))
   protectedApi.route(GIT_COLLECTOR_PATS_SUBPATH, createGitCollectorPatRoutes(deps.dbHandle))
+  protectedApi.route(DESKTOP_AUTH_AUTHORIZE_SUBPATH, createDesktopAuthAuthorizeRoutes(deps.dbHandle))
+  app.route('/', createDesktopAuthTokenRoutes(deps.dbHandle))
 
   // The ingest and logout routes verify collector PATs, not the JWT used by the rest of /api/v1.
   app.route(GIT_SUMMARY_INGEST_PATH, createGitSummaryRoutes(deps))

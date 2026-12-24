@@ -1,19 +1,20 @@
 use crate::{git_upload, settings, windows, Desktop};
 use reqwest::{header, Client};
+use sha2::{Digest, Sha256};
 use std::{
-    collections::{hash_map::RandomState, HashMap},
-    hash::{BuildHasher, Hasher},
+    collections::HashMap,
     io::{ErrorKind, Read, Write},
     net::{TcpListener, TcpStream},
     sync::atomic::{AtomicU64, Ordering},
     thread,
-    time::{Duration, Instant},
+    time::{Duration, Instant, SystemTime, UNIX_EPOCH},
 };
 use tauri::{AppHandle, Emitter, Manager, State};
 
 const LOGIN_TIMEOUT: Duration = Duration::from_secs(180);
 const MAX_REQUEST_BYTES: usize = 16 * 1024;
 const LOGOUT_PATH: &str = "/api/v1/collector/logout";
+const DESKTOP_AUTH_TOKEN_PATH: &str = "/api/v1/collector/desktop-auth/token";
 
 #[derive(Default)]
 pub(crate) struct AuthState {
@@ -34,13 +35,60 @@ impl AuthState {
     }
 }
 
-fn generate_state_nonce() -> String {
-    let mut out = String::with_capacity(64);
-    for _ in 0..4 {
-        let value = RandomState::new().build_hasher().finish();
-        out.push_str(&format!("{value:016x}"));
+fn random_base64url(bytes: usize) -> Result<String, String> {
+    let mut buf = vec![0u8; bytes];
+    getrandom::fill(&mut buf).map_err(|_| "无法生成安全的登录随机数。".to_owned())?;
+    Ok(base64url(&buf))
+}
+
+fn base64url(bytes: &[u8]) -> String {
+    const ALPHABET: &[u8] = b"ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789-_";
+    let mut out = String::with_capacity(bytes.len().div_ceil(3) * 4);
+    for chunk in bytes.chunks(3) {
+        let b = [
+            chunk[0],
+            *chunk.get(1).unwrap_or(&0),
+            *chunk.get(2).unwrap_or(&0),
+        ];
+        let n = (u32::from(b[0]) << 16) | (u32::from(b[1]) << 8) | u32::from(b[2]);
+        out.push(ALPHABET[(n >> 18) as usize & 63] as char);
+        out.push(ALPHABET[(n >> 12) as usize & 63] as char);
+        if chunk.len() > 1 {
+            out.push(ALPHABET[(n >> 6) as usize & 63] as char);
+        }
+        if chunk.len() > 2 {
+            out.push(ALPHABET[n as usize & 63] as char);
+        }
     }
     out
+}
+
+fn challenge_for(verifier: &str) -> String {
+    base64url(&Sha256::digest(verifier.as_bytes()))
+}
+
+fn fingerprint(challenge: &str) -> String {
+    let head: String = challenge.chars().take(8).collect::<String>().to_uppercase();
+    format!("{}-{}", &head[..4], &head[4..])
+}
+
+fn device_name() -> String {
+    let raw = std::env::var("COMPUTERNAME")
+        .or_else(|_| std::env::var("HOSTNAME"))
+        .unwrap_or_default();
+    let cleaned: String = raw
+        .chars()
+        .filter(|ch| !ch.is_control())
+        .collect::<String>()
+        .trim()
+        .chars()
+        .take(60)
+        .collect();
+    if cleaned.is_empty() {
+        "本机设备".into()
+    } else {
+        cleaned
+    }
 }
 
 pub(crate) fn hydrate_saved_auth(state: &Desktop) -> Result<(), String> {
@@ -231,7 +279,7 @@ fn write_html_response(stream: &mut TcpStream, status: &str, title: &str, messag
 }
 
 enum CallbackOutcome {
-    Success { token: String, account: String },
+    Success { code: String, account: String },
     BadRequest(&'static str),
 }
 
@@ -251,22 +299,72 @@ fn handle_callback_request(raw: &str, expected_state: &str) -> CallbackOutcome {
     if state != expected_state {
         return CallbackOutcome::BadRequest("登录状态校验失败，请回到知枝桌面采集器重新发起登录。");
     }
-    let token = fields.get("token").map(String::as_str).unwrap_or("").trim();
-    if git_upload::authorization(token).is_err() {
-        return CallbackOutcome::BadRequest("未收到有效的知枝采集令牌，请重试。");
+    // The callback carries only a one-time code. The token is minted by the
+    // server after this process proves it holds the session verifier, so a
+    // forged authorization link cannot deliver a token to another client.
+    let code = fields.get("code").map(String::as_str).unwrap_or("").trim();
+    if code.len() != 43
+        || !code
+            .chars()
+            .all(|ch| ch.is_ascii_alphanumeric() || ch == '-' || ch == '_')
+    {
+        return CallbackOutcome::BadRequest("未收到有效的知枝授权码，请重试。");
     }
     let account = fields.get("account").cloned().unwrap_or_default();
     CallbackOutcome::Success {
-        token: token.to_owned(),
+        code: code.to_owned(),
         account,
     }
+}
+
+async fn exchange_code(
+    api_url: &str,
+    code: &str,
+    verifier: &str,
+) -> Result<(String, String), String> {
+    let mut url = settings::origin(api_url).map_err(|_| "知枝 API 地址无效。".to_owned())?;
+    url.set_path(DESKTOP_AUTH_TOKEN_PATH);
+    let client = Client::builder()
+        .redirect(reqwest::redirect::Policy::none())
+        .timeout(Duration::from_secs(10))
+        .build()
+        .map_err(|_| "无法连接知枝服务兑换授权码。".to_owned())?;
+    let payload = serde_json::json!({ "code": code, "verifier": verifier }).to_string();
+    let response = client
+        .post(url)
+        .header(header::CONTENT_TYPE, "application/json")
+        .body(payload)
+        .send()
+        .await
+        .map_err(|_| "无法连接知枝服务兑换授权码。".to_owned())?;
+    if !response.status().is_success() {
+        return Err("授权码已过期或已被使用，请重新发起登录。".into());
+    }
+    let text = response
+        .text()
+        .await
+        .map_err(|_| "知枝服务返回的授权结果无效。".to_owned())?;
+    let body: serde_json::Value =
+        serde_json::from_str(&text).map_err(|_| "知枝服务返回的授权结果无效。".to_owned())?;
+    let token = body
+        .get("token")
+        .and_then(serde_json::Value::as_str)
+        .unwrap_or("")
+        .to_owned();
+    git_upload::authorization(&token)?;
+    let account = body
+        .get("accountLabel")
+        .and_then(serde_json::Value::as_str)
+        .unwrap_or("")
+        .to_owned();
+    Ok((token, account))
 }
 
 #[tauri::command]
 pub(crate) async fn start_web_login(
     app: AppHandle,
     state: State<'_, Desktop>,
-) -> Result<(), String> {
+) -> Result<String, String> {
     let saved = {
         let db = state.db()?;
         settings::load(&db)?
@@ -290,9 +388,23 @@ pub(crate) async fn start_web_login(
         .set_nonblocking(true)
         .map_err(|_| "无法配置本机登录回调监听。".to_owned())?;
 
-    let nonce = generate_state_nonce();
+    let nonce = random_base64url(32)?;
+    // The verifier never leaves this process. The browser only carries its
+    // SHA-256 challenge, binding the authorization to this desktop session.
+    let verifier = random_base64url(32)?;
+    let challenge = challenge_for(&verifier);
+    let started = SystemTime::now()
+        .duration_since(UNIX_EPOCH)
+        .map(|elapsed| elapsed.as_secs())
+        .unwrap_or(0);
     login_url.set_path("/desktop-auth");
-    login_url.set_query(Some(&format!("port={port}&state={nonce}")));
+    login_url
+        .query_pairs_mut()
+        .append_pair("port", &port.to_string())
+        .append_pair("state", &nonce)
+        .append_pair("challenge", &challenge)
+        .append_pair("device", &device_name())
+        .append_pair("started", &started.to_string());
 
     let gen = state.auth.next_generation();
     let app_handle = app.clone();
@@ -317,13 +429,23 @@ pub(crate) async fn start_web_login(
                         continue;
                     };
                     match handle_callback_request(&raw, &nonce) {
-                        CallbackOutcome::Success { token, account } => {
-                            let result = apply_unified_token(
-                                desktop.inner(),
-                                api_url.clone(),
-                                Some(token),
-                                account,
-                            );
+                        CallbackOutcome::Success { code, account } => {
+                            let exchanged = tauri::async_runtime::block_on(exchange_code(
+                                &api_url, &code, &verifier,
+                            ));
+                            let result = exchanged.and_then(|(token, exchanged_account)| {
+                                let label = if exchanged_account.is_empty() {
+                                    account
+                                } else {
+                                    exchanged_account
+                                };
+                                apply_unified_token(
+                                    desktop.inner(),
+                                    api_url.clone(),
+                                    Some(token),
+                                    label,
+                                )
+                            });
                             match result {
                                 Ok(()) => {
                                     write_html_response(
@@ -341,7 +463,7 @@ pub(crate) async fn start_web_login(
                                         &mut stream,
                                         "409 Conflict",
                                         "登录未完成",
-                                        "知枝 API 地址已变更，请回到桌面采集器重新发起登录。",
+                                        "授权兑换失败或知枝 API 地址已变更，请回到桌面采集器重新发起登录。",
                                     );
                                     return;
                                 }
@@ -366,7 +488,8 @@ pub(crate) async fn start_web_login(
     });
 
     tauri_plugin_opener::open_url(login_url.as_str(), None::<&str>)
-        .map_err(|_| "无法打开浏览器进行网页登录。".into())
+        .map_err(|_| "无法打开浏览器进行网页登录。".to_owned())?;
+    Ok(fingerprint(&challenge))
 }
 
 #[tauri::command]
@@ -433,18 +556,28 @@ mod tests {
     use super::*;
 
     #[test]
+    fn challenge_is_sha256_of_the_verifier() {
+        // RFC 7636 appendix B test vector.
+        assert_eq!(
+            challenge_for("dBjftJeZ4CVP-mB92K27uhbUJU1p1r_wW1gFWFOEjXk"),
+            "E9Melhoa2OwvFrEMTJguCHaoeK1t8URWbuGJSstw-cM"
+        );
+        assert_eq!(random_base64url(32).unwrap().len(), 43);
+    }
+
+    #[test]
     fn parses_form_encoded_callback_and_rejects_bad_state() {
-        let valid_token = format!("zzpat_{}", "A".repeat(43));
+        let valid_code = "A".repeat(43);
         let body = format!(
-            "state=abc123state&token={valid_token}&account=%E7%9F%A5%E6%9E%9D%E7%94%A8%E6%88%B7"
+            "state=abc123state&code={valid_code}&account=%E7%9F%A5%E6%9E%9D%E7%94%A8%E6%88%B7"
         );
         let req = format!(
             "POST /callback HTTP/1.1\r\nHost: 127.0.0.1\r\nContent-Length: {}\r\n\r\n{body}",
             body.len()
         );
         match handle_callback_request(&req, "abc123state") {
-            CallbackOutcome::Success { token, account } => {
-                assert_eq!(token, valid_token);
+            CallbackOutcome::Success { code, account } => {
+                assert_eq!(code, valid_code);
                 assert_eq!(account, "知枝用户");
             }
             CallbackOutcome::BadRequest(msg) => panic!("unexpected error: {msg}"),

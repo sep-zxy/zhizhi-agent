@@ -28,6 +28,7 @@ export function SettingsPanel({ settings, onSave }: SettingsProps): ReactElement
   const [draft, setDraft] = useState(settings.input)
   const [busy, setBusy] = useState(false)
   const [waitingWebLogin, setWaitingWebLogin] = useState(false)
+  const [authFingerprint, setAuthFingerprint] = useState('')
   const [notice, setNotice] = useState('')
   const [error, setError] = useState('')
   const working = useRef(false)
@@ -149,7 +150,7 @@ export function SettingsPanel({ settings, onSave }: SettingsProps): ReactElement
         </p>
         {changedTarget ? <p className="hint">请先保存修改后的 API 地址，再进行登录。</p> : null}
         {waitingWebLogin ? (
-          <p className="hint" role="status">已在默认浏览器打开知枝授权页，请在网页中登录并点击「授权并登录桌面采集器」…</p>
+          <p className="hint" role="status">已在默认浏览器打开知枝授权页，请在网页中登录并点击「授权并登录桌面采集器」。授权前请核对网页显示的授权指纹与这里一致：{authFingerprint}</p>
         ) : null}
         <div className="actions">
           <button
@@ -157,7 +158,7 @@ export function SettingsPanel({ settings, onSave }: SettingsProps): ReactElement
             disabled={busy || !canAuthenticate}
             onClick={() => {
               void run(async () => {
-                await invoke('start_web_login')
+                setAuthFingerprint(await invoke<string>('start_web_login'))
                 setWaitingWebLogin(true)
                 setNotice('已在浏览器打开知枝登录页，请在网页中确认授权。')
               })
