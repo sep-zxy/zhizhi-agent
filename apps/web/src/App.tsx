@@ -1,6 +1,7 @@
 import { useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { Link, NavLink, Navigate, Route, Routes, useLocation, useNavigate } from 'react-router'
 import { ChatPage } from './ChatPage.tsx'
+import { DesktopAuthPage } from './DesktopAuthPage.tsx'
 import { FloatingAssistant } from './FloatingAssistant.tsx'
 import { HomePage, SearchPage, WikiPage, WrongBookPage } from './KnowledgePages.tsx'
 import { MapPage } from './MapPage.tsx'
@@ -97,6 +98,7 @@ export function App() {
             <Route path="/sources" element={<SourcesScenePage/>}/>
             <Route path="/settings" element={<SettingsPage/>}/>
             <Route path="/login" element={<LoginRedirect/>}/>
+            <Route path="/desktop-auth" element={<DesktopAuthPage/>}/>
           </Route>
           <Route path="/map" element={<MapPage key={location.search}/>}/>
           <Route path="/wiki" element={<WikiPage/>}/>

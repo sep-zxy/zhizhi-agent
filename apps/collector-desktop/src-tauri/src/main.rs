@@ -1,5 +1,6 @@
 #![cfg_attr(all(windows, not(debug_assertions)), windows_subsystem = "windows")]
 
+mod auth;
 mod git_commands;
 mod git_upload;
 mod inbox;
@@ -19,9 +20,11 @@ use tauri::{AppHandle, Manager, State, WebviewWindowBuilder, WindowEvent};
 
 struct Desktop {
     db: Mutex<Connection>,
+    auth: auth::AuthState,
     captures: inbox_commands::Captures,
     git: git_commands::GitState,
     uploads: local_upload::UploadState,
+    float_dock: windows::FloatDockState,
 }
 
 impl Desktop {
@@ -36,25 +39,35 @@ struct SettingsView {
     #[serde(flatten)]
     saved: Settings,
     token_configured: bool,
-    upload_token_configured: bool,
+    account_label: Option<String>,
     git_generation: u64,
 }
 
 fn settings_view(state: &Desktop, saved: Settings) -> Result<SettingsView, String> {
     let (token_configured, git_generation) = state.git.status(&saved.input.api_url)?;
-    let upload_token_configured = state.uploads.status(&saved.input.api_url)?;
+    let account_label = if token_configured {
+        let db = state.db()?;
+        settings::load_auth(&db)?
+            .filter(|auth| auth.api_url == saved.input.api_url && !auth.account_label.is_empty())
+            .map(|auth| auth.account_label)
+    } else {
+        None
+    };
     Ok(SettingsView {
         saved,
         token_configured,
-        upload_token_configured,
+        account_label,
         git_generation,
     })
 }
 
 #[tauri::command]
 async fn get_settings(state: State<'_, Desktop>) -> Result<SettingsView, String> {
-    let db = state.db()?;
-    settings_view(&state, settings::load(&db)?)
+    let saved = {
+        let db = state.db()?;
+        settings::load(&db)?
+    };
+    settings_view(&state, saved)
 }
 
 #[tauri::command]
@@ -74,12 +87,17 @@ async fn save_settings(
             || input.auto_upload != saved.input.auto_upload;
         saved.input = input;
         settings::save(&db, &saved)?;
+        if api_changed {
+            settings::clear_auth(&db)?;
+            state.auth.cancel();
+        }
         if git_changed {
             state.git.settings_changed(api_changed)?;
         }
         if api_changed {
             state.uploads.settings_changed(true)?;
         }
+        drop(db);
         (settings_view(&state, saved)?, float_changed)
     };
     if float_changed {
@@ -165,28 +183,38 @@ fn main() {
                 .map_err(|_| "无法创建本机收件箱目录。")?;
             let db = inbox::open(&data.join("collector.sqlite3"))?;
             settings::ensure_table(&db).map_err(|_| "无法初始化采集器设置。")?;
-            let enabled = settings::load(&db)?.input.floating_enabled;
-            app.manage(Desktop {
+            let saved = settings::load(&db)?;
+            let enabled = saved.input.floating_enabled;
+            let desktop = Desktop {
                 db: Mutex::new(db),
+                auth: auth::AuthState::default(),
                 captures: inbox_commands::Captures::new(data),
                 git: git_commands::GitState::default(),
                 uploads: local_upload::UploadState::default(),
-            });
+                float_dock: windows::FloatDockState::new(saved.dock_edge.as_deref()),
+            };
+            windows::report(auth::hydrate_saved_auth(&desktop));
+            app.manage(desktop);
             // Create views only after IPC state exists, including when restoring the float.
             for config in &app.config().app.windows {
                 WebviewWindowBuilder::from_config(app.handle(), config)?.build()?;
             }
             windows::setup_tray(app)?;
+            windows::start_dock_watcher(app.handle().clone());
             if enabled {
                 windows::report(windows::show_float(app.handle()));
             }
             Ok(())
         })
-        .on_window_event(|window, event| {
-            if let WindowEvent::CloseRequested { api, .. } = event {
+        .on_window_event(|window, event| match event {
+            WindowEvent::CloseRequested { api, .. } => {
                 api.prevent_close();
                 windows::report(windows::hide(window.app_handle(), window.label()));
             }
+            WindowEvent::Moved(_) if window.label() == "capture" => {
+                windows::on_float_moved(window.app_handle());
+            }
+            _ => {}
         })
         .invoke_handler(tauri::generate_handler![
             inbox_commands::begin_capture,
@@ -201,6 +229,10 @@ fn main() {
             get_settings,
             save_settings,
             open_service_page,
+            auth::start_web_login,
+            auth::cancel_web_login,
+            auth::set_collector_token,
+            auth::logout_collector,
             git_commands::choose_git,
             git_commands::clear_git,
             git_commands::check_git,
@@ -219,6 +251,8 @@ fn main() {
             local_upload::list_uploads,
             show_inbox,
             hide_float,
+            windows::set_float_active,
+            windows::get_float_state,
         ])
         .build(tauri::generate_context!())
         .expect("启动知枝采集器失败")

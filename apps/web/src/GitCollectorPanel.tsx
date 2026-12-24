@@ -13,13 +13,14 @@ interface GitCollectorPanelProps {
 type PatOperation = 'list' | 'create' | 'revoke'
 type PatScope = GitCollectorPatSummary['scope']
 
-const SCOPE_OPTIONS: ReadonlyArray<{ readonly value: PatScope; readonly label: string }> = [
-  { value: 'git:ingest', label: 'Git 采集（git:ingest）' },
-  { value: 'text:ingest', label: '拖拽上传（text:ingest）' },
-]
+const SCOPE_LABELS: Record<PatScope, string> = {
+  'collector:ingest': '桌面采集（Git + 拖拽上传）',
+  'git:ingest': '旧版 Git 采集（git:ingest）',
+  'text:ingest': '旧版拖拽上传（text:ingest）',
+}
 
 function scopeLabel(scope: PatScope): string {
-  return SCOPE_OPTIONS.find(option => option.value === scope)?.label ?? scope
+  return SCOPE_LABELS[scope]
 }
 
 const PAT_ERRORS: Record<PatOperation, string> = {
@@ -43,7 +44,7 @@ export function GitCollectorPanel({ api, accessToken, onSessionExpired }: GitCol
         <div>
           <h2 id={`${managerId}-heading`} className="text-sm font-extrabold text-[#14362a]">桌面采集</h2>
           <p className="mt-1 text-xs leading-relaxed text-[#495b53]">
-            网页用于管理 Git 采集与桌面拖拽上传令牌，并审阅草稿。已有来源可通过「刷新数据」查看。
+            网页用于管理桌面采集令牌（统一支持 Git 采集与拖拽上传），并审阅草稿。已有来源可通过「刷新数据」查看。
           </p>
         </div>
         <button
@@ -66,7 +67,6 @@ export function GitCollectorPanel({ api, accessToken, onSessionExpired }: GitCol
 function PatManager({ api, accessToken, onSessionExpired }: GitCollectorPanelProps): ReactElement {
   const [pats, setPats] = useState<GitCollectorPatSummary[]>([])
   const [name, setName] = useState('')
-  const [scope, setScope] = useState<PatScope>('git:ingest')
   const [expiresInDays, setExpiresInDays] = useState('30')
   const [secret, setSecret] = useState<{ readonly id: PatId; readonly token: string } | null>(null)
   const [revokeTarget, setRevokeTarget] = useState<PatId | null>(null)
@@ -113,7 +113,7 @@ function PatManager({ api, accessToken, onSessionExpired }: GitCollectorPanelPro
   async function createPat(signal: AbortSignal): Promise<void> {
     setSecret(null)
     setRevokeTarget(null)
-    const { pat, token } = await api.createGitCollectorPat(accessToken, { name, scope, expiresInDays: Number(expiresInDays) }, signal)
+    const { pat, token } = await api.createGitCollectorPat(accessToken, { name, scope: 'collector:ingest', expiresInDays: Number(expiresInDays) }, signal)
     if (signal.aborted) return
     setPats(previous => [pat, ...previous.filter(item => item.id !== pat.id)])
     setSecret({ id: pat.id, token })
@@ -140,7 +140,7 @@ function PatManager({ api, accessToken, onSessionExpired }: GitCollectorPanelPro
   return (
     <div className="mt-4 space-y-3 border-t border-dashed border-[#d4dcd0] pt-4">
       <p className="text-xs text-[#495b53]">
-        令牌按用途隔离：<code>git:ingest</code> 仅用于 Git 采集，<code>text:ingest</code> 仅用于桌面拖拽上传文字与图片。请勿把令牌写入仓库、日志或聊天内容。
+        桌面采集令牌统一支持 Git 采集与拖拽上传（<code>collector:ingest</code>），推荐使用桌面端「打开网页登录」自动签发。请勿把令牌写入仓库、日志或聊天内容。
       </p>
       <form
         className="flex flex-wrap items-end gap-2"
@@ -160,17 +160,6 @@ function PatManager({ api, accessToken, onSessionExpired }: GitCollectorPanelPro
             required
             disabled={pending !== null}
           />
-        </label>
-        <label className="grid w-48 gap-1 text-xs font-bold text-[#14362a]">
-          用途
-          <select
-            className={FIELD}
-            value={scope}
-            onChange={event => setScope(event.target.value as PatScope)}
-            disabled={pending !== null}
-          >
-            {SCOPE_OPTIONS.map(option => <option key={option.value} value={option.value}>{option.label}</option>)}
-          </select>
         </label>
         <label className="grid w-28 gap-1 text-xs font-bold text-[#14362a]">
           有效期（天）

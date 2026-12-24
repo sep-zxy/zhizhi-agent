@@ -14,6 +14,10 @@ const COMMANDS: &[&str] = &[
     "clear_git",
     "check_git",
     "open_service_page",
+    "start_web_login",
+    "cancel_web_login",
+    "set_collector_token",
+    "logout_collector",
     "choose_repositories",
     "remove_repository",
     "list_commits",
@@ -29,6 +33,8 @@ const COMMANDS: &[&str] = &[
     "list_uploads",
     "show_inbox",
     "hide_float",
+    "set_float_active",
+    "get_float_state",
 ];
 
 fn main() {

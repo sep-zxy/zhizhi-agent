@@ -2,7 +2,7 @@ name: Desktop Collector
 
 on:
   push:
-    branches: [main, feat/desktop-collector]
+    branches: [main, 'feat/desktop-*']
     paths:
       - 'apps/collector-desktop/**'
       - 'apps/git-collector/**'
@@ -98,5 +98,36 @@ jobs:
         with:
           name: zhizhi-collector-test-${{ matrix.target }}
           path: apps/collector-desktop/target/${{ matrix.target }}/release/bundle/${{ matrix.bundle }}/*.${{ matrix.extension }}
+          if-no-files-found: error
+          retention-days: 7
+
+  package:
+    name: Package Windows + macOS installers
+    needs: [bundle]
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - name: Download Windows installer
+        uses: actions/download-artifact@v4
+        with:
+          name: zhizhi-collector-test-x86_64-pc-windows-msvc
+          path: combined-installers/windows
+
+      - name: Download macOS installer
+        uses: actions/download-artifact@v4
+        with:
+          name: zhizhi-collector-test-universal-apple-darwin
+          path: combined-installers/macos
+
+      - name: Verify both platform installers are present
+        run: |
+          ls -lh combined-installers/windows/*.exe
+          ls -lh combined-installers/macos/*.dmg
+
+      - name: Upload combined Windows + macOS installers
+        uses: actions/upload-artifact@v4
+        with:
+          name: zhizhi-collector-installers-win-mac
+          path: combined-installers
           if-no-files-found: error
           retention-days: 7

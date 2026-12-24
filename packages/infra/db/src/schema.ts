@@ -37,6 +37,19 @@ export const gitCollectorPats = pgTable('git_collector_pats', {
   index('idx_git_collector_pats_user').on(t.userId),
 ])
 
+export const desktopAuthCodes = pgTable('desktop_auth_codes', {
+  id: text('id').primaryKey(),
+  userId: text('user_id').notNull().references(() => users.id, { onDelete: 'cascade' }),
+  codeHash: text('code_hash').notNull().unique(),
+  challenge: text('challenge').notNull(),
+  deviceName: text('device_name').notNull(),
+  createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
+  expiresAt: timestamp('expires_at', { withTimezone: true }).notNull(),
+  consumedAt: timestamp('consumed_at', { withTimezone: true }),
+}, t => [
+  index('idx_desktop_auth_codes_user').on(t.userId),
+])
+
 export const userApiKeys = pgTable('user_api_keys', {
   id: text('id').primaryKey(),
   userId: text('user_id').notNull().references(() => users.id, { onDelete: 'cascade' }),

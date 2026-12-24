@@ -10,6 +10,14 @@ pub struct Settings {
     pub input: SettingsInput,
     pub git_path: Option<PathBuf>,
     pub position: Option<[i32; 2]>,
+    pub dock_edge: Option<String>,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct StoredAuth {
+    pub api_url: String,
+    pub token: String,
+    pub account_label: String,
 }
 
 #[derive(Default, Deserialize, Serialize)]
@@ -29,8 +37,148 @@ pub fn ensure_table(db: &Connection) -> rusqlite::Result<()> {
     db.execute_batch(
         "CREATE TABLE IF NOT EXISTS collector_settings (
              id INTEGER PRIMARY KEY CHECK (id = 1), value TEXT NOT NULL
+         ) STRICT;
+         CREATE TABLE IF NOT EXISTS collector_auth (
+             id INTEGER PRIMARY KEY CHECK (id = 1),
+             api_url TEXT NOT NULL,
+             token TEXT NOT NULL,
+             account_label TEXT NOT NULL DEFAULT ''
          ) STRICT;",
     )
+}
+
+/// Where the collector token actually lives: the operating system credential
+/// store (macOS Keychain, Windows Credential Manager, Secret Service on
+/// Linux). SQLite only keeps non-secret metadata.
+pub trait CredentialStore {
+    fn get(&self) -> Result<Option<String>, String>;
+    fn set(&self, token: &str) -> Result<(), String>;
+    fn delete(&self) -> Result<(), String>;
+}
+
+const CREDENTIAL_SERVICE: &str = "top.gldhn.zhizhi.collector";
+const CREDENTIAL_USER: &str = "collector-token";
+
+pub struct OsCredentialStore;
+
+impl OsCredentialStore {
+    fn entry() -> Result<keyring::Entry, String> {
+        keyring::Entry::new(CREDENTIAL_SERVICE, CREDENTIAL_USER)
+            .map_err(|_| "无法访问系统凭据存储。".to_owned())
+    }
+}
+
+impl CredentialStore for OsCredentialStore {
+    fn get(&self) -> Result<Option<String>, String> {
+        match Self::entry()?.get_password() {
+            Ok(token) => Ok(Some(token)),
+            Err(keyring::Error::NoEntry) => Ok(None),
+            Err(_) => Err("无法读取系统凭据存储中的采集令牌。".into()),
+        }
+    }
+
+    fn set(&self, token: &str) -> Result<(), String> {
+        Self::entry()?
+            .set_password(token)
+            .map_err(|_| "无法把采集令牌存入系统凭据存储。".to_owned())
+    }
+
+    fn delete(&self) -> Result<(), String> {
+        match Self::entry()?.delete_credential() {
+            Ok(()) | Err(keyring::Error::NoEntry) => Ok(()),
+            Err(_) => Err("无法清除系统凭据存储中的采集令牌。".into()),
+        }
+    }
+}
+
+fn purge_plaintext_pages(db: &Connection) {
+    // secure_delete zeroes freed content; VACUUM rewrites the file so a
+    // migrated or cleared plaintext token does not linger in free pages.
+    let _ = db.execute_batch("PRAGMA secure_delete = ON; VACUUM;");
+}
+
+pub fn load_auth(db: &Connection) -> Result<Option<StoredAuth>, String> {
+    load_auth_with(db, &OsCredentialStore)
+}
+
+pub fn load_auth_with(
+    db: &Connection,
+    store: &dyn CredentialStore,
+) -> Result<Option<StoredAuth>, String> {
+    let row = db.query_row(
+        "SELECT api_url, token, account_label FROM collector_auth WHERE id = 1",
+        [],
+        |row| {
+            Ok(StoredAuth {
+                api_url: row.get(0)?,
+                token: row.get(1)?,
+                account_label: row.get(2)?,
+            })
+        },
+    );
+    let mut auth = match row {
+        Ok(auth) => auth,
+        Err(rusqlite::Error::QueryReturnedNoRows) => return Ok(None),
+        Err(_) => return Err("无法读取采集器登录信息。".into()),
+    };
+    if auth.token.is_empty() {
+        match store.get()? {
+            Some(token) => {
+                auth.token = token;
+                return Ok(Some(auth));
+            }
+            None => return Ok(None),
+        }
+    }
+    // Legacy row from before credential-store storage: move the plaintext
+    // token into the OS store, blank the column, and rewrite the file so
+    // the plaintext does not survive in free pages.
+    store.set(&auth.token)?;
+    db.execute_batch(
+        "PRAGMA secure_delete = ON;
+         UPDATE collector_auth SET token = '' WHERE id = 1;",
+    )
+    .map_err(|_| "无法迁移采集器登录信息。".to_owned())?;
+    purge_plaintext_pages(db);
+    Ok(Some(auth))
+}
+
+pub fn save_auth(db: &Connection, auth: &StoredAuth) -> Result<(), String> {
+    save_auth_with(db, &OsCredentialStore, auth)
+}
+
+pub fn save_auth_with(
+    db: &Connection,
+    store: &dyn CredentialStore,
+    auth: &StoredAuth,
+) -> Result<(), String> {
+    store.set(&auth.token)?;
+    db.execute(
+        "INSERT INTO collector_auth (id, api_url, token, account_label) VALUES (1, ?1, '', ?2)
+         ON CONFLICT (id) DO UPDATE SET
+           api_url = excluded.api_url,
+           token = '',
+           account_label = excluded.account_label",
+        [&auth.api_url, &auth.account_label],
+    )
+    .map_err(|_| "无法保存采集器登录信息。".to_owned())?;
+    purge_plaintext_pages(db);
+    Ok(())
+}
+
+pub fn clear_auth(db: &Connection) -> Result<(), String> {
+    clear_auth_with(db, &OsCredentialStore)
+}
+
+pub fn clear_auth_with(db: &Connection, store: &dyn CredentialStore) -> Result<(), String> {
+    store.delete()?;
+    db.execute_batch(
+        "PRAGMA secure_delete = ON;
+         DELETE FROM collector_auth WHERE id = 1;",
+    )
+    .map_err(|_| "无法清除采集器登录信息。".to_owned())?;
+    purge_plaintext_pages(db);
+    Ok(())
 }
 
 pub fn load(db: &Connection) -> Result<Settings, String> {
@@ -190,5 +338,91 @@ mod tests {
         ] {
             assert!(origin(invalid).is_err(), "{invalid}");
         }
+    }
+    #[derive(Default)]
+    struct MemoryStore(std::sync::Mutex<Option<String>>);
+
+    impl CredentialStore for MemoryStore {
+        fn get(&self) -> Result<Option<String>, String> {
+            Ok(self.0.lock().unwrap().clone())
+        }
+        fn set(&self, token: &str) -> Result<(), String> {
+            *self.0.lock().unwrap() = Some(token.to_owned());
+            Ok(())
+        }
+        fn delete(&self) -> Result<(), String> {
+            *self.0.lock().unwrap() = None;
+            Ok(())
+        }
+    }
+
+    fn file_contains(path: &std::path::Path, needle: &str) -> bool {
+        let bytes = std::fs::read(path).unwrap();
+        bytes
+            .windows(needle.len())
+            .any(|window| window == needle.as_bytes())
+    }
+
+    #[test]
+    fn token_is_kept_out_of_the_database_file() {
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("collector.sqlite3");
+        let token = format!("zzpat_{}", "S".repeat(43));
+        let store = MemoryStore::default();
+        {
+            let db = Connection::open(&path).unwrap();
+            ensure_table(&db).unwrap();
+            save_auth_with(
+                &db,
+                &store,
+                &StoredAuth {
+                    api_url: "https://example.invalid".into(),
+                    token: token.clone(),
+                    account_label: "fixture".into(),
+                },
+            )
+            .unwrap();
+            let loaded = load_auth_with(&db, &store).unwrap().unwrap();
+            assert_eq!(loaded.token, token);
+        }
+        assert!(
+            !file_contains(&path, &token),
+            "plaintext token must not appear in the SQLite file"
+        );
+    }
+
+    #[test]
+    fn legacy_plaintext_token_is_migrated_and_purged_from_the_file() {
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("collector.sqlite3");
+        let token = format!("zzpat_{}", "L".repeat(43));
+        let store = MemoryStore::default();
+        {
+            let db = Connection::open(&path).unwrap();
+            ensure_table(&db).unwrap();
+            db.execute(
+                "INSERT INTO collector_auth (id, api_url, token, account_label)
+                 VALUES (1, 'https://example.invalid', ?1, 'fixture')",
+                [&token],
+            )
+            .unwrap();
+        }
+        assert!(file_contains(&path, &token), "fixture starts as plaintext");
+        {
+            let db = Connection::open(&path).unwrap();
+            let loaded = load_auth_with(&db, &store).unwrap().unwrap();
+            assert_eq!(loaded.token, token);
+            assert_eq!(store.get().unwrap().as_deref(), Some(token.as_str()));
+            let column: String = db
+                .query_row("SELECT token FROM collector_auth WHERE id = 1", [], |row| {
+                    row.get(0)
+                })
+                .unwrap();
+            assert_eq!(column, "");
+        }
+        assert!(
+            !file_contains(&path, &token),
+            "migrated plaintext token must not remain in the SQLite file"
+        );
     }
 }

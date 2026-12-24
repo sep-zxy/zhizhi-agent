@@ -2,6 +2,9 @@ import type { PatId, SourceId } from '@zhizhi/brand'
 import {
   CreateGitCollectorPatInputSchema,
   CreateGitCollectorPatResultSchema,
+  DESKTOP_AUTH_AUTHORIZE_PATH,
+  DesktopAuthAuthorizeInputSchema,
+  DesktopAuthAuthorizeResultSchema,
   CreateWikiCardInputSchema,
   GIT_COLLECTOR_PATS_PATH,
   ListGitCollectorPatsResultSchema,
@@ -326,6 +329,22 @@ export class ZhizhiApiClient {
       ...(signal ? { signal } : {}),
     })
     return parseOrThrow(CreateGitCollectorPatResultSchema, raw, 'Invalid Git collector PAT response')
+  }
+
+  async authorizeDesktopCollector(
+    accessToken: string,
+    input: z.input<typeof DesktopAuthAuthorizeInputSchema>,
+    signal?: AbortSignal,
+  ): Promise<z.output<typeof DesktopAuthAuthorizeResultSchema>> {
+    const body = parseOrThrow(DesktopAuthAuthorizeInputSchema, input, 'Invalid desktop authorization request', 'VALIDATION_FAILED')
+    const raw = await this.requestJson(DESKTOP_AUTH_AUTHORIZE_PATH, {
+      method: 'POST',
+      accessToken,
+      body,
+      cache: 'no-store',
+      ...(signal ? { signal } : {}),
+    })
+    return parseOrThrow(DesktopAuthAuthorizeResultSchema, raw, 'Invalid desktop authorization response')
   }
 
   async revokeGitCollectorPat(accessToken: string, patId: PatId, signal?: AbortSignal): Promise<void> {

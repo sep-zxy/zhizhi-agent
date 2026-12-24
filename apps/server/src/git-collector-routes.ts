@@ -1,6 +1,10 @@
 import { Hono } from 'hono'
 import {
   CreateGitCollectorPatInputSchema,
+  DESKTOP_AUTH_AUTHORIZE_PATH,
+  DESKTOP_AUTH_TOKEN_PATH,
+  DesktopAuthAuthorizeInputSchema,
+  DesktopAuthTokenInputSchema,
   GIT_COLLECTOR_PATS_PATH,
   GIT_SUMMARY_MAX_BODY_BYTES,
   GitCollectorPatIdSchema,
@@ -12,7 +16,9 @@ import { isZhizhiError, ZhizhiError } from '@zhizhi/errors'
 import type { IngestPipelineService } from '@zhizhi/ingest-pipeline'
 import {
   authenticateGitCollectorPat,
+  createDesktopAuthCode,
   createGitCollectorPat,
+  exchangeDesktopAuthCode,
   listGitCollectorPats,
   revokeGitCollectorPat,
 } from './git-collector-pats.ts'
@@ -20,6 +26,7 @@ import {
 const PAT_BODY_LIMIT = 4_096
 const GIT_SUMMARY_TIMEOUT_MS = 60_000
 export const GIT_COLLECTOR_PATS_SUBPATH = GIT_COLLECTOR_PATS_PATH.slice('/api/v1'.length)
+export const DESKTOP_AUTH_AUTHORIZE_SUBPATH = DESKTOP_AUTH_AUTHORIZE_PATH.slice('/api/v1'.length)
 
 type GitCollectorRouteDependencies = {
   readonly dbHandle: DatabaseHandle
@@ -126,6 +133,30 @@ export function createGitSummaryRoutes({ dbHandle, ingestPipeline }: GitCollecto
       }
       throw new ZhizhiError({ code: 'INTERNAL_ERROR', message: 'Git summary could not be generated or saved' })
     }
+  })
+  return routes
+}
+
+/** Mounted behind the JWT middleware: only a signed-in user can authorize. */
+export function createDesktopAuthAuthorizeRoutes(dbHandle: DatabaseHandle) {
+  const routes = new Hono<{ Variables: { tenant: TenantContext } }>()
+  routes.post('/', async (c) => {
+    c.header('Cache-Control', 'no-store')
+    const input = DesktopAuthAuthorizeInputSchema.safeParse(await readLimitedJson(c.req.raw, PAT_BODY_LIMIT))
+    if (!input.success) throw invalidInput('Invalid desktop authorization request')
+    return c.json(await createDesktopAuthCode(dbHandle, c.get('tenant'), input.data), 201)
+  })
+  return routes
+}
+
+/** Public exchange: the one-time code plus the desktop-held verifier. */
+export function createDesktopAuthTokenRoutes(dbHandle: DatabaseHandle) {
+  const routes = new Hono()
+  routes.post(DESKTOP_AUTH_TOKEN_PATH, async (c) => {
+    c.header('Cache-Control', 'no-store')
+    const input = DesktopAuthTokenInputSchema.safeParse(await readLimitedJson(c.req.raw, PAT_BODY_LIMIT))
+    if (!input.success) throw invalidInput('Invalid desktop authorization exchange')
+    return c.json(await exchangeDesktopAuthCode(dbHandle, input.data))
   })
   return routes
 }

@@ -4,6 +4,7 @@ import path from 'node:path'
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest'
 import type { runPiSubLoopTask } from '@zhizhi/agent-runtime'
 import {
+  COLLECTOR_PAT_LOGOUT_PATH,
   CreateGitCollectorPatResultSchema,
   GIT_COLLECTOR_PATS_PATH,
   GIT_SUMMARY_INGEST_PATH,
@@ -58,7 +59,7 @@ describe('local file PAT ingest', () => {
     return ((await response.json()) as { accessToken: string }).accessToken
   }
 
-  async function issuePat(scope?: 'git:ingest' | 'text:ingest') {
+  async function issuePat(scope?: 'collector:ingest' | 'git:ingest' | 'text:ingest') {
     const response = await apiRequest(GIT_COLLECTOR_PATS_PATH, ownerJwt, 'POST', {
       name: 'Local upload token',
       ...(scope !== undefined ? { scope } : {}),
@@ -113,11 +114,13 @@ describe('local file PAT ingest', () => {
     await fs.rm(tempStorageDir, { recursive: true, force: true })
   })
 
-  it('isolates scoped PATs and exposes the local_file plugin health', async () => {
-    const GitPat = await issuePat()
+  it('supports unified collector PATs across both routes, preserves legacy scope isolation, and allows self-logout', async () => {
+    const UnifiedPat = await issuePat()
+    const GitPat = await issuePat('git:ingest')
     const TextPat = await issuePat('text:ingest')
     const list = ListGitCollectorPatsResultSchema.parse(await (await apiRequest(GIT_COLLECTOR_PATS_PATH, ownerJwt)).json())
     expect(list.pats).toEqual(expect.arrayContaining([
+      expect.objectContaining({ id: UnifiedPat.pat.id, scope: 'collector:ingest' }),
       expect.objectContaining({ id: GitPat.pat.id, scope: 'git:ingest' }),
       expect.objectContaining({ id: TextPat.pat.id, scope: 'text:ingest' }),
     ]))
@@ -134,6 +137,34 @@ describe('local file PAT ingest', () => {
     })).status).toBe(401)
     expect((await upload(ownerJwt, 'text/plain', new TextEncoder().encode(marker))).status).toBe(401)
     expect(summarize).not.toHaveBeenCalled()
+
+    // Unified collector:ingest PAT works on both local-file and git-summary routes.
+    expect((await upload(UnifiedPat.token, 'text/plain', new TextEncoder().encode(marker))).status).toBe(201)
+    summarize.mockResolvedValueOnce({
+      text: JSON.stringify({
+        title: '统一采集令牌验证',
+        problem: '需要验证统一令牌同时支持 Git 采集。',
+        alternatives: ['独立令牌', '统一令牌'],
+        decision: '使用统一的 collector:ingest 令牌。',
+        tradeoffs: ['简化桌面端登录流程。'],
+        takeaways: ['一个令牌同时支持 Git 与拖拽上传。'],
+      }),
+      modelId: 'fixture',
+      provider: 'test',
+      tokensUsed: 12,
+      isFaux: false,
+    })
+    expect((await apiRequest(GIT_SUMMARY_INGEST_PATH, UnifiedPat.token, 'POST', {
+      repoLabel: 'sample',
+      commitRange: `${'a'.repeat(40)}..${'b'.repeat(40)}`,
+      commitMessages: ['note'],
+      filteredDiff: 'diff --git a/a b/a\n+one',
+      projectBrief: 'brief',
+    })).status).toBe(201)
+
+    // Self-logout revokes the unified PAT immediately.
+    expect((await apiRequest(COLLECTOR_PAT_LOGOUT_PATH, UnifiedPat.token, 'POST')).status).toBe(204)
+    expect((await upload(UnifiedPat.token, 'text/plain', new TextEncoder().encode(marker))).status).toBe(401)
 
     const health = await apiRequest('/api/v1/plugins', ownerJwt)
     const healthBody = await health.json() as {

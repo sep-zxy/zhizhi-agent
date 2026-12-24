@@ -12,6 +12,8 @@
     "allow-finish-capture",
     "allow-abort-capture",
     "allow-show-inbox",
-    "allow-hide-float"
+    "allow-hide-float",
+    "allow-set-float-active",
+    "allow-get-float-state"
   ]
 }
